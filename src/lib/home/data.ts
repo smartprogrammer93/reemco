@@ -129,15 +129,27 @@ export function resetHomeShelf(): void {
 async function loadHomeCatalog(
   db: ReturnType<typeof catalogDb>,
   now: Date,
-): Promise<{ serving: ServingStores | null; trending: TrendingRow[] }> {
+): Promise<{ serving: ServingStores | null; trending: TrendingRow[]; ok: boolean }> {
+  // A failed store count is NOT an answer: the page degrades to its empty
+  // state for this request, but the shelf must not remember it (see below).
+  // A failed trending rail is cosmetic, so it degrades to an empty rail and
+  // still shelves the store count it did read.
   const [serving, trending] = await Promise.all([
-    readServingStores(db, now).catch(() => null),
+    readServingStores(db, now).then(
+      (value) => ({ ok: true as const, value }),
+      () => ({ ok: false as const, value: null }),
+    ),
     readTrendingProducts(db, now, MAX_TRENDING).catch(() => []),
   ]);
-  return { serving, trending };
+  return { serving: serving.value, trending, ok: serving.ok };
 }
 
-async function readHomeCatalog(
+/**
+ * The shelved home read. Exported for the shelf's own tests: a failed store
+ * count is served to this request as null but is never shelved, so the next
+ * visitor retries instead of inheriting an empty home page for five minutes.
+ */
+export async function readHomeCatalog(
   db: ReturnType<typeof catalogDb>,
   nowMs: number,
 ): Promise<{ serving: ServingStores | null; trending: TrendingRow[] }> {
@@ -149,15 +161,22 @@ async function readHomeCatalog(
       // response, so the document never waits on the scans again.
       homeRefreshing.add(key);
       void loadHomeCatalog(db, new Date(nowMs))
-        .then((read) => boundedSet(homeShelf, key, { at: Date.now(), ...read }, HOME_SHELF_CAP))
+        .then((read) => {
+          if (!read.ok) return;
+          boundedSet(homeShelf, key, { at: Date.now(), serving: read.serving, trending: read.trending }, HOME_SHELF_CAP);
+        })
         .catch(() => undefined)
         .finally(() => homeRefreshing.delete(key));
     }
     return { serving: hit.serving, trending: hit.trending };
   }
   const read = await loadHomeCatalog(db, new Date(nowMs));
-  boundedSet(homeShelf, key, { at: Date.now(), ...read }, HOME_SHELF_CAP);
-  return read;
+  // Only a real store count is an answer worth shelving: a failed read returns
+  // null here, so the page degrades once and the next request tries again.
+  if (read.ok) {
+    boundedSet(homeShelf, key, { at: Date.now(), serving: read.serving, trending: read.trending }, HOME_SHELF_CAP);
+  }
+  return { serving: read.serving, trending: read.trending };
 }
 
 /**
