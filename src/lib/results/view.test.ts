@@ -160,21 +160,43 @@ describe("buildResultsView", () => {
     expect(view.cards).toHaveLength(0);
   });
 
-  it("counts each price bucket on its own range and hides empty buckets", () => {
-    // Every card here costs KD 299–400, so only the 250–500 bucket exists and
-    // it holds both cards. A bucket is never a running total of cheaper cards.
+  it("splits the served prices into buckets and hides empty ones", () => {
+    // Every card here costs KD 299–400. A fixed ladder put both in one
+    // "KD 250 – 500" row; the shelf-derived buckets split them, and a bucket is
+    // never a running total of cheaper cards.
     const view = buildResultsView(snapshot, params, "en", NOW);
     const price = view.facets.find((facet) => facet.id === "price");
-    expect(price?.options).toHaveLength(1);
-    expect(price?.options[0]).toMatchObject({ value: "250-500", count: 2 });
+    expect(price?.options.length).toBeGreaterThan(1);
+    expect(price?.options.reduce((sum, option) => sum + option.count, 0)).toBe(2);
+    const first = price!.options[0];
     // Applying the bucket returns exactly the cards it advertises.
     const filtered = buildResultsView(
       snapshot,
-      { ...params, filters: { price: ["250-500"] } },
+      { ...params, filters: { price: [first.value] } },
       "en",
       NOW,
     );
-    expect(filtered.cards).toHaveLength(2);
+    expect(filtered.cards).toHaveLength(first.count);
+  });
+
+  it("shows the catalog's Arabic title and labels a non-new listing", () => {
+    const arabic = {
+      products: [
+        product({
+          productId: "iphone-ar",
+          title: "Apple iPhone 17 Pro 256GB Black",
+          titleAr: "آيفون 17 برو 256 جيجابايت أسود",
+          condition: "refurbished",
+          offers: [offer("Xcite", 300)],
+        }),
+      ],
+      catalog: true,
+    };
+    const view = buildResultsView(arabic, { ...params, query: "iphone 17" }, "ar", NOW);
+    expect(view.cards[0]?.title).toContain("آيفون");
+    expect(view.cards[0]?.condition).toBe("refurbished");
+    const english = buildResultsView(arabic, { ...params, query: "iphone 17" }, "en", NOW);
+    expect(english.cards[0]?.title).toContain("Apple iPhone 17 Pro");
   });
 });
 

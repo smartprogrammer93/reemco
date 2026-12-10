@@ -15,6 +15,9 @@ const copy = {
     official: "Official agent",
     deliveryToday: "Delivery today",
     accessory: "Accessory",
+    preOwned: "Pre-owned",
+    refurbished: "Refurbished",
+    bundle: "Bundle",
   },
   ar: {
     from: "ابتداءً من",
@@ -22,6 +25,9 @@ const copy = {
     official: "وكيل رسمي",
     deliveryToday: "توصيل اليوم",
     accessory: "إكسسوار",
+    preOwned: "مستعمل",
+    refurbished: "مجدد",
+    bundle: "حزمة",
   },
 } as const;
 
@@ -58,6 +64,7 @@ export function ProductCard({
   official = false,
   deliveryToday = false,
   accessory = false,
+  condition,
   unitPrice,
 }: {
   locale: Locale;
@@ -90,6 +97,9 @@ export function ProductCard({
   /** An accessory of the queried device, not the device itself: the card says
    *  so, and the catalog ranks it below the device shelf. */
   accessory?: boolean;
+  /** A used, refurbished or bundle listing: labelled on the card and ranked
+   *  after new single items for the same query. */
+  condition?: "pre-owned" | "refurbished" | "bundle";
   /** KD per kg / litre / 100 pieces for a consumable listing whose pack is
    *  proven; absent everywhere else, so no card guesses a basis. */
   unitPrice?: { basis: "kg" | "L" | "100pcs"; value: number };
@@ -195,6 +205,15 @@ export function ProductCard({
               {accessory && (
                 <span className="rounded-xs bg-sand-100 px-1.5 py-0.5 text-[10.5px] font-semibold text-ink-muted dark:bg-surface-sunken">
                   {t.accessory}
+                </span>
+              )}
+              {condition && (
+                <span className="rounded-xs bg-sand-100 px-1.5 py-0.5 text-[10.5px] font-semibold text-ink-muted dark:bg-surface-sunken">
+                  {condition === "pre-owned"
+                    ? t.preOwned
+                    : condition === "refurbished"
+                      ? t.refurbished
+                      : t.bundle}
                 </span>
               )}
               {outOfStock ? (

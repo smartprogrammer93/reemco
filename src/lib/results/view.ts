@@ -35,6 +35,7 @@ import {
   type DepartmentSlug,
 } from "@/lib/department-copy";
 import { facetSpecsOf } from "@/lib/search/facets";
+import { adaptivePriceBuckets, parsePriceBucket, priceInBucket } from "@/lib/search/price-buckets";
 import { isUnitPriceDepartment, lowestUnitPrice, type UnitPrice } from "@/lib/catalog/pack";
 import { discountPercent, type Locale } from "@/components/ds/format";
 import { kuwaitStoreCountPhrase, productCountPhrase } from "@/lib/count-nouns";
@@ -115,6 +116,9 @@ export type ResultCard = {
    *  controller under "ps5"): the card is labelled and ranked below the
    *  device on a catalog answer. */
   accessory?: boolean;
+  /** A non-new listing the catalog can state from its title or bundle flag;
+   *  labelled on the card and ranked after new single items. */
+  condition?: "pre-owned" | "refurbished" | "bundle";
   /** Lowest observed price for sort "biggest drop". */
   dropPercent: number;
   /** KD per kg / litre / 100 pieces, only in the consumable departments and
@@ -139,6 +143,13 @@ export type ResultsView = {
   departmentChips: { slug: string; label: string; count: number }[];
   /** The department the query most likely wants, so the chips can order it first. */
   predictedDepartment: string | null;
+  /** The query's product type, or null when the vocabulary does not know it. */
+  headNoun: string | null;
+  /** The relevance floor and the answer's own score: the no-results state
+   *  reads these instead of guessing from card titles. */
+  relevanceFloor: number;
+  topRelevance: number;
+  hasRelevantResults: boolean;
   /** "Loaded through" this batch: a cold `?page=3` paints batches 1–3. */
   page: number;
   loadedThrough: number;
@@ -270,16 +281,12 @@ const FACET_COPY = {
   },
 } as const;
 
-// Half-open buckets: [min, max). A card belongs to exactly one, so a bucket's
-// count is the number the grid shows when that bucket is applied — never a
-// running total of everything cheaper than its ceiling.
-const PRICE_BUCKETS = [
-  { value: "0-50", min: 0, max: 50, en: "Under KD 50", ar: "أقل من 50 د.ك" },
-  { value: "50-100", min: 50, max: 100, en: "KD 50 – 100", ar: "50 – 100 د.ك" },
-  { value: "100-250", min: 100, max: 250, en: "KD 100 – 250", ar: "100 – 250 د.ك" },
-  { value: "250-500", min: 250, max: 500, en: "KD 250 – 500", ar: "250 – 500 د.ك" },
-  { value: "500-99999", min: 500, max: Infinity, en: "Over KD 500", ar: "أكثر من 500 د.ك" },
-] as const;
+/* ---------------------------------------------------------------------------
+ * Price facets are derived from the served shelf (see lib/search/price-buckets):
+ * a fixed ladder showed one "Under KD 50" row for rice, where every card is
+ * cheap. The buckets are half-open [min, max), so a card belongs to exactly one
+ * and a bucket's count is the number the grid shows when it is applied.
+ * ------------------------------------------------------------------------- */
 
 /* ---------------------------------------------------------------------------
  * Offer projection. The shelf chain has already applied the Kuwait market
@@ -489,7 +496,13 @@ function toCard(
     product.image ??
     lead.offers.find((offer) => offer.image)?.image ??
     group.members.find((member) => member.product.image)?.product.image;
-  const title = displayCardTitle(product.title);
+  // An Arabic page shows the catalog's Arabic title when the source published
+  // one; the English title stays the fallback and the disclosure's original.
+  const titleSource =
+    locale === "ar" && product.titleAr && product.titleAr.trim() !== ""
+      ? product.titleAr
+      : product.title;
+  const title = displayCardTitle(titleSource);
   // One notion of category: the card reports the catalog's own category. A
   // live row (which has no catalog category) keeps the title classifier as
   // its fallback; the results surface never prefers the regex over the DB.
@@ -549,6 +562,7 @@ function toCard(
     colorOptions: colors.size > 0 ? [...colors] : undefined,
     inStock: !anyOutOfStock,
     ...(catalog && product.productScope === "accessory" ? { accessory: true } : {}),
+    ...(product.condition ? { condition: product.condition } : {}),
     dropPercent: pct,
     ...(unitPrice ? { unitPrice } : {}),
     relevance,
@@ -608,9 +622,9 @@ function matchesFacet(card: ResultCard, id: string, value: string): boolean {
     case "delivery":
       return value === "today" ? card.deliveryToday : true;
     case "price": {
-      const bucket = PRICE_BUCKETS.find((b) => b.value === value);
+      const bucket = parsePriceBucket(value);
       if (!bucket) return true;
-      return card.price >= bucket.min && card.price < bucket.max;
+      return priceInBucket(card.price, bucket);
     }
     default:
       return true;
@@ -711,15 +725,18 @@ function buildFacets(
     });
   }
 
-  if (want("price")) facets.push({
-    id: "price",
-    label: copy.price,
-    options: PRICE_BUCKETS.map((bucket) => ({
-      value: bucket.value,
-      label: locale === "ar" ? bucket.ar : bucket.en,
-      count: countFacet(cards, "price", bucket.value),
-    })).filter((option) => option.count > 0),
-  });
+  if (want("price")) {
+    const buckets = adaptivePriceBuckets(cards.map((card) => card.price));
+    facets.push({
+      id: "price",
+      label: copy.price,
+      options: buckets.map((bucket) => ({
+        value: bucket.value,
+        label: locale === "ar" ? bucket.label.ar : bucket.label.en,
+        count: countFacet(cards, "price", bucket.value),
+      })).filter((option) => option.count > 0),
+    });
+  }
 
   const storages = new Map<string, number>();
   const colors = new Map<string, number>();
@@ -894,6 +911,10 @@ export function buildResultsView(
     catalog?: boolean;
     departmentChips?: { slug: string; label: { en: string; ar: string }; count: number }[];
     predictedDepartment?: string | null;
+    headNoun?: string | null;
+    relevanceFloor?: number;
+    topRelevance?: number;
+    hasRelevantResults?: boolean;
     scopeProductTotal?: number | null;
     storeSlug?: string | null;
   },
@@ -985,6 +1006,10 @@ export function buildResultsView(
     departmentName: dept ? departmentLabel(dept, locale) : null,
     departmentChips,
     predictedDepartment: snapshot.predictedDepartment ?? null,
+    headNoun: snapshot.headNoun ?? null,
+    relevanceFloor: snapshot.relevanceFloor ?? 0,
+    topRelevance: snapshot.topRelevance ?? 0,
+    hasRelevantResults: snapshot.hasRelevantResults ?? total > 0,
     page: loadedThrough,
     loadedThrough,
     pageSize: RESULTS_PAGE_SIZE,
@@ -998,7 +1023,17 @@ export function buildResultsView(
     freshnessLabel:
       newestMs !== undefined ? localizedUpdatedFor(locale, newestMs, nowMs) : null,
     cards,
-    facets: buildFacets(allCards, locale, params.filters, dept),
+    facets: buildFacets(
+      allCards,
+      locale,
+      params.filters,
+      // Under All, the facet set follows the department the query most likely
+      // wants: a rice shelf must not offer COLOUR just because the page is
+      // unscoped. A scoped search keeps its own department.
+      dept ?? (snapshot.predictedDepartment && isDepartmentSlug(snapshot.predictedDepartment)
+        ? snapshot.predictedDepartment
+        : null),
+    ),
     activeFilters: params.filters,
     showOutOfStock: params.showOutOfStock,
     probe,

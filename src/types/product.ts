@@ -228,6 +228,11 @@ export interface ProductAlternative {
 export interface NormalizedProduct {
   productId: string;
   title: string;
+  /** The catalog's Arabic title, when the source published one. An Arabic
+   *  results page shows it instead of the English title. */
+  titleAr?: string;
+  /** The catalog's own listing condition, when it is not a new single item. */
+  condition?: "pre-owned" | "refurbished" | "bundle";
   brand: string;
   image?: string;
   offers: PriceOffer[];

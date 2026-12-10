@@ -55,6 +55,14 @@ export interface LiveSearchResult {
   department?: { slug: string; label: { en: string; ar: string } } | null;
   /** The department the query most likely wants, so its cards lead under All. */
   predictedDepartment?: string | null;
+  /** The query's product type ("rice", "coffee", "phone"), or null. */
+  headNoun?: string | null;
+  /** The no-results relevance floor the catalog published (REEA-1881). */
+  relevanceFloor?: number;
+  /** The best card's relevance on this catalog answer. */
+  topRelevance?: number;
+  /** False when the answer holds no card above the floor (nonsense query). */
+  hasRelevantResults?: boolean;
   /** Per-department match counts for the All chips row (catalog reads only). */
   departmentChips?: { slug: string; label: { en: string; ar: string }; count: number }[];
   /** The catalog's own product count for a store scope: a department page's

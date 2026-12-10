@@ -113,7 +113,9 @@ export const TERM_EXPANSIONS: readonly TermExpansion[] = [
   },
   {
     terms: ["perfume", "perfumes", "عطر", "عطور", "3etr", "etr", "itr"],
-    forms: ["perfume"],
+    // "Parfum" is the spelling the fragrance houses publish ("Eau de Parfum");
+    // without it the perfume query only matched titles that said "Perfume".
+    forms: ["perfume", "parfum"],
     category: "beauty",
   },
   {

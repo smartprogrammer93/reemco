@@ -17,6 +17,8 @@ import { canonicalFields } from "@/lib/collect/canonical-product";
 import type { CatalogDb } from "@/lib/catalog/db";
 import { CRAWL_SHELF_TTL_MS } from "@/lib/crawl-shelf";
 import { validatedDrops } from "@/lib/catalog/validated-price";
+import { listingKindOf } from "@/lib/search/head-noun";
+import { isAccessoryProduct } from "@/lib/search/ranking";
 
 export interface CatalogCategory {
   slug: string;
@@ -71,6 +73,12 @@ export interface CategoryFilterRow {
   storeCount: number;
   /** Whole-percent validated drop, 0 when none (the "biggest drop" sort). */
   dropPercent: number;
+  /** An accessory of the category's device (a phone case on the phones
+   *  shelf): labelled and ordered below the devices. */
+  accessory: boolean;
+  /** A used, refurbished or bundle listing; labelled and ordered after new
+   *  single items. */
+  condition?: "pre-owned" | "refurbished" | "bundle";
 }
 
 export interface CategoryRead {
@@ -164,6 +172,7 @@ export function filterRowOf(product: CategoryProduct): CategoryFilterRow {
     Number.isFinite(was) && was > price && price > 0
       ? Math.max(1, Math.round((1 - price / was) * 100))
       : 0;
+  const listingKind = listingKindOf(product.titleEn, product.titleAr);
   return {
     id: product.id,
     brand: brandLabel.toLowerCase(),
@@ -177,6 +186,8 @@ export function filterRowOf(product: CategoryProduct): CategoryFilterRow {
     deliveryToday: product.deliveryToday === true,
     storeCount: product.storeCount,
     dropPercent,
+    accessory: isAccessoryProduct(product.titleEn),
+    ...(listingKind !== "new" ? { condition: listingKind } : {}),
   };
 }
 

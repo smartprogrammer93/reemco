@@ -40,6 +40,8 @@ export interface CandidateRow {
   /** The cleaned shopper title, when the catalog decided one. */
   display_title: string;
   accessory: boolean;
+  /** The catalog's own bundle flag (matcher v3). */
+  bundle: boolean;
   title_ar: string | null;
   brand: string | null;
   category_slug: string | null;
@@ -51,7 +53,7 @@ export interface CandidateRow {
   identity_hit: boolean;
 }
 
-const CANDIDATE_COLUMNS = `p.id, p.slug, p.title_en, coalesce(p.display_title, p.title_en) as display_title, p.accessory, p.title_ar, p.brand,
+const CANDIDATE_COLUMNS = `p.id, p.slug, p.title_en, coalesce(p.display_title, p.title_en) as display_title, p.accessory, p.bundle, p.title_ar, p.brand,
             c.slug as category_slug, p.family_id, p.popularity, p.attributes`;
 
 const KUWAIT_RETAILER = `r.enabled and r.country = 'KW' and r.currency = 'KWD'`;

@@ -169,4 +169,47 @@ describe("category view", () => {
       expect(prices[i]).toBeLessThanOrEqual(prices[i - 1]);
     }
   });
+
+  it("keeps a title-classified accessory below the devices on the phones shelf", () => {
+    const phones = read();
+    phones.category = { ...phones.category, slug: "phones", nameEn: "Phones", nameAr: "الهواتف" };
+    phones.products = [
+      {
+        ...phones.products[0],
+        id: "33333333-3333-4333-8333-333333333333",
+        slug: "earpods",
+        titleEn: "Apple EarPods USB-C",
+        titleAr: null,
+        brand: "Apple",
+        lowestTotalKwd: "7.900",
+      },
+      {
+        ...phones.products[0],
+        id: "44444444-4444-4444-8444-444444444444",
+        slug: "iphone-17",
+        titleEn: "Apple iPhone 17 256 GB",
+        titleAr: null,
+        brand: "Apple",
+        lowestTotalKwd: "299.000",
+      },
+    ];
+    const view = buildCategoryView(phones, parseCategoryParams({}), "en", NOW_MS);
+    expect(view.cards[0]?.title).toMatch(/iPhone 17/);
+    expect(view.cards[0]?.accessory).toBeUndefined();
+    expect(view.cards[1]?.accessory).toBe(true);
+  });
+
+  it("shows the Arabic title and the listing condition on a card", () => {
+    const arabic = read();
+    arabic.products = [
+      {
+        ...arabic.products[0],
+        titleAr: "لينوفو آيديا باد سليم 5",
+        titleEn: "Lenovo IdeaPad Slim 5 - Refurbished",
+      },
+    ];
+    const view = buildCategoryView(arabic, parseCategoryParams({}), "ar", NOW_MS);
+    expect(view.cards[0]?.title).toContain("لينوفو");
+    expect(view.cards[0]?.condition).toBe("refurbished");
+  });
 });

@@ -14,6 +14,7 @@
  */
 import { sizePackOfListing } from "@/lib/catalog/pack";
 import type { DepartmentSlug } from "@/lib/department-copy";
+import { adaptivePriceBuckets, priceInBucket } from "./price-buckets";
 
 export interface CatalogSearchFacetOption {
   value: string;
@@ -45,13 +46,19 @@ export interface FacetProduct {
   lowestPriceKwd: string;
 }
 
-const PRICE_BUCKETS = [
-  { value: "0-50", min: 0, max: 50, label: "Under KD 50" },
-  { value: "50-100", min: 50, max: 100, label: "KD 50 – 100" },
-  { value: "100-250", min: 100, max: 250, label: "KD 100 – 250" },
-  { value: "250-500", min: 250, max: 500, label: "KD 250 – 500" },
-  { value: "500+", min: 500, max: Number.POSITIVE_INFINITY, label: "Over KD 500" },
-] as const;
+/** The department's own price ladder: fixed bands are honest for electronics
+ *  and useless for rice, where every card sits under KD 50. The buckets split
+ *  the served prices instead. */
+function priceFacetsOf(products: readonly FacetProduct[]): CatalogSearchFacetOption[] {
+  const prices = products.map((product) => Number(product.lowestPriceKwd)).filter(Number.isFinite);
+  return adaptivePriceBuckets(prices)
+    .map((bucket) => ({
+      value: bucket.value,
+      label: bucket.label.en,
+      count: products.filter((product) => priceInBucket(Number(product.lowestPriceKwd), bucket)).length,
+    }))
+    .filter((option) => option.count > 0);
+}
 
 /** One storage spelling for the facet: "1TB", "1 TB" and "1tb" are one
  *  option, so the count cannot split the same capacity into two rows. */
@@ -228,14 +235,7 @@ export function facetsOf(
   return {
     brand: keep.has("brand") ? limit(brands) : [],
     category: keep.has("category") ? [...categories.values()].sort(byCount) : [],
-    price: PRICE_BUCKETS.map((bucket) => ({
-      value: bucket.value,
-      label: bucket.label,
-      count: products.filter((product) => {
-        const price = Number(product.lowestPriceKwd);
-        return price >= bucket.min && price < bucket.max;
-      }).length,
-    })).filter((option) => option.count > 0),
+    price: priceFacetsOf(products),
     storage: keep.has("storage") ? limit(storage) : [],
     screen: keep.has("screen") ? limit(screen) : [],
     capacity: keep.has("capacity") ? limit(capacity) : [],
