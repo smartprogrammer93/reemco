@@ -438,9 +438,19 @@ describe("live over-merges", () => {
   });
 
   it("splits a generic-title row that absorbed size variants", async () => {
-    await store(blinkId, raw("Heinz Tomato Ketchup"));
-    await store(quadraId, raw("Heinz Tomato Ketchup 1.35 kg"));
-    await store(luluId, raw("Heinz Tomato Ketchup 2 x 567 g"));
+    const generic = await store(blinkId, raw("Heinz Tomato Ketchup"));
+    const single = await store(quadraId, raw("Heinz Tomato Ketchup 1.35 kg"));
+    const multipack = await store(luluId, raw("Heinz Tomato Ketchup 2 x 567 g"));
+    // The ingest gate now keeps the two stated sizes off the generic row.
+    // Simulate the old catalog that folded both onto it, so the repair lane is
+    // still proven on legacy rows.
+    await db.query("update offers set product_id = $1 where product_id = any($2::uuid[])", [
+      generic.productId,
+      [single.productId, multipack.productId],
+    ]);
+    await db.query("update products set status = 'archived' where id = any($1::uuid[])", [
+      [single.productId, multipack.productId],
+    ]);
     expect((await integrityViolations(db)).capacity_mix).toBe(1);
     const split = await splitAxisMixes(db, {});
     expect(split.moved).toBeGreaterThan(0);

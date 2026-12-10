@@ -15,11 +15,23 @@
  * for accessories, because a Torrii lens protector is not an Araree one even
  * when both are "for iPhone 17 Air - Clear".
  *
+ * REEA-1890 adds the axes that decide whether two listings are the SAME
+ * sellable unit rather than the same shelf: product form (a headphone is not
+ * an earbud), connector (Lightning is not USB-C), mobile network (4G is not
+ * 5G), operating system (DOS is not Windows), CPU family (AMD is not Intel),
+ * model generation ("Gen 2" is not the first one, "Pro" is not the plain
+ * model), a multi-piece set/gift set, and the currency denomination a gift
+ * card states. For those axes an absence is NOT compatibility: a stated pack
+ * of six against a plain single, or USB-C against an unstated connector, is a
+ * conflict, because a wrong merge costs the shopper a wrong price.
+ *
  * Everything here is read from the fetched titles (and the source's own brand
  * field); nothing is catalog data. `variantAxesConflict` can only REFUSE a
  * join, never create one.
  */
-import { canonicalFields, canonicalTokens, modelNumbersAgree } from "@/lib/collect/canonical-product";
+import { canonicalFields, canonicalTokens, isColourToken, modelNumbersAgree } from "@/lib/collect/canonical-product";
+import { deviceCategoryOf } from "@/lib/collect/category-guard";
+import { parseSizePack } from "@/lib/catalog/pack";
 import { matchableTitle } from "@/lib/match/normalize";
 
 export interface VariantAxes {
@@ -47,6 +59,24 @@ export interface VariantAxes {
   edition: string;
   /** A bare shade/model decimal the title states ("6.31"), or "". */
   shade: string;
+  /** The product form the title names ("headphones","earbuds","speaker",
+   *  "mouse"), or "". A headphone is not an earbud and a speaker is not a
+   *  mouse, so two stated forms must agree. */
+  form: string;
+  /** The connector the title names ("lightning","usb-c","magsafe"), or "". */
+  connector: string;
+  /** The mobile network generation the title names ("4g","5g","3g"), or "". */
+  network: string;
+  /** The operating system the title names ("dos","windows","macos"), or "". */
+  os: string;
+  /** The CPU family the title names ("intel","amd","apple"), or "". */
+  cpu: string;
+  /** The model generation the title names ("gen2", "gen2-pro", "pro"), or "". */
+  generation: string;
+  /** True when the title names a multi-piece set/gift set/kit, not one item. */
+  set: boolean;
+  /** The currency denomination the title states ("50sar"), or "". */
+  denomination: string;
 }
 
 /** Colour words retailers use as a standalone colourway name. The canonical
@@ -65,13 +95,8 @@ const SCREEN_RE = /(\d{1,2}(?:\.\d+)?)\s*(?:[-–]\s*)?(?:inch(?:es)?|in\b(?!\s*
 const WATCH_CASE_RE = /\b(\d{2})\s*mm\b/i;
 const WATCH_RE = /\bwatch/i;
 
-/** Pack counts: `2 x 400 ml`, `pack of 3`, `24 tablets`, `12 Bottles`,
- *  `6 Pack`, `(2 pack)`, `52 Diapers`, `24's`. */
-const PACK_MULTIPLIER_RE = /(?<![\d.,])(\d{1,4})\s*[x×]\s*\d+(?:\.\d+)?\s*(?:ml|l|g|kg|cl|oz)\b/i;
-const PACK_OF_RE = /\bpack\s+of\s+(\d{1,4})\b/i;
-const PACK_COUNT_RE =
-  /(?<![\d.,])(\d{1,4})\s*(?:pcs|pieces?|tablets?|tabs?|sheets?|count|packs?|bottles?|bags?|diapers?|boxes?|box|rolls?|pods?|sachets?|cans?)\b/i;
-const PACK_APOSTROPHE_RE = /(?<![\d.,])(\d{1,4})'s\b/i;
+/** Pack counts are read by `packSizeOf` below; the patterns live there because
+ *  a figure next to a model noun ("Pad 20") is not a count. */
 
 /** A second product introduced after "with": a device noun, a charger/cover,
  *  or a manufacturer code. "with 10-Core CPU" and "with Box" are not bundles. */
@@ -222,6 +247,155 @@ function shadeOf(title: string): string {
   return title.match(SHADE_RE)?.[1] ?? "";
 }
 
+/** REEA-1890 — the product form a title names. Audio form is read first and
+ *  finer than the shelf class (`deviceCategoryOf` puts headphones and earbuds
+ *  on one shelf); the classes the shelf table does not name (speaker, mouse,
+ *  keyboard, monitor, printer, router, camera) are read here too. */
+const FORM_PATTERNS: readonly { id: string; re: RegExp }[] = [
+  { id: "earbuds", re: /\b(?:earbuds?|ear ?buds?|in-?ear|air ?pods?|earphones?)\b/i },
+  { id: "headphones", re: /\b(?:headphones?|headset|over-?ear|on-?ear)\b/i },
+  { id: "speaker", re: /\b(?:speakers?|soundbars?)\b/i },
+  { id: "keyboard-mouse", re: /\bkeyboard\b[^,]{0,24}\bmouse\b|\bmouse\b[^,]{0,24}\bkeyboard\b/i },
+  { id: "keyboard", re: /\bkeyboards?\b/i },
+  { id: "mouse", re: /\b(?:mouse|mice)\b/i },
+  { id: "monitor", re: /\bmonitors?\b/i },
+  { id: "printer", re: /\bprinters?\b/i },
+  { id: "router", re: /\b(?:routers?|access points?)\b/i },
+  { id: "camera", re: /\b(?:cameras?|webcams?)\b/i },
+];
+
+function formOf(title: string): string {
+  const folded = matchableTitle(title);
+  for (const { id, re } of FORM_PATTERNS) if (re.test(folded)) return id;
+  return deviceCategoryOf(title) ?? "";
+}
+
+/** REEA-1890 — the connector a title names. A Lightning AirPods is not the
+ *  USB-C one; a cable that ends in both is its own spelling. */
+const CONNECTOR_PATTERNS: readonly { id: string; re: RegExp }[] = [
+  {
+    id: "usb-c-lightning",
+    re: /(?:usb[\s-]?c|type[\s-]?c)[^,]{0,24}lightning|lightning[^,]{0,24}(?:usb[\s-]?c|type[\s-]?c)/i,
+  },
+  { id: "lightning", re: /\blightning\b/i },
+  { id: "usb-c", re: /\b(?:usb[\s-]?c|type[\s-]?c)\b/i },
+  { id: "usb-a", re: /\busb[\s-]?a\b/i },
+  { id: "magsafe", re: /\bmagsafe\b/i },
+  { id: "micro-usb", re: /\bmicro[\s-]?usb\b/i },
+];
+
+function connectorOf(title: string): string {
+  const folded = matchableTitle(title);
+  const found = new Set<string>();
+  for (const { id, re } of CONNECTOR_PATTERNS) if (re.test(folded)) found.add(id);
+  // A title that lists ports ("USB-C / USB-A") names the device's port set,
+  // not the connector the product itself uses, so it stays unknown.
+  if (found.size === 0) return "";
+  if (found.size === 1) return [...found][0];
+  if (found.has("usb-c") && found.has("lightning")) return "usb-c-lightning";
+  return "";
+}
+
+/** REEA-1890 — the mobile network generation a title names. The shelf class
+ *  ("cellular") cannot tell 4G from 5G, and a Spark 50 4G is not its 5G twin. */
+const NETWORK_PATTERNS: readonly { id: string; re: RegExp }[] = [
+  { id: "5g", re: /\b5g\b(?!\s*(?:advanced|sensor|optical))/i },
+  { id: "4g", re: /\b4g\b|\blte\b/i },
+  { id: "3g", re: /\b3g\b/i },
+];
+
+function networkOf(title: string): string {
+  const folded = matchableTitle(title);
+  for (const { id, re } of NETWORK_PATTERNS) if (re.test(folded)) return id;
+  return "";
+}
+
+/** REEA-1890 — the operating system a title names. A DOS laptop and a Windows
+ *  one are different sellable units, not one model with a footnote. */
+const OS_PATTERNS: readonly { id: string; re: RegExp }[] = [
+  { id: "windows", re: /\bwindows\b|\bwin\s?1[01]\b/i },
+  { id: "dos", re: /\bdos\b/i },
+  { id: "macos", re: /\bmac ?os\b|\bos x\b/i },
+  { id: "chromeos", re: /\bchrome ?os\b/i },
+];
+
+function osOf(title: string): string {
+  const folded = matchableTitle(title);
+  for (const { id, re } of OS_PATTERNS) if (re.test(folded)) return id;
+  return "";
+}
+
+/** REEA-1890 — the CPU family a title names. A Ryzen gaming laptop and the
+ *  Intel SKU of the same chassis are two products. */
+const CPU_PATTERNS: readonly { id: string; re: RegExp }[] = [
+  { id: "intel", re: /\bintel\b|\bcore i[3579]\b|\bi[3579][- ]?\d{3,5}\b|\bceleron\b|\bpentium\b/i },
+  { id: "amd", re: /\bamd\b|\bryzen\b|\bathlon\b/i },
+];
+
+function cpuOf(title: string): string {
+  const folded = matchableTitle(title);
+  for (const { id, re } of CPU_PATTERNS) if (re.test(folded)) return id;
+  return "";
+}
+
+/** REEA-1890 — the model generation a title names: "Gen 2" is not the first
+ *  one, and a Pro model is not the plain one. */
+const GENERATION_RE = /\bgen(?:eration)?\s*[-:]?\s*(\d{1,2})\b|\b(\d{1,2})(?:st|nd|rd|th)\s*gen\b/i;
+const PRO_MODEL_RE = /\bpro\b/i;
+
+function generationOf(title: string): string {
+  const folded = matchableTitle(title);
+  const match = GENERATION_RE.exec(folded);
+  const gen = match ? `gen${match[1] ?? match[2]}` : "";
+  const pro = PRO_MODEL_RE.test(folded) ? "pro" : "";
+  return [gen, pro].filter((value) => value !== "").join("-");
+}
+
+/** REEA-1890 — a multi-piece sellable unit: a gift set, a kit, or "3 pcs".
+ *  One bottle is not the three-piece gift set of the same fragrance. */
+const SET_WORD_RE = /\b(?:set|sets|kit|kits|gift\s*(?:set|box|pack)|collection|combo)\b/i;
+const PIECE_SET_RE = /(?<![\d.,])(\d{1,3})\s*(?:pcs|pieces?|pc)\b/i;
+
+function setOf(title: string): boolean {
+  if (SET_WORD_RE.test(matchableTitle(title))) return true;
+  const match = PIECE_SET_RE.exec(title);
+  return match ? Number(match[1]) >= 2 : false;
+}
+
+/** REEA-1890 — the currency denomination a title states. Gift cards and
+ *  vouchers of 50 and 500 are different products, not one "card". */
+const DENOMINATION_RE =
+  /(?<![\d.])(\d{1,6}(?:\.\d{1,3})?)\s*(sar|kd|kwd|usd|aed|egp|ريال|دينار|درهم)\b/i;
+const DENOMINATION_PREFIX_RE = /\b(sar|kd|kwd|usd|aed|egp)\s*(\d{1,6}(?:\.\d{1,3})?)(?![\d.])/i;
+
+function denominationOf(title: string): string {
+  const folded = matchableTitle(title);
+  const suffix = DENOMINATION_RE.exec(folded);
+  if (suffix) return `${Number(suffix[1])}${suffix[2].toLowerCase()}`;
+  const prefix = DENOMINATION_PREFIX_RE.exec(folded);
+  if (prefix) return `${Number(prefix[2])}${prefix[1].toLowerCase()}`;
+  return "";
+}
+
+/** True when the model line names something beyond the brand and the colour:
+ *  "White" is a colourway name, not a model. Two such titles are not enough
+ *  evidence to share a card. */
+export function hasModelEvidence(axes: VariantAxes): boolean {
+  if (
+    axes.modelNumber !== "" ||
+    axes.platform !== "" ||
+    axes.storage !== "" ||
+    axes.capacity !== "" ||
+    axes.screenSize !== ""
+  ) {
+    return true;
+  }
+  return axes.modelLine
+    .split(" ")
+    .filter((token) => token !== "" && token !== axes.colour && !isColourToken(token))
+    .some((token) => token.length > 1);
+}
+
 /** One spelling for a source brand: "Araree", "ARAREE" and "Araree " agree. */
 export function normalizedBrandKey(value: string | undefined): string {
   if (!value) return "";
@@ -257,13 +431,54 @@ function screenSizeOf(title: string): string {
   return `${value}in`;
 }
 
-function packSizeOf(title: string): string {
-  for (const re of [PACK_MULTIPLIER_RE, PACK_OF_RE, PACK_COUNT_RE, PACK_APOSTROPHE_RE]) {
-    const match = re.exec(title);
-    if (match) return String(Number(match[1]));
+/** A figure glued to a model noun is part of the model, not a count:
+ *  "HONOR Pad 20 Tablet" is one tablet, not a 20-pack. */
+const MODEL_NOUN_BEFORE = /(?:^|\s)(?:pad|tab|note|pro|max|plus|ultra|mini|air|book|galaxy|iphone|redmi|poco|edge|lite|neo|prime|fold|flip|watch|series)$/i;
+const MODEL_NOUN_TRAP = /\b(?:pad|tab|note|pro|max|plus|ultra|mini|air|book)\s+\d{1,4}\b/i;
+
+/** The pack/multipack count a title states, or "" when it names one unit.
+ *  Reads the folded title, so Arabic-Indic digits and the Arabic pack words
+ *  (`حبة`, `عبوة`, `علبة`, `قطعة`) reach the same number as the Latin ones.
+ *  A count of 1 is a single item, not a pack.
+ *
+ *  The units reader from the pack/unit-price work (REEA-1870) is asked first,
+ *  on the raw title: it already folds Arabic units and digits, so "٦ × ٣٣٠ مل"
+ *  and "6 x 330 ml" reach the same six-unit pack without a second normalizer
+ *  here. */
+function packSizeOf(title: string, rawTitle: string): string {
+  const stated = parseSizePack(rawTitle);
+  if (stated && stated.packCount > 1) return String(stated.packCount);
+  // "6 x 330 ml" and "330 ml x 6" both sell six units.
+  const multiplier = /(?<![\d.,])(\d{1,4})\s*[x×]\s*\d+(?:\.\d+)?\s*(?:ml|l|g|kg|cl|oz)\b/i.exec(title);
+  if (multiplier) return packCountValue(multiplier[1]);
+  const reversed = /\d+(?:\.\d+)?\s*(?:ml|l|g|kg|cl|oz)\s*[x×]\s*(\d{1,4})(?![\d.,])/i.exec(title);
+  if (reversed) return packCountValue(reversed[1]);
+  const packOf = /\bpack\s+of\s+(\d{1,4})\b/i.exec(title);
+  if (packOf) return packCountValue(packOf[1]);
+  // The count noun may be Arabic ("24 حبه"), where a `\b` is not a boundary.
+  const countRe =
+    /(?<![\d.,])(\d{1,4})\s*(?:pcs|pieces?|packs?|bottles?|cans?|boxes?|box|rolls?|pods?|sachets?|diapers?|bags?|tablets?|capsules?|units?|count|حبه|حبات|عبوه|عبوات|علبه|علب|قطعه|قطع|كيس|اكياس)(?![\p{L}])/iu;
+  const count = countRe.exec(title);
+  if (count) {
+    const before = title.slice(0, count.index);
+    if (!MODEL_NOUN_BEFORE.test(before.trimEnd())) return packCountValue(count[1]);
+  }
+  const apostrophe = /(?<![\d.,])(\d{1,4})'s\b/i.exec(title);
+  if (apostrophe) return packCountValue(apostrophe[1]);
+  // A counted unit the units reader understood ("24 حبة", "52 diapers") but
+  // no word above matched: the total is the number of units sold. A figure
+  // next to a model noun ("Pad 20 Tablet") is not that count.
+  if (stated && stated.basis === "count" && stated.total > 1 && !MODEL_NOUN_TRAP.test(title)) {
+    return String(stated.total);
   }
   return "";
 }
+
+function packCountValue(raw: string): string {
+  const count = Number(raw);
+  return Number.isFinite(count) && count > 1 ? String(count) : "";
+}
+
 
 /** The manufacturer codes a title prints, deduped. */
 function codeTokens(title: string): string[] {
@@ -337,7 +552,7 @@ export function variantAxesOf(title: string, sourceBrand?: string): VariantAxes 
     storage: fields.storage,
     capacity: fields.capacity,
     screenSize: screenSizeOf(folded),
-    packSize: packSizeOf(folded),
+    packSize: packSizeOf(folded, title),
     colour,
     bundle: isBundleTitle(folded),
     job,
@@ -347,6 +562,14 @@ export function variantAxesOf(title: string, sourceBrand?: string): VariantAxes 
     connectivity: connectivityOf(folded),
     edition: editionOf(folded),
     shade: shadeOf(folded),
+    form: formOf(folded),
+    connector: connectorOf(folded),
+    network: networkOf(folded),
+    os: osOf(folded),
+    cpu: cpuOf(folded),
+    generation: generationOf(folded),
+    set: setOf(folded),
+    denomination: denominationOf(folded),
   };
 }
 
@@ -371,6 +594,14 @@ export function variantKeyOf(axes: VariantAxes): string {
     axes.connectivity,
     axes.edition,
     axes.shade,
+    axes.form,
+    axes.connector,
+    axes.network,
+    axes.os,
+    axes.cpu,
+    axes.generation,
+    axes.set ? "set" : "",
+    axes.denomination,
     axes.bundle ? "bundle" : "",
     axes.colour,
   ]
@@ -382,19 +613,47 @@ function bothStatedDiffer(a: string, b: string): boolean {
   return a !== "" && b !== "" && a !== b;
 }
 
+/** Any difference on an axis where the stated value changes the sellable unit:
+ *  a stated value against nothing, or two different stated values. Two titles
+ *  that both state nothing are equal and compatible. */
+function unitAxisDiffer(a: string, b: string): boolean {
+  return a !== b;
+}
+
 /**
  * True when two listings cannot be one product row because a variant axis
- * disagrees. A missing axis is unknown and never blocks; colour is excluded
- * here because a different colour is a variant of the same family.
+ * disagrees. Colour is excluded here because a different colour is a variant
+ * of the same family.
+ *
+ * REEA-1890 — a pack count, a set/gift set, a connector and a model generation
+ * are read as one-sided: a stated pack of six against a plain single, a
+ * three-piece gift set against the bottle, USB-C against an unstated
+ * connector, or "Gen 2" against no generation is a conflict, because the
+ * stated value changes the sellable unit and the wrong merge shows a wrong
+ * price. Network, OS, CPU family and storage block only when both sides state
+ * a different value: a spec the other listing merely omits ("5G" on one iPhone
+ * listing, a PS5's port list) is chrome, and refusing every such pair would
+ * split the same model across stores — a missing merge is cheaper than a wrong
+ * one, but a needless one is not free either.
  */
 export function variantAxesConflict(a: VariantAxes, b: VariantAxes): boolean {
   // A bundle is its own product: it never joins a single item, and two
   // bundles are compared by the rest of their tuple.
   if (a.bundle !== b.bundle) return true;
-  if (bothStatedDiffer(a.capacity, b.capacity)) return true;
+  if (a.set !== b.set) return true;
+  // One-sided: a stated value on one side changes the sellable unit.
+  if (unitAxisDiffer(a.packSize, b.packSize)) return true;
+  if (unitAxisDiffer(a.connector, b.connector)) return true;
+  if (unitAxisDiffer(a.generation, b.generation)) return true;
+  // Both stated, different: a decided difference.
   if (bothStatedDiffer(a.storage, b.storage)) return true;
+  if (bothStatedDiffer(a.network, b.network)) return true;
+  if (bothStatedDiffer(a.os, b.os)) return true;
+  if (bothStatedDiffer(a.cpu, b.cpu)) return true;
+  if (bothStatedDiffer(a.capacity, b.capacity)) return true;
   if (bothStatedDiffer(a.screenSize, b.screenSize)) return true;
-  if (bothStatedDiffer(a.packSize, b.packSize)) return true;
+  if (bothStatedDiffer(a.form, b.form)) return true;
+  if (bothStatedDiffer(a.denomination, b.denomination)) return true;
   // REEA-1884 — a phone case is not a camera lens protector, "3 compartments"
   // is not "2 compartments", and a Torrii accessory is not an Araree one.
   if (bothStatedDiffer(a.job, b.job)) return true;
@@ -434,6 +693,14 @@ export function axesEvidence(axes: VariantAxes): Record<string, string | boolean
     connectivity: axes.connectivity,
     edition: axes.edition,
     shade: axes.shade,
+    form: axes.form,
+    connector: axes.connector,
+    network: axes.network,
+    os: axes.os,
+    cpu: axes.cpu,
+    generation: axes.generation,
+    set: axes.set,
+    denomination: axes.denomination,
     // The family the offer's own title names. A card that absorbed another
     // family (a bed frame on a mattress row) is visible to the repair lane.
     family: [axes.modelLine, axes.platform].filter((value) => value !== "").join("|"),
