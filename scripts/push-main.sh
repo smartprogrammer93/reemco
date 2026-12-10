@@ -35,7 +35,11 @@
 #   scripts/push-main.sh --status     # report this ticket's land PR: landed,
 #                                     # still running, or the failing checks
 #                                     # with their error lines (pushes nothing)
-#   scripts/push-main.sh --dry-run    # check auth + rebase state, push nothing
+#   scripts/push-main.sh --dry-run    # check auth + rebase state + type check, push nothing
+#
+# Before pushing it runs the gate's type check locally (`next typegen && tsc
+# --noEmit`) when HEAD is the commit being sent; set PUSH_MAIN_SKIP_TYPECHECK=1
+# to skip it.
 #
 # It waits at most PUSH_MAIN_WAIT_MIN minutes (default 8, inside an agent's
 # 10-minute command limit). Still running then → it says so and exits 4: run
@@ -325,6 +329,23 @@ if ! git merge-base --is-ancestor "$REMOTE" "$SHA"; then
   echo "push-main: $SHA is not rebased on the current origin/main ($REMOTE)." >&2
   echo "push-main: run \`git fetch origin && git rebase origin/main\`, re-run your checks, then run this again." >&2
   exit 2
+fi
+
+# --- type-check pre-flight --------------------------------------------------
+# The gate's typecheck job (`next typegen && tsc --noEmit`) fails a push in
+# ~1 min of local work but costs a whole CI round (~8 min) when it fails there.
+# Run the same command here first when the working tree is the commit being
+# sent. PUSH_MAIN_SKIP_TYPECHECK=1 skips it (e.g. a docs-only change).
+if [ "${PUSH_MAIN_SKIP_TYPECHECK:-0}" != 1 ] && [ "$(git rev-parse HEAD)" = "$SHA" ]; then
+  if [ -d node_modules ]; then
+    echo "push-main: type-checking $SHA locally (next typegen && tsc --noEmit) before sending it"
+    if ! { npx --no-install next typegen >/dev/null && npx --no-install tsc --noEmit; } 2>&1 | tail -40; then
+      echo "push-main: the type check failed — the gate's typecheck job would fail the same way. Fix it, commit, and run this again (nothing was pushed)." >&2
+      exit 1
+    fi
+  else
+    echo "push-main: no node_modules — skipping the local type check (the gate still runs it)"
+  fi
 fi
 
 if [ "$DRY_RUN" = 1 ]; then
