@@ -18,7 +18,7 @@ import type { HeadNounRelation, ListingKind } from "./head-noun";
  *  covers cases/cables/stands; the classes the card audit measured — shells,
  *  keyboards, mice, controllers, racing systems — are named here. */
 const SEARCH_ACCESSORY_RE =
-  /\b(controllers?|gamepads?|joysticks?|racing (?:wheel|system)|steering wheel|charging|headset|earbuds?|earpods?|airpods?|\bbuds\b|disc drive|blu-?ray|gift card|network card|psn card|subscription|wallet|pouch|sleeve|strap|band|camera ring|grip|magic keyboard|keyboards?|\bmouse\b|\bmice\b|mouse ?pad|shell|webcam|cooling fan|tripod|remote|deflector)\b/i;
+  /\b(controllers?|gamepads?|joysticks?|racing (?:wheel|system)|steering wheel|charging|headset|earbuds?|earpods?|airpods?|\bbuds\b|disc drive|blu-?ray|gift card|network card|psn card|subscription|wallet|pouch|sleeve|strap|band|camera ring|grip|magic keyboard|keyboards?|\bmouse\b|\bmice\b|mouse ?pad|shell|webcam|cooling fan|tripod|remote|deflector|bodyglass|coating|protect(?:or|r)|screen\s+protect(?:or|r)|usb\s+drives?|flash\s+drives?|hard\s+drives?|memory\s+cards?)\b/i;
 
 const SEARCH_GAME_RE = /\b(game|games)\b/i;
 
@@ -166,9 +166,10 @@ export function sortProducts(
     default:
       return sorted.sort((a, b) => {
         if (b.departmentRank !== a.departmentRank) return b.departmentRank - a.departmentRank;
-        if (a.listingRank !== b.listingRank) return a.listingRank - b.listingRank;
         if (!accessoryQuery && a.isAccessory !== b.isAccessory) return a.isAccessory ? 1 : -1;
+        if (b.namedProductRank !== a.namedProductRank) return b.namedProductRank - a.namedProductRank;
         if (b.headNounRank !== a.headNounRank) return b.headNounRank - a.headNounRank;
+        if (a.listingRank !== b.listingRank) return a.listingRank - b.listingRank;
         if (b.categoryRank !== a.categoryRank) return b.categoryRank - a.categoryRank;
         return (
           b.relevance - a.relevance ||

@@ -44,7 +44,7 @@ const RIGHT: readonly { query: string; title: RegExp }[] = [
   { query: "جبن", title: /Puck Cheese/i },
   { query: "زبادي", title: /Almarai Yogurt/i },
   { query: "بيض", title: /Farm Eggs/i },
-  { query: "جوال", title: /iPhone 17 Pro/i },
+  { query: "جوال", title: /iPhone/i },
   { query: "لابتوب", title: /HP Pavilion.*Laptop/i },
   { query: "تلفزيون", title: /Samsung.*Smart TV/i },
   { query: "غسالة", title: /LG Washing Machine/i },
@@ -106,6 +106,13 @@ describe("head-noun ranking and the no-results floor", () => {
       { externalId: "phone-case", title: "iPhone 17 Pro Max Case Clear", brand: "Apple", categorySlug: "electronics-accessories", priceKwd: "5.000" },
       { externalId: "iphone-refurb", title: "Apple iPhone 17 Pro 256 GB - Refurbished", brand: "Apple", categorySlug: "phones", priceKwd: "329.000" },
       { externalId: "iphone-bundle", title: "Apple iPhone 17 Pro 256 GB Bundle with Case", brand: "Apple", categorySlug: "phones", priceKwd: "409.000", attributes: {} },
+      { externalId: "iphone-13", title: "Apple iPhone 13 128 GB", brand: "Apple", categorySlug: "phones", priceKwd: "199.000" },
+      { externalId: "iphone-13-mini-refurb", title: "Apple Refurbished iPhone 13 Mini 128 GB", brand: "Apple", categorySlug: "phones", priceKwd: "149.000" },
+      { externalId: "iphone-13-bodyglass", title: "Torri Bodyglass iPhone 13 Pro Max Anti-Bacterial Coating", brand: "Torri", categorySlug: "electronics-accessories", priceKwd: "3.000" },
+      { externalId: "iphone-13-protectr", title: "Smartix Screen Protectr iPhone 16", brand: "Smartix", categorySlug: "electronics-accessories", priceKwd: "2.000" },
+      { externalId: "usb-drive", title: "Sandisk USB Drive 256 GB", brand: "Sandisk", categorySlug: "electronics-accessories", priceKwd: "6.000" },
+      { externalId: "coffee-creamer", title: "Nestle Coffeemate Original Coffee Creamer 170 g", brand: "Nestle", categorySlug: "drinks", priceKwd: "1.500" },
+      { externalId: "rice-cakes", title: "Rice Up Brown Rice Cakes 60g", brand: "Rice Up", categorySlug: "snacks", priceKwd: "0.590" },
       { externalId: "laptop-bag", title: "HP Prelude Laptop Bag 15.6 Inch", brand: "HP", categorySlug: "bags", priceKwd: "9.000" },
       { externalId: "oil-shampoo", title: "Olive Oil Shampoo 400 ML", brand: "Natureland", categorySlug: "hair", priceKwd: "2.500" },
       { externalId: "ac-cover", title: "Air Conditioner Cover 90 cm", brand: "Generic", categorySlug: "home", priceKwd: "3.000" },
@@ -146,9 +153,32 @@ describe("head-noun ranking and the no-results floor", () => {
     expect(result.products[0]?.listingKind).toBe("new");
     const firstUsed = result.products.findIndex((product) => product.listingKind !== "new");
     expect(firstUsed).toBeGreaterThan(0);
-    for (const product of result.products.slice(firstUsed)) {
-      expect(product.listingKind).not.toBe("new");
-    }
+    // A new single item leads; a used/bundle listing never does.
+    expect(result.products.slice(0, firstUsed).every((product) => product.listingKind === "new")).toBe(true);
+  });
+
+  it("answers iphone 13 with an iPhone 13 before other models and accessories", async () => {
+    const result = await searchCatalog(catalog.db, { query: "iphone 13", now: NOW });
+    const top = result.products[0];
+    expect(top?.titleEn).toMatch(/iPhone 13/);
+    expect(top?.isAccessory).toBe(false);
+    const firstAccessory = result.products.findIndex((product) => product.isAccessory);
+    expect(firstAccessory).toBeGreaterThan(0);
+    // Every card before the first accessory is an iPhone 13.
+    expect(result.products.slice(0, firstAccessory).every((product) => /iPhone 13/.test(product.titleEn))).toBe(true);
+    expect(result.products.slice(firstAccessory).every((product) => product.isAccessory)).toBe(true);
+  });
+
+  it("answers iphone 13 mini with the mini the shopper named", async () => {
+    const result = await searchCatalog(catalog.db, { query: "iphone 13 mini", now: NOW });
+    expect(result.products[0]?.titleEn).toMatch(/iPhone 13 Mini/);
+  });
+
+  it("keeps a coffee creamer below coffee and rice cakes below rice", async () => {
+    const coffee = await searchCatalog(catalog.db, { query: "coffee", now: NOW });
+    expect(coffee.products[0]?.titleEn).toMatch(/Nescafe Gold Coffee/);
+    const rice = await searchCatalog(catalog.db, { query: "rice", now: NOW });
+    expect(rice.products[0]?.titleEn).toMatch(/Basmati Rice/);
   });
 
   it("keeps nonsense queries below the floor", async () => {

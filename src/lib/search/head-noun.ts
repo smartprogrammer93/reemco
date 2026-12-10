@@ -48,8 +48,10 @@ interface TypeRule {
 const TYPE_RULES: readonly TypeRule[] = [
   /* ---- Groceries / pantry ---- */
   { id: "rice", department: "groceries", patterns: [/\brice\b/gi, /(?<![\p{L}\p{N}])أرز(?![\p{L}\p{N}])/gu, /(?<![\p{L}\p{N}])ارز(?![\p{L}\p{N}])/gu, /(?<![\p{L}\p{N}])رز(?![\p{L}\p{N}])/gu] },
+  { id: "rice-cakes", department: "groceries", patterns: [/\brice\s+cakes?\b/gi, /\brice\s+crispies?\b/gi] },
   { id: "milk", department: "groceries", patterns: [/\bmilk\b/gi, /(?<![\p{L}\p{N}])حليب(?![\p{L}\p{N}])/gu] },
   { id: "coffee", department: "groceries", patterns: [/\bcoffee\b/gi, /(?<![\p{L}\p{N}])قهوة(?![\p{L}\p{N}])/gu, /(?<![\p{L}\p{N}])قهوه(?![\p{L}\p{N}])/gu] },
+  { id: "coffee-creamer", department: "groceries", patterns: [/\b(?:coffee\s+)?creamers?\b/gi] },
   { id: "tea", department: "groceries", patterns: [/\btea\b/gi, /(?<![\p{L}\p{N}])شاي(?![\p{L}\p{N}])/gu] },
   { id: "oil", department: "groceries", patterns: [/\b(?:olive|cooking|sunflower|vegetable|canola|palm|coconut|sesame|corn)\s+oil\b/gi, /\boil\b/gi, /(?<![\p{L}\p{N}])زيت(?:\s+زيتون)?(?![\p{L}\p{N}])/gu] },
   { id: "water", department: "groceries", patterns: [/\b(?:drinking|mineral|sparkling|still)\s+water\b/gi, /\bwater\b/gi, /(?<![\p{L}\p{N}])ماء(?![\p{L}\p{N}])/gu, /(?<![\p{L}\p{N}])مياه(?![\p{L}\p{N}])/gu] },
