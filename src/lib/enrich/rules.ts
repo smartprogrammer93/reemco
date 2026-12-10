@@ -145,7 +145,7 @@ const TITLE_RULES: readonly TitleRule[] = [
     // (ACE and the hypermarkets) are not a grocery aisle.
     slug: "pets",
     pattern: /\b(pet food|cat food|dog food|cat litter|pet supplies?|pet care|pet health|aquarium|fish food|whiskas|felix|purina|fancy feast|sheba|pedigree|royal canin|kitten|puppy|dog|cat|bird)\b|مستلزمات الحيوانات/i,
-    exclude: /\b(cat ?[5-8]|category|catalog|concatenat|hot ?dog|lego|bricks?|building blocks?|puzzles?|plush|dolls?|action figures?)\b/i,
+    exclude: /\b(cat ?[5-8]|category|catalog|concatenat|hot ?dog|lego|bricks?|building blocks?|puzzles?|plush|dolls?|action figures?|stickers?|epoxy|decal)\b/i,
   },
   { slug: "toys-games", pattern: /\b(lego|nerf|dolls?|puzzles?|board games?|action figures?|figures?|plush|soft toys?|toys?|barbie|funko|playmobil|hot wheels|blasters?|building blocks?|play sets?|guns?|soft bullets?|dart guns?|balloons?|ride ?on|ride-on|role ?play|melissa (&|and) doug|pretend play|wooden toys?|toy kitchen|make-a-cake)\b/i },
   { slug: "baby-gear", pattern: /\b(strollers?|pushchairs?|car seats?|high chairs?|baby monitors?|baby gear|nursery|playpens?|baby carriers?)\b/i },

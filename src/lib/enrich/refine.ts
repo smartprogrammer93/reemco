@@ -67,7 +67,7 @@ const FASHION: readonly RefineRule[] = [
 ];
 
 const BEAUTY: readonly RefineRule[] = [
-  rule("makeup", /\b(brush sets?|makeup brushes?|lipsticks?|lip gloss|lip liners?|nail polish|nail polish removers?|lip tints?|mascara|foundation|eyeshadow|eye shadows?|blush|concealer|pressed powder|loose powder|palettes?|brow|eyebrows?|eyeliner|primer|makeup)\b|مكياج/i),
+  rule("makeup", /\b(brush sets?|makeup brushes?|lipsticks?|lip gloss|bronzers?|kajal|lip liners?|nail polish|nail polish removers?|lip tints?|mascara|foundation|eyeshadow|eye shadows?|blush|concealer|pressed powder|loose powder|palettes?|brow|eyebrows?|eyeliner|primer|makeup)\b|مكياج/i),
   rule("skincare", /\b(serums?|moisturi[sz]ers?|cleansers?|toners?|sunscreen|sun cream|spf ?\d*\+?|face cream|face wash|face masks?|micellar|anti.?wrinkle|acne|hydration|hydrating|skin tint|peel pads?|calming pads?|clear pads?|toner pads?|peeling pads?)\b|كريم|مرطب|واقي شمس/i),
   rule("fragrance", /\b(perfumes?|fragrances?|eau de parfum|eau de toilette|eau de toillete|edp|edt|colognes?|body mists?|body sprays?|all over sprays?|oud|bakhour|bukhour|mabkhar|dihin|incense)\b|عطر/i),
   rule("hair", /\b(shampoo|conditioners?|hair care|hair oil|hair mask|hair serum|hair mist|hair colou?r|hair dye|hair treatment|hair cream|detangling|hair brush(?:es)?|scrunchies|curlers?|crimpers?|hair dryers?|hair stylers?|hair straighteners?|straighteners?|blow dry)\b|شامبو/i),

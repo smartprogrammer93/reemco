@@ -876,6 +876,45 @@ export function storeDecision(
   if (/\b(hair treatments?|hair care|hair masks?|hair serums?)\b/.test(text)) {
     return decisionFor("hair", false);
   }
+  if (/\b(containers?|food storage|jugs?|water jugs?|pitchers?)\b/.test(text)) {
+    return decisionFor("kitchen-dining", false);
+  }
+  if (/\b(dressing tables?|vanity units?)\b/.test(text)) {
+    return decisionFor("furniture", false);
+  }
+  if (/\b(toys?|kids learning|os toys|roleplay|role play|action figures?)\b/.test(text)) {
+    return decisionFor("toys-games", false);
+  }
+  if (/\b(kids footwear|footwear)\b/.test(text)) {
+    return decisionFor("shoes", false);
+  }
+  if (/\b(clothing|apparel)\b/.test(text)) {
+    return decisionFor("fashion", false);
+  }
+  if (/\b(english books|arabic books|books?|stationery)\b/.test(text)) {
+    return decisionFor("stationery-books", false);
+  }
+  if (/\b(manicure|pedicure|mani|pedi)\b/.test(text)) {
+    return decisionFor("personal-care", false);
+  }
+  if (/\b(files?|mill files?|rasps?)\b/.test(text)) {
+    return decisionFor("tools-diy", false);
+  }
+  if (/\b(tablets accessories?|tablet accessories?)\b/.test(text)) {
+    return decisionFor("tablets", false);
+  }
+  if (/\b(cat accessories?|dog accessories?|pet accessories?|pet supplies?)\b/.test(text)) {
+    return decisionFor("pets", false);
+  }
+  if (/\b(deodorants?)\b/.test(text)) {
+    return decisionFor("personal-care", false);
+  }
+  if (/\b(air conditioner refrigerants?|refrigerants?)\b/.test(text)) {
+    return decisionFor("cooling", false);
+  }
+  if (/\b(skin care value gift sets?|skincare gift sets?)\b/.test(text)) {
+    return decisionFor("skincare", false);
+  }
   if (/\b(pizza cutters?)\b/.test(text)) {
     return decisionFor("kitchen-dining", false);
   }
