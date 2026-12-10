@@ -105,3 +105,54 @@ describe("typo tolerance for the no-results state", () => {
     expect(suggest("glorbnak", "en", 1)).toEqual([]);
   });
 });
+
+/**
+ * The board's acceptance: a shopper's misspelling lands on the brand or model
+ * head they meant ("ipone" offers iPhone), not on "No matches". Twenty real
+ * Kuwaiti misspellings, one suggestion each, never an invented answer for a
+ * keysmash.
+ */
+describe("did-you-mean over the brand and model vocabulary", () => {
+  const CASES: readonly [string, RegExp][] = [
+    ["ipone", /iphone/i],
+    ["iphon", /iphone/i],
+    ["iphnoe", /iphone/i],
+    ["samsong", /samsung/i],
+    ["samsnug", /samsung/i],
+    ["samsng", /samsung/i],
+    ["galaxi", /galaxy/i],
+    ["galxy", /galaxy/i],
+    ["airfrier", /air fryer/i],
+    ["airfryer", /air fryer/i],
+    ["labtop", /laptop/i],
+    ["labtob", /laptop/i],
+    ["playstasion", /playstation/i],
+    ["playstaion", /playstation/i],
+    ["xbxo", /xbox/i],
+    ["macbok", /macbook/i],
+    ["airpod", /airpods/i],
+    ["perfum", /perfume/i],
+    ["televison", /tv/i],
+    ["refrgerator", /refrigerator/i],
+  ];
+
+  it.each(CASES)("'%s' offers %s", (typo, expected) => {
+    const [first] = suggest(typo, "en", 1);
+    expect(first).toBeDefined();
+    expect(`${first.query} ${first.label}`).toMatch(expected);
+    // A suggestion is a link (a search or its department shelf), never a
+    // silent replacement of the shopper's own query.
+    expect(first.href).toMatch(/^\/(results\?q=|d\/)/);
+  });
+
+  it("offers the iPhone head for 'ipone' in Arabic too", () => {
+    const [first] = suggest("ايفون", "ar", 1);
+    expect(first?.label).toContain("آيفون");
+  });
+
+  it("keeps the keysmash answerless", () => {
+    for (const query of ["xqzvbnk", "asdfghjkl", "glorbnak", "zzqx plumbus"]) {
+      expect(suggest(query, "en", 1)).toEqual([]);
+    }
+  });
+});
