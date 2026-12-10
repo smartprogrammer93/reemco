@@ -1509,3 +1509,37 @@ describe("Classification v4 — the v52 stratified read's store-leaf misses (202
     }
   });
 });
+
+describe("Classification v5 — the fresh v54 read's store-leaf misses (2026-12-10)", () => {
+  const decide = (title: string, retailer: string | null, sourceCategory: string | null) => {
+    const result = enrich({ title, retailerSlug: retailer, retailerName: retailer, sourceCategory, brandField: null, gtin: null });
+    return departmentOf(result.category);
+  };
+
+  it("keeps a store leaf that names a different department out of its department", () => {
+    const cases: [string, string | null, string | null, string][] = [
+      ["TEFAL TRATTORIA 24 CM STEWPOT WITH LID E2184614 BLACK", "eureka", "kitchen-wares", "home-furniture"],
+      ["Philips 5000 Series Facial Hair Remover, BRR454/00 - Pink", "wibi", "cool-gadgets-health-personal-care", "beauty-care"],
+      ["HTM 1:24 Scale Die Cast Pull Back Car, Assorted, CZ150B", "lulu", null, "toys"],
+      ["Libman High Power 15 In. W Stiff Recycled Pet Broom", "ace-hardware", "brooms", "groceries"],
+      ["Elite Mops and Brooms 24 oz Cut End Rayon Mop Refill 1 pk", "ace-hardware", "mops", "groceries"],
+      ["Xiaomi Mi Smart Scale S200, 450W, BHR9230GL - White", "xcite", "personal-scales", "beauty-care"],
+      ["Ring Solar Panel USB-C, 4W, for Stick Up Cam and Spotlight Cam Plus", "best", "it", "electronics"],
+      ["Wall Clock - Brown", "boutiqaat", "clocks", "home-furniture"],
+      ["HARTON BLOOD PRESSURE MONITOR HYE670A WHITE", "eureka", "personal-care", "pharmacy-health"],
+      ["Vapor Classic Training Gloves - Black", "boutiqaat", "fitness-gear-accessories", "toys"],
+      ["Chefline Galaxy 6 pcs Stainless Steel Coffee Spoon", "lulu", null, "home-furniture"],
+      ["STP Gasoline Fuel Injector Cleaner 5.25 oz", "ace-hardware", "fuel-system-cleaners", "home-furniture"],
+      ["Hima Elastic Waterproof Adjustable Running Belt", "taw9eel", "workout-accessories", "toys"],
+      ["Kuwait Flag Lightning Stick 40 x 60 cm", "taw9eel", "new-trendy", "toys"],
+      ["Isntree Hyaluronic Acid Natural Sun Cream SPF50+ PA++++ 50ml", "taw9eel", "pharmacy", "beauty-care"],
+      ["Luxe Hair Color Miss Magic S 6.75", "taw9eel", "pharmacy", "beauty-care"],
+      ["HP AERO LAPTOP AMD RYZEN 7 13.3 INCH 1TB SSD 13-BG0002NE", "eureka", "note-books", "electronics"],
+      ["INSTA 360 BIKE BUNDLE", "eureka", "photo-accessori", "electronics"],
+      ["800W Quartz Heater By Powerey", "taw9eel", "camping-essentials", "electronics"],
+    ];
+    for (const [title, retailer, path, expected] of cases) {
+      expect(`${title} -> ${decide(title, retailer, path)}`).toBe(`${title} -> ${expected}`);
+    }
+  });
+});

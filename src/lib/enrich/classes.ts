@@ -112,7 +112,7 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
   },
   {
     slug: "cameras",
-    pattern: /\b(cameras?|dslrs?|mirrorless|camcorders?|drones?|action cams?|security cameras?|doorbell|doorbells?|video doorbells?|webcams?|binoculars?)\b|كاميرا/i,
+    pattern: /\b(cameras?|dslrs?|mirrorless|camcorders?|drones?|action cams?|security cameras?|doorbell|doorbells?|video doorbells?|webcams?|binoculars?|insta ?360|gopro)\b|كاميرا/i,
     exclude: /\b(camera lens(es)?|lens protectors?|camera bags?|camera design|camera straps?|contact lens(es)?|monthly|daily|colou?red|toric|cosmetic lens(es)?|cases?|covers?)\b/i,
   },
   {
@@ -123,7 +123,7 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
   {
     slug: "watches-jewellery",
     pattern: /\b(earrings?|jewellery|jewelry|necklaces?|pendants?|bracelets?|rings?|anklets?|cufflinks?|sunglasses?|eyewear)\b/i,
-    exclude: /\b(swim rings?|pool rings?|gym rings?|gymnastic rings?|ring binders?|binders?|key ?rings?|keychains?|onion rings?|pendant lamps?|pendant lights?)\b/i,
+    exclude: /\b(swim rings?|pool rings?|gym rings?|gymnastic rings?|ring binders?|binders?|key ?rings?|keychains?|onion rings?|pendant lamps?|pendant lights?|ring solar|ring doorbell|ring camera|ring stick ?up)\b/i,
   },
   {
     slug: "fragrance",
@@ -153,7 +153,7 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
   {
     slug: "household",
     pattern: /\b(detergents?|washing powders?|washing liquids?|laundry liquids?|fabric softeners?|bleach|disinfectants?|surface cleaners?|glass cleaners?|floor cleaners?|toilet cleaners?|mops?|brooms?|scourers?|sponges?|cling film|foil|bin bags?|garbage bags?|insect killers?)\b|منظف/i,
-    exclude: /\b(tea bags?|tea|coffee|chocolate|cereal|snack|biscuits?|multigrain|tortilla|bread|baby wipes|make-?up removers?|makeup removers?)\b/i,
+    exclude: /\b(tea bags?|tea|coffee|chocolate|cereal|snack|biscuits?|multigrain|tortilla|bread|baby wipes|make-?up removers?|makeup removers?|fuel (?:system|injector)|motor oils?|brake fluids?)\b/i,
   },
   {
     slug: "mother-baby",
@@ -173,7 +173,7 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
   },
   {
     slug: "toys-games",
-    pattern: /\b(lego|nerf|dolls?|puzzles?|board games?|action figures?|figures?|plush|soft toys?|toys?|barbie|funko|playmobil|hot wheels|blasters?|building blocks?|play sets?|guns?|soft bullets?|dart guns?|balloons?|role ?play|pretend play|wooden toys?|toy kitchen|make-a-cake|monopoly|chess|drawing boards?|science kits?)\b/i,
+    pattern: /\b(lego|nerf|dolls?|puzzles?|board games?|action figures?|figures?|plush|soft toys?|toys?|barbie|funko|playmobil|hot wheels|die ?cast|pull ?back|toy cars?|flags?|blasters?|building blocks?|play sets?|guns?|soft bullets?|dart guns?|balloons?|role ?play|pretend play|wooden toys?|toy kitchen|make-a-cake|monopoly|chess|drawing boards?|science kits?)\b/i,
   },
   {
     slug: "vitamins-supplements",
@@ -197,7 +197,7 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
   {
     slug: "grocery",
     pattern: /\b(chips?|crisps?|potato chips?|chocolate|chocolates?|biscuits?|cookies?|candy|candies?|jelly|jellies|wafer|wafers|noodles?|ramen|pasta|instant noodles?|rice|flour|sugar|sweeteners?|stevia|tea|coffee|juice|cheese|yogurt|yoghurt|labneh|kefir|laban|bread|bakery|buns?|croissants?|dates?|nuts?|honey|jam|sauce|ketchup|mayonnaise|dressing|relish|oil|vinegar|cereal|cereals?|snacks?|frozen|fresh|meat|chicken|beef|lamb|mutton|fish|seafood|shrimp|prawns|eggs?|butter|milk powder|coconut milk|flat white)\b|رز|أرز|زيت|حليب|ماء|طحين|سكر|شاي|قهوة|تمر|فواكه|خضار/i,
-    exclude: /\b(tea tree|tea bags? (?:holder|box)|coffee table|coffee maker|coffee machine|milk frother|milk chocolate bar|gift cards?|vouchers?|cat food|dog food|pet food|kitten|puppy|pets?|stickers?|epoxy|decal|oud|attar|perfume oil|fragrance oil|essential oil|mct oil|lip therapy|petroleum jelly|vaseline)\b/i,
+    exclude: /\b(tea tree|tea bags? (?:holder|box)|coffee table|coffee maker|coffee machine|coffee spoons?|spoons?|forks?|knives|cutlery|milk frother|milk chocolate bar|gift cards?|vouchers?|cat food|dog food|pet food|kitten|puppy|pets?|stickers?|epoxy|decal|oud|attar|perfume oil|fragrance oil|essential oil|mct oil|lip therapy|petroleum jelly|vaseline)\b/i,
   },
 ];
 
