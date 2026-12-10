@@ -23,7 +23,16 @@ Reemco is a Kuwait price-comparison site. It is being rebuilt catalog-first unde
 1. `git fetch && git rebase origin/main`
 2. `npm run lint`. `scripts/push-main.sh` runs the gate's type check (`npx next typegen && npx tsc --noEmit`) itself and refuses to push on an error.
 3. Tests for what you touched: `npx vitest run <paths>`. Run the full suite (`NODE_ENV=test npm run test`) only if you changed shared code.
-4. A change to a status code, redirect, header, cookie or caching: `npm run build && npx next start -p 3100`, then `curl -sI` the routes and check the status and `Location`. Each push costs a merge plus a deploy (15–25 min), so don't use production to find out.
+4. A change to a status code, redirect, header, cookie or caching: `npm run build && npx next start -p 3100`, then `curl -sI` the routes and check the status and `Location`. Each push costs a merge plus a deploy (15–25 min), so don't use production to find out. The full ladder (unit → local build → offline data run → production) is in the working-rules skill, A7.
+
+## Rules work (`src/lib/enrich`, `src/lib/match`, search ranking)
+A rules change that is checked by deploying it, waiting for the catalog backfill (40–60 min for 384K products) and reading a fresh random sample finds about 15 new misses per round. Each round costs about an hour, and the next sample shows 15 different ones. Work offline instead, and deploy when the offline numbers pass:
+1. **A fixed evaluation set, built once and reused.** Export the classification inputs (id, titles, store, store category paths, current department/category) for a large stratified set, a few thousand products per department, into a file in your task dir. Use the same set every round. `scripts/fixtures/gate-catalog.sql.gz` (about 2,000 real products) is a ready start.
+2. **Run old and new rules over it locally.** Import the enrich/match functions in a small script (`npx tsx`), write one decision per product, and diff the base version against your change. Review **only the products whose decision changed**: usually a few hundred, judged once, instead of a new random 300 every round.
+3. **Keep every judgement as a test case.** Every product you judged, right or wrong, goes into the regression corpus with its expected answer (`src/lib/enrich/rules.test.ts` and similar). Fixed misses can't come back, and nothing is judged twice. Keep the correct ones too: they catch over-broad rules (e.g. a `powder` makeup rule taking washing powder).
+4. **One version per round.** Gather the misses from a large offline set, fix them together, and ship one rules version. Not three versions an hour apart.
+5. **Production is the acceptance check.** Draw the fresh random production sample the ticket asks for once, after the offline numbers pass. Don't sleep through a backfill inside a run: start it, checkpoint, and measure in the next run.
+6. Rule patterns: a title token can only veto a store path when it is the product's head noun (the noun the title is about), not anywhere in the title. Brand names (`Toys`, `Apple`), homonyms (`ring` binder, `flat` sheet, `pump`, `trainer`, `brief`, `powder`) and bundles (`cross trainer + air fryer`) need an exclusion and a test.
 
 ## Known pitfalls
 Each of these cost an agent a full deploy cycle to learn. Read them before you design a fix in that area, and add a new one in the same commit when you learn it.
