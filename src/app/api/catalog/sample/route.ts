@@ -23,6 +23,14 @@ export async function GET(request: Request) {
   // more than 2x apart, the stratum the matcher acceptance has to judge.
   const rawSpread = Number(new URL(request.url).searchParams.get("spread") ?? 0);
   const spread = Number.isFinite(rawSpread) && rawSpread > 1 ? rawSpread : 0;
+  // REEA-1890 — `ids=a,b,c` re-reads the SAME products a before/after judgement
+  // was drawn from; the store filter is relaxed so a product that split into
+  // single-store rows is still returned.
+  const ids = (new URL(request.url).searchParams.get("ids") ?? "")
+    .split(",")
+    .map((id) => id.trim())
+    .filter((id) => /^[0-9a-f-]{36}$/i.test(id))
+    .slice(0, 80);
   try {
     const db = catalogDb();
     const { rows } = await db.query(
@@ -47,11 +55,17 @@ export async function GET(request: Request) {
          left join categories c on c.id = p.category_id
          left join priceable pr on pr.product_id = p.id
         where p.status = 'active'
-          and (select count(distinct o.retailer_id) from offers o where o.product_id = p.id) >= 2
-          and ($2::numeric = 0 or pr.hi > $2::numeric * pr.lo)
+          and (
+            ($3::uuid[] <> '{}'::uuid[] and p.id = any($3::uuid[]))
+            or (
+              $3::uuid[] = '{}'::uuid[]
+              and (select count(distinct o.retailer_id) from offers o where o.product_id = p.id) >= 2
+              and ($2::numeric = 0 or pr.hi > $2::numeric * pr.lo)
+            )
+          )
         order by random()
         limit $1`,
-      [limit, spread],
+      [limit, spread, ids],
     );
     return NextResponse.json(
       { ok: true, sample: rows },
