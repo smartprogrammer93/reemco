@@ -248,7 +248,7 @@ describe("measured sample classes", () => {
   it("places apparel, luggage, toys and stationery in Home", () => {
     expect(categoryFromTitle("Party Fusion Christmas Santa Hat 28x36cm")).toBe("home");
     expect(categoryFromTitle("Sumo Ifly Radiant Two Pieces 20” 24” Luggage Set")).toBe("bags");
-    expect(categoryFromTitle("Skid Fusion 3.5 Channel Remote Control Helicopter")).toBe("home");
+    expect(categoryFromTitle("Skid Fusion 3.5 Channel Remote Control Helicopter")).toBe("toys-games");
     expect(categoryFromTitle("Value Pack - Staedtler Rasoplast Eraser 20 pieces")).toBe("stationery-books");
     expect(categoryFromTitle("Sports Inc Skating Shoes PW-117C")).toBe("shoes");
   });
@@ -318,7 +318,7 @@ describe("measured sample classes", () => {
   });
 
   it("places the next random-sample long-tail classes where a shopper looks", () => {
-    expect(categoryFromTitle("Barner Holly Glossy Screenglass - Crystal")).toBe("beauty");
+    expect(categoryFromTitle("Barner Holly Glossy Screenglass - Crystal")).toBe("watches-jewellery");
     expect(categoryFromTitle("Kool Reading Glasses Brown C3 +1.50")).toBe("beauty");
     expect(categoryFromTitle("Entertainment One Pj Masks Backpack, Green/Red/Blue")).toBe("bags");
     expect(categoryFromTitle("Female Tap Adapter 1/2 Inch")).toBe("home");

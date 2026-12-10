@@ -59,6 +59,15 @@ describe("department search", () => {
       priceKwd: "1.250",
     });
     await write({
+      externalId: "air-purifier",
+      sourceUrl: "https://blink.com.kw/products/air-purifier",
+      title: "Levoit Air Purifier Core 300",
+      brand: "Levoit",
+      categorySlug: "appliances",
+      identities: [],
+      priceKwd: "49.900",
+    });
+    await write({
       externalId: "basmati-rice",
       sourceUrl: "https://blink.com.kw/products/basmati-rice",
       title: "Lulu Basmati Rice 5 kg",

@@ -251,7 +251,7 @@ const STORE_MAPS: Readonly<Record<string, StoreMap>> = {
       rule("kitchen-dining", /\b(kitchen|cookware|tableware|bakeware|food storage|containers?|bowls?|plates?|mugs?|glassware|cutlery|dinnerware|tea|coffee|mills?|pepper mills?|salt mills?|grinders?)\b/),
       rule("storage", /\b(storage|organis|organiz|box(?:es)?|baskets?|shelv(?:es|ing)?)\b/),
       rule("home-decor", /\b(decor|rugs?|mirrors?|vases?|candles?|frames?)\b/),
-      rule("household", /\b(floor polish|floor wax|floor cleaner|cleaners?|cleaning|degreasers?|detergents?|stain removers?|fabric softeners?|brooms?|mops?|mop refills?|bleach(?:es)?|trash bags?|recycling bags?|squeegees?|dusters?|dust pans?|sponges?|cloth)\b/),
+      rule("household", /\b(floor polish|floor wax|floor cleaner|cleaners?|cleaning|degreasers?|detergents?|stain removers?|fabric softeners?|brooms?|mops?|mop refills?|bleach(?:es)?|trash bags?|recycling bags?|squeegees?|easyspin|dusters?|dust pans?|sponges?|cloth)\b/),
       rule("sports", /\b(camping|tents?|camp shower|sleeping bags?|swimming pools?|pool sets?|pools?|water slides?|inflatables?|ball pits?|play pools?|play houses?)\b/),
       rule("home", HOME_WORDS),
     ],
@@ -775,6 +775,9 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "rice cooker": "kitchen-appliances",
   },
   boutiqaat: {
+    "ballerinas": "shoes",
+    "heaters fans": "appliances",
+    "bangles cuff": "watches-jewellery",
     "bottles accessories": "kitchen-dining",
     "lunch box bags": "kitchen-dining",
     "tea coffee sets": "kitchen-dining",
@@ -828,6 +831,8 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "office school supplies": "broad",
   },
   eureka: {
+    "power tools": "tools-diy",
+    "pc accessories": "broad",
     "kitchen table t": "kitchen-appliances",
     "home automation": "electronics",
     "home theaters": "electronics",
@@ -838,6 +843,7 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "peripherals w g": "broad",
   },
   xcite: {
+    "costumes dress up": "toys-games",
     "decorative accessories": "home-decor",
     "baby toddler": "toys-games",
     "toys kids essentials": "toys-games",
@@ -913,6 +919,12 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   blink: {
     "office supplies": "broad",
     "accessories chairs gaming zone": "furniture",
+  },
+  "ikea-kw": {
+    "usb chargers": "electronics-accessories",
+  },
+  zayoom: {
+    "travel essential": "bags",
   },
   aivi: {
     travel: "broad",
