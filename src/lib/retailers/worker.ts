@@ -245,8 +245,16 @@ async function runFullSweep(
   // already stored inside the sweep window are skipped by the ingester, so the
   // next attempt reads only what is still missing instead of restarting the
   // whole catalog.
+  // REEA-1891 item 4 — an offer whose product has no image row is re-read even
+  // inside the sweep window: the last attempt stored the price but no photo
+  // (an image-less listing, or a resume that skipped the item), and skipping
+  // it again would leave the gap. Pending rows are not re-read; the image
+  // worker owns those.
   const recent = await db.query<{ external_id: string }>(
-    "select external_id from offers where retailer_id = $1 and fetched_at > now() - interval '24 hours'",
+    `select o.external_id from offers o
+      where o.retailer_id = $1
+        and o.fetched_at > now() - interval '24 hours'
+        and exists (select 1 from images i where i.product_id = o.product_id)`,
     [retailerId],
   );
   const ctx = createIngestContext(fetcher, {
