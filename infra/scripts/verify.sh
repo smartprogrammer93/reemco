@@ -109,10 +109,9 @@ printf '%s\n' "$HEADERS" | grep -iq "^via:" && fail "Via leaked"
 printf '%s\n' "$HEADERS" | grep -iq "^x-powered-by:" && fail "X-Powered-By leaked"
 echo "security headers OK (4/4), CSP nonce + strict-dynamic, no Via leak, X-Powered-By absent"
 
-# 3a. Cheap public liveness through the proxy — proves Caddy→app routing and the
-# build stamp without paying for a funnel walk. The answer is static, so a
-# single sample plus a couple of retries is enough (Caddy may still be warming
-# the upstream right after the switch).
+# 3. Health through the proxy — proves Caddy→app routing and the build stamp.
+# 3a. Cheap public liveness: the static answer, with a couple of retries while
+# Caddy warms the upstream right after the switch.
 PUBLIC_OK=0
 for attempt in 1 2 3; do
   CODE=$(curl -s -o /tmp/reemco-health-public.json -w '%{http_code}' -m 15 "$BASE/api/health" || echo 000)

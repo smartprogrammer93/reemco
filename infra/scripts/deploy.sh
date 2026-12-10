@@ -792,7 +792,7 @@ if [ "$TAG" = "$ACTIVE_TAG" ]; then
   write_state "$BLUE_TAG" "$GREEN_TAG" "$ACTIVE"
   reconcile_stack "$ACTIVE"
   reconcile_ledger "$TAG" "$ACTIVE"
-  exec /opt/reemco/scripts/verify.sh --tag "$TAG"
+  exec /opt/reemco/scripts/verify.sh --tag "$TAG" --app-base "http://127.0.0.1:$(slot_port "$ACTIVE")"
 fi
 
 TARGET=$(other_slot "$ACTIVE")
