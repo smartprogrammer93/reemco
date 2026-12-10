@@ -14,6 +14,10 @@ const en = {
   navWishlist: "Wishlist",
   navCompare: "Compare",
 
+  navHome: "Home",
+  navSaved: "Saved",
+  tabBarLabel: "Main navigation",
+
   save: "Save",
   saved: "Saved",
   saveAria: "Save {x} to your wishlist",
@@ -97,6 +101,10 @@ const en = {
 const ar: typeof en = {
   navWishlist: "المفضلة",
   navCompare: "مقارنة",
+
+  navHome: "الرئيسية",
+  navSaved: "المحفوظات",
+  tabBarLabel: "التنقل الرئيسي",
 
   save: "حفظ",
   saved: "محفوظ",

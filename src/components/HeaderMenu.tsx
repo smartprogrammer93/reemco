@@ -107,7 +107,7 @@ export default function HeaderMenu({ locale, switchHref, initialTheme = null }: 
   };
 
   const links = [
-    { href: "/#categories", label: t.navCategories },
+    { href: "/#departments", label: t.navCategories },
     { href: "/deals", label: t.navDeals },
     { href: "/price-drops", label: t.footerPriceDrops },
     { href: "/wishlist", label: shopperCopy(loc).navWishlist },

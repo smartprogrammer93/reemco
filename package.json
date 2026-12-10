@@ -16,7 +16,8 @@
     "report": "node --experimental-strip-types scripts/weekly-report.ts",
     "migrate": "node scripts/migrate.mjs",
     "ingest": "node scripts/ingest-worker.mjs",
-    "back-scroll": "node scripts/back-scroll-check.mjs"
+    "back-scroll": "node scripts/back-scroll-check.mjs",
+    "mobile-audit": "node scripts/mobile-audit.mjs"
   },
   "dependencies": {
     "@sparticuz/chromium": "^149.0.0",

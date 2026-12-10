@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { IBM_Plex_Mono, IBM_Plex_Sans, IBM_Plex_Sans_Arabic } from "next/font/google";
 import { headers } from "next/headers";
 // REEA-1395 — the app stylesheet is a build-emitted, content-hashed static
@@ -12,6 +12,7 @@ import { headers } from "next/headers";
 import { LocaleProvider } from "@/components/LocaleLink";
 import SiteHeader from "@/components/chrome/SiteHeader";
 import SiteFooter from "@/components/chrome/SiteFooter";
+import MobileTabBar from "@/components/chrome/MobileTabBar";
 import ServiceWorkerRegister from "@/components/chrome/ServiceWorkerRegister";
 import { getStrings, localeDir } from "@/lib/i18n";
 import { resolveRequestLocale } from "@/lib/i18n-server";
@@ -65,6 +66,17 @@ export const metadata: Metadata = {
   title: "Reemco Price Compare",
   description: "Prices, coupons and stock, compared honestly across retailers.",
   other: { referrer: "strict-origin-when-cross-origin" },
+};
+
+/**
+ * The installable app runs standalone, so the page must be allowed to extend
+ * under the home indicator and the notch for `env(safe-area-inset-*)` to
+ * report a real inset. The phone chrome pads itself with those insets.
+ */
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
 };
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
@@ -155,6 +167,10 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
           requestPath={requestPath}
         />
         <main id="main" tabIndex={-1} className="flex-1">{children}</main>
+        {/* Phone shopping-app navigation (plan D3.3): a fixed bottom tab bar,
+            hidden at >= 768 px. It sits after the content in the DOM, so a
+            keyboard user reaches it after the page body. */}
+        <MobileTabBar locale={locale} />
         {/* Chrome v2 footer: light brand-tinted band, four real groups, the
             language and theme settings, one proportional legal line. */}
         <SiteFooter locale={locale} theme={theme} switchHref={switchHref} />

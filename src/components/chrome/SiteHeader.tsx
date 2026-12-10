@@ -116,7 +116,7 @@ export default function SiteHeader({
       <div className="sc-header-inner">
         <BrandLockup locale={locale} />
         <nav className="sc-nav" aria-label={t.primaryNav}>
-          <LocaleLink href="/#categories">{t.navCategories}</LocaleLink>
+          <LocaleLink href="/#departments">{t.navCategories}</LocaleLink>
           <details className="sc-dept-nav">
             <summary>{t.navDepartments}</summary>
             <ul>
