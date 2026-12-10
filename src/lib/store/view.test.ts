@@ -63,9 +63,12 @@ describe("store page view", () => {
     expect(view.cards.map((card) => card.price)).toEqual([0.5, 10, 99]);
     expect(view.cheapest[0]?.id).toBe("cheap");
     expect(view.countLine).toContain("3 products");
-    expect(view.countLine).toContain("1 Kuwait store");
+    // A store page counts its own catalogue; the "N stores" count is the
+    // page's subject, not a row count.
+    expect(view.countLine).not.toContain("Kuwait store");
     expect(view.storeProfile.deliveryLine).toContain("1.000");
     expect(view.storeProfile.paymentsLine).toContain("KNET");
+    expect(view.storeProfile.paymentsLine).toContain("Apple Pay");
   });
 
   it("scopes to a department and says so in the heading", () => {
