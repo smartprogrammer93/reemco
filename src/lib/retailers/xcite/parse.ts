@@ -86,6 +86,27 @@ function categorySlugOf(hit: AlgoliaHit): string | undefined {
   return undefined;
 }
 
+/**
+ * A Saudi gift card or region-locked digital code. The Kuwait storefront still
+ * lists them (priced in SAR, or labelled KSA / Saudi / السعودية), but a Kuwait
+ * shopper cannot redeem them, so they must not enter the catalog. Kuwaiti gift
+ * cards are priced in KWD and carry no region token, so they stay.
+ *
+ * `SAR` and `KSA` are unambiguous currency/region codes; the bare word "Saudi"
+ * is not (a real Kuwait product can be named "Saudi Cushion"), so it only
+ * excludes an item that is also a gift card or digital code. The word
+ * boundaries keep "Saramonic" and "Sarandeab" out of the SAR match.
+ */
+const SAUDI_REGION = /\b(?:SAR|KSA)\b|ريال سعودي|السعودية/i;
+const SAUDI_WORD = /\bSaudi\b/i;
+const DIGITAL_WORD = /\b(?:gift|voucher|subscription|esd|wallet|card|store)\b/i;
+const DIGITAL_CATEGORY = /gift|card|voucher|subscription/i;
+
+export function isNonKuwaitGiftCard(title: string, categorySlug?: string): boolean {
+  if (SAUDI_REGION.test(title)) return true;
+  return SAUDI_WORD.test(title) && (DIGITAL_WORD.test(title) || DIGITAL_CATEGORY.test(categorySlug ?? ""));
+}
+
 /** The model the source publishes, when it is one (a numeric-only code is not a model). */
 function modelIdentity(value: unknown): ProductIdentity | null {
   if (typeof value !== "string") return null;
@@ -105,6 +126,8 @@ export function parseHits(hits: unknown[], fetchedAt: Date): RawProduct[] {
     const currency = typeof hit.currency === "string" ? hit.currency : "KWD";
     const externalId = hit.objectID != null ? String(hit.objectID) : "";
     if (!title || !slug || !price || !externalId || currency !== "KWD") continue;
+    const categorySlug = categorySlugOf(hit);
+    if (isNonKuwaitGiftCard(title, categorySlug)) continue;
 
     const images: string[] = [];
     for (const candidate of [hit.image_url, hit.thumbnail_url]) {
@@ -140,7 +163,7 @@ export function parseHits(hits: unknown[], fetchedAt: Date): RawProduct[] {
       sourceUrl: `${BASE_URL}/${slug}/p`,
       title,
       brand: typeof hit.brand === "string" && hit.brand.trim() ? hit.brand.trim() : undefined,
-      categorySlug: categorySlugOf(hit),
+      categorySlug,
       description: undefined,
       attributes,
       identities,
@@ -250,6 +273,13 @@ export function parsePdp(payload: unknown, fetchedAt: Date, sourceUrl: string): 
   const price = kwdOfNumber(product.price?.value);
   if (!title || !price) return null;
   if (typeof product.price?.currency === "string" && product.price.currency !== "KWD") return null;
+  const categorySlug =
+    typeof (meta as { productCategory?: { name?: unknown } })?.productCategory?.name === "string"
+      ? slugify(String((meta as { productCategory?: { name?: string } }).productCategory?.name))
+      : undefined;
+  // The sweep drops these; the refresh must too, or a refreshed offer would
+  // publish a Saudi amount again.
+  if (isNonKuwaitGiftCard(title, categorySlug)) return null;
 
   const images: string[] = [];
   for (const media of product.media ?? []) {
@@ -307,9 +337,7 @@ export function parsePdp(payload: unknown, fetchedAt: Date, sourceUrl: string): 
     sourceUrl,
     title,
     brand: typeof product.brand === "string" && product.brand.trim() ? product.brand.trim() : undefined,
-    categorySlug: typeof (meta as { productCategory?: { name?: unknown } })?.productCategory?.name === "string"
-      ? slugify(String((meta as { productCategory?: { name?: string } }).productCategory?.name))
-      : undefined,
+    categorySlug,
     description,
     attributes,
     identities,

@@ -107,6 +107,15 @@ prefers.
   product-page read adds the GTIN (`eanNumber`), gallery, specification table,
   delivery methods (free standard delivery fee and ETA) and payment/warranty
   terms when the page states them.
+  - **Saudi gift cards are dropped at ingest.** The Kuwait index still lists
+    Saudi gift cards and region-locked codes priced in SAR (`SAR`, `KSA`,
+    `Saudi`, `ريال سعودي`, `السعودية`). A Kuwait shopper cannot redeem them, so
+    `parseHits` and `parsePdp` skip them; Kuwaiti gift cards (KWD, no region
+    token) stay. `SAR`/`KSA` are unambiguous codes, while the bare word "Saudi"
+    only excludes a gift card or digital item (the physical "Saudi Cushion"
+    stays). `db/migrations/0022_non_kw_gift_cards.sql` parks the offers already
+    stored (`price_available = false`, `price_note = 'non_kw'`) and archives the
+    products that held only those offers; the next sweep keeps them out.
   - **Slugs can be legacy aliases.** Xcite keeps the original URL after a
     rename: the Royal Oud perfume (SKU 199308) is served at
     `https://www.xcite.com/mont-blanc-emblem-100-ml/p`, and that page publishes

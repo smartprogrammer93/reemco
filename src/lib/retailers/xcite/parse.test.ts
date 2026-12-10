@@ -11,12 +11,13 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { IngestContext } from "@/lib/retailers/types";
-import { parseAlgoliaHits, parsePdp, parsePdpHtml } from "./parse";
+import { parseAlgoliaHits, parsePdp, parsePdpHtml, isNonKuwaitGiftCard } from "./parse";
 import { xciteSource } from "./source";
 
 const algolia = JSON.parse(readFileSync(join(__dirname, "fixtures", "algolia-page.json"), "utf8"));
 const pdp = JSON.parse(readFileSync(join(__dirname, "fixtures", "pdp.json"), "utf8"));
 const royalOud = JSON.parse(readFileSync(join(__dirname, "fixtures", "royal-oud-hit.json"), "utf8"));
+const giftCards = JSON.parse(readFileSync(join(__dirname, "fixtures", "gift-card-hits.json"), "utf8"));
 const FETCHED_AT = new Date("2026-12-06T12:00:00.000Z");
 
 describe("Xcite index parse", () => {
@@ -127,6 +128,66 @@ describe("Xcite legacy slug", () => {
       ctx,
     );
     expect(other).toBeNull();
+  });
+});
+
+describe("Xcite Kuwait-only gift cards", () => {
+  const records = parseAlgoliaHits(giftCards, FETCHED_AT);
+  const ids = new Set(records.map((record) => record.externalId));
+
+  it("drops Saudi gift cards and keeps Kuwaiti ones", () => {
+    // AIRLINE 2000/5000 SAR and the Arabic 100 ريال سعودي card are redeemable
+    // only in Saudi Arabia. The Adobe subscription, the SARAMONIC microphone
+    // (a SAR prefix, not the currency), Sudio earbuds and the physical "Saudi
+    // Cushion" stay.
+    expect(ids.has("671823")).toBe(false);
+    expect(ids.has("671822")).toBe(false);
+    expect(ids.has("700001")).toBe(false);
+    expect(ids.has("671835")).toBe(true);
+    expect(ids.has("650989")).toBe(true);
+    expect(ids.has("551935")).toBe(true);
+    expect(ids.has("700000")).toBe(true);
+    expect(records.length).toBe(4);
+  });
+
+  it("classifies the region token only when it is the currency or region", () => {
+    expect(isNonKuwaitGiftCard("AIRLINE Gift Card 2000 SAR")).toBe(true);
+    expect(isNonKuwaitGiftCard("SHOE EXPRESS Gift Card KSA Store 500 SAR")).toBe(true);
+    expect(isNonKuwaitGiftCard("Microsoft Windows 10 Home: ESD (Indirect) - KSA")).toBe(true);
+    expect(isNonKuwaitGiftCard("بطاقة هدايا 100 ريال سعودي")).toBe(true);
+    expect(isNonKuwaitGiftCard("Saudi Gift Card 100")).toBe(true);
+    expect(isNonKuwaitGiftCard("Saudi Cushion Multicolor 50X50 cm", "cushions-and-throws")).toBe(false);
+    expect(isNonKuwaitGiftCard("Saramonic SmartMic Di Mini Microphone")).toBe(false);
+    expect(isNonKuwaitGiftCard("Adobe Acrobat Standard 1 Year Subscription", "digital-gift-cards")).toBe(false);
+    expect(isNonKuwaitGiftCard("Apple iPhone 17 Pro Max 256GB - Deep Blue")).toBe(false);
+  });
+
+  it("keeps the real photo and KWD price of every surviving record", () => {
+    for (const record of records) {
+      expect(record.imageUrls.length).toBeGreaterThan(0);
+      expect(record.priceKwd).toMatch(/^\d+\.\d{3}$/);
+    }
+  });
+
+  it("drops the same card from a product-page refresh", () => {
+    const payload = {
+      props: {
+        pageProps: {
+          meta: {
+            productCategory: { name: "Digital Gift Cards" },
+            product: {
+              name: "JARIR E Gift Card 500 SAR",
+              sku: "700002",
+              modelNumber: "GC-500",
+              media: [{ type: "image", src: "//cdn.media.amplience.net/i/xcite/700002-01" }],
+              price: { currency: "KWD", value: 43.7 },
+              status: "InStock",
+            },
+          },
+        },
+      },
+    };
+    expect(parsePdp(payload, FETCHED_AT, "https://www.xcite.com/jarir-e-gift-card-500-sar/p")).toBeNull();
   });
 });
 
