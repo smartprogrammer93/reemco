@@ -17,6 +17,9 @@ import { withCommercialPolicy } from "@/lib/retailers/policies";
 import { withPriceRules } from "@/lib/retailers/price-rules";
 import type { RawProduct, RetailerSource } from "@/lib/retailers/types";
 
+/** A full sweep that makes no progress for this long is failed, not parked. */
+export const FULL_SWEEP_TIMEOUT_MS = 15 * 60 * 1000;
+
 export interface WorkerOptions {
   workerId?: string;
   /** How many jobs may run at once: the pool's slots, not a batch size. */
@@ -287,9 +290,15 @@ async function runFullSweep(
           [retailerId, job.first_claimed_at],
         )
       : null;
+  // REEA-1891 — a full sweep that has held a worker slot for hours with zero
+  // items is stuck on a refusing origin. Cap it so the refresh lane gets the
+  // slot back; the job fails and the scheduler retries it later.
+  const signal = options.signal
+    ? AbortSignal.any([options.signal, AbortSignal.timeout(FULL_SWEEP_TIMEOUT_MS)])
+    : AbortSignal.timeout(FULL_SWEEP_TIMEOUT_MS);
   const ctx = createIngestContext(fetcher, {
     log: options.log,
-    signal: options.signal,
+    signal,
     now: options.now,
     // A long listing resumes from the page it reached before the restart; the
     // cursor is written on the job row after each page's items are stored.
@@ -302,7 +311,7 @@ async function runFullSweep(
     },
     ...(recent ? { recentExternalIds: new Set(recent.rows.map((row) => row.external_id)) } : {}),
   });
-  await runSweep(db, source, retailerId, runId, counters, options, errors, source.listProducts(ctx));
+  await runSweep(db, source, retailerId, runId, counters, { ...options, signal }, errors, source.listProducts(ctx));
 }
 
 /**
