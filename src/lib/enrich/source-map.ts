@@ -475,7 +475,7 @@ const STORE_MAPS: Readonly<Record<string, StoreMap>> = {
       rule("personal-care", /\b(personal care|body care|bath body|soaps?|lotions?|creams?|shaving|oral care|grooming|body scrubs?|scrubs?|exfoliat|massage|massagers?|manicure|pedicure)\b/),
       rule("makeup", /\b(nail care|nails?|nail polish|nail enamel|cuticle)\b/),
       rule("shoes", /\b(shoes?|sneakers?|sandals?|boots?|heels?|flats?|footwear|lace ?ups?|oxfords?|brogues?|slippers?|clogs?)\b/),
-      rule("bags", /\b(bags?|handbags?|purses?|backpacks?|clutches?|card ?holders?|wallets?|portfolios?|key ?rings?|keychains?)\b/),
+      rule("bags", /\b(bags?|handbags?|purses?|backpacks?|clutches?|card ?holders?|wallets?|portfolios?|key ?rings?|keychains?|satchels?)\b/),
       rule("kitchen-dining", /\b(mugs?|cups?|tumblers?|glassware|tableware|dinnerware|drinking sets?|drinkware|forks?|spoons?|cutlery|flatware|bottles?|flasks?|kitchen|salad spinners?|scales?|utensils?)\b/),
       rule("phones", /\b(screen protectors?|screen guards?|tempered glass)\b/),
       rule("watches-jewellery", /\b(analogue|watches?|watch)\b/),
@@ -856,6 +856,12 @@ export function storeDecision(
   }
   if (/\b(garment steamers?|steamers?|irons?)\b/.test(text)) {
     return decisionFor("appliances", false);
+  }
+  if (/\b(6-12 months|0-6 months|1-3 years|baby food|infant formula)\b/.test(text)) {
+    return decisionFor("mother-baby", false);
+  }
+  if (/\b(sun protection|sun care)\b/.test(text)) {
+    return decisionFor("skincare", false);
   }
   if (/\b(batter(?:y|ies))\b/.test(text)) {
     return decisionFor("electronics-accessories", false);
