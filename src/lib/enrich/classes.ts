@@ -75,7 +75,7 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
   {
     slug: "electronics-accessories",
     pattern: /\b(toner cartridges?|ink cartridges?|ink bottles?|ink|printers?|print supplies?|laserjet|deskjet|mice|mouse|keyboards?|mouse pads?|webcams?|routers?|mesh|modems?|switches?|network switches?|hubs?|card readers?|flash drives?|memory cards?|sd cards?|external ssds?|ssds?|hard drives?|power stations?|solar panels?|power strips?|extension leads?|surge protectors?|shredders?|cables?|charging cables?|sync cables?|usb cables?|mounts?|car mounts?|phone holders?|airtags?|air tags?|multi ?adaptors?|adaptors?|adapters?|batter(?:y|ies))\b/i,
-    exclude: /\b(mickey|minnie|swim|pool|character|plush|gaming chairs?|gaming desks?|switches? (?:for|cover)|light switches?|battery operated|battery-powered|batteries included|cable ties?|cable clips?|cable organizers?|zip ties?)\b/i,
+    exclude: /\b(mickey|minnie|swim|pool|character|plush|gaming chairs?|gaming desks?|switches? (?:for|cover)|light switches?|battery operated|battery-powered|batteries included|cable ties?|cable clips?|cable organizers?|zip ties?|cable locks?|bike locks?|padlocks?|locks?)\b/i,
   },
   {
     slug: "headphones",
@@ -117,7 +117,7 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
   },
   {
     slug: "watches-jewellery",
-    pattern: /\b(earrings?|jewellery|jewelry|necklaces?|pendants?|bracelets?|rings?|anklets?)\b/i,
+    pattern: /\b(earrings?|jewellery|jewelry|necklaces?|pendants?|bracelets?|rings?|anklets?|sunglasses?|eyewear)\b/i,
     exclude: /\b(swim rings?|pool rings?|gym rings?|gymnastic rings?|ring binders?|binders?|key ?rings?|keychains?|onion rings?|pendant lamps?|pendant lights?)\b/i,
   },
   {
@@ -137,12 +137,12 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
   },
   {
     slug: "makeup",
-    pattern: /\b(lipsticks?|lip gloss|lip glazes?|lip glaze oil|lip oils?|lip balms?|lip colou?rs?|nail polish|nail polish removers?|bronzers?|kajal|lip liners?|lip pencils?|mascara|foundation|eyeshadow|eye shadows?|eyeliner|kohl|blush|concealer|highlighter|makeup|make-up|palettes?)\b|مكياج/i,
-    exclude: /\b(highlighter pens?|stick pens?|pen highlighters?|nail polish removers? spray)\b/i,
+    pattern: /\b(lipsticks?|lip gloss|lip glazes?|lip glaze oil|lip oils?|lip balms?|lip colou?rs?|powder|compact powder|loose powder|pressed powder|nail polish|nail polish removers?|bronzers?|kajal|lip liners?|lip pencils?|mascara|foundation|eyeshadow|eye shadows?|eyeliner|kohl|blush|concealer|highlighter|makeup|make-up|palettes?)\b|مكياج/i,
+    exclude: /\b(highlighter pens?|stick pens?|pen highlighters?|nail polish removers? spray|washing powders?|powder detergents?|protein powders?|baking powders?|cocoa powders?|chilli powders?|milk powders?|curry powders?|spice powders?)\b/i,
   },
   {
     slug: "personal-care",
-    pattern: /\b(toothpaste|toothbrush(?:es)?|mouthwash|deodorants?|antiperspirants?|hand wash|hand soap|body wash|shower gels?|bar soaps?|soaps?|razors?|shaving|sanitary pads?|sanitary napkins?|sanitary towels?|panty liners?|tampons?|maxi pads?|feminine napkins?|baby wipes|wet wipes|contact lenses?|body butters?|body lotions?|body milks?|body creams?|bath bombs?|bath salts?|blemish extractors?|manicure|pedicure|mani|pedi|massagers?|massage guns?)\b/i,
+    pattern: /\b(toothpaste|toothbrush(?:es)?|mouthwash|deodorants?|antiperspirants?|hand wash|hand soap|body wash|shower gels?|bar soaps?|soaps?|razors?|shaving|sanitary pads?|sanitary napkins?|sanitary towels?|panty liners?|tampons?|maxi pads?|feminine napkins?|baby wipes|wet wipes|contact lenses?|intimate washes?|intimate cleansing|body butters?|body lotions?|body milks?|body creams?|bath bombs?|bath salts?|blemish extractors?|manicure|pedicure|mani|pedi|massagers?|massage guns?)\b/i,
     exclude: /\b(soap dispensers?|soap dishes?|toothbrush holders?|tissue boxes?)\b/i,
   },
   {
@@ -156,7 +156,7 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
   },
   {
     slug: "furniture",
-    pattern: /\b(tv units?|tv stands?|tv cabinets?|media units?|media consoles?)\b/i,
+    pattern: /\b(tv units?|tv stands?|tv cabinets?|media units?|media consoles?|gaming chairs?|gaming desks?|office chairs?)\b/i,
   },
   {
     slug: "storage",
@@ -173,11 +173,11 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
   {
     slug: "vitamins-supplements",
     pattern: /\b(vitamins?|supplements?|multivitamins?|probiotics?|omega 3|fish oil|collagen|mct oil|glucosamine|calcium|magnesium|zinc|b-complex|biotin|coenzyme|coq10)\b/i,
-    exclude: /\b(hair|shampoo|conditioners?|leave-in|cleansers?|cleansing|face wash|foaming wash|toners?|micellar|serums?|lotions?|creams?|masks?|balms?|shower|body wash|soaps?|facial|nozzles?|wands?|toast|bread|bakery|fortified|protein bars?|bars?|spray paints?|primer|paint|retinol|bi-phase)\b/i,
+    exclude: /\b(hair|shampoo|conditioners?|leave-in|cleansers?|cleansing|face wash|foaming wash|toners?|micellar|serums?|lotions?|creams?|masks?|balms?|shower|body wash|soaps?|facial|nozzles?|wands?|toast|bread|bakery|fortified|protein bars?|bars?|spray paints?|primer|paint|retinol|bi-phase|ampoules?|booster|steel|plated|snap hooks?|baby)\b/i,
   },
   {
     slug: "stationery-books",
-    pattern: /\b(stationery|pens?|pencils?|notebooks?|notepads?|journals?|markers?|crayons?|erasers?|sharpeners?|rulers?|sticky notes?|stickers?|sticker rolls?|vinyl stickers?|acrylic paint|paint markers?|colour pencils?|books?|magazines?)\b/i,
+    pattern: /\b(stationery|pens?|pencils?|notebooks?|notepads?|journals?|markers?|crayons?|erasers?|sharpeners?|rulers?|sticky notes?|stickers?|sticker rolls?|vinyl stickers?|acrylic paint|paint markers?|colour pencils?|films?|self-adhesive films?|labels?|books?|magazines?)\b/i,
     exclude: /\b(brow pencils?|lip pencils?|lip liners?|eye pencils?|eyeliner pencils?|pencil liners?|pencil brushes?|pencil tips?)\b/i,
   },
   {

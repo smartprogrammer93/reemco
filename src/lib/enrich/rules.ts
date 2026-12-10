@@ -75,7 +75,7 @@ const TITLE_RULES: readonly TitleRule[] = [
   },
   {
     slug: "tablets",
-    pattern: /\b(ipads?|tablets?|galaxy tabs?|matepads?|tab [a-z]?\d+)\b|تابلت/i,
+    pattern: /\b(ipads?|tablets?|galaxy tabs?|matepads?|tab [a-z]?\d+|pencil tips?)\b|تابلت/i,
     exclude: /\b(sweeteners?|stevia|multivitamins?|vitamins?|supplements?)\b|\b\d+\s?(?:tablets?|capsules?)\b|\bmg\b/i,
   },
   {
@@ -175,7 +175,7 @@ const TITLE_RULES: readonly TitleRule[] = [
     pattern: /\b(vitamin|supplements?|panadol|paracetamol|ibuprofen|aspirin|antibiotic|softgels?|syrup|antacids?|indigestion|lidocaine|anaesthetics?|anesthetics?|cough|antiseptic|bandage|plaster|wounds?|sanitizer|thermometer|first aid|medical|medicine|pharmacy|diapers?|baby (?:formula|food|wipes)|baby pants?|diaper pants?|nappy pants?|bibs?|teethers?|teats?|pacifiers?|soothers?|nappy|milk formula|infant milk|follow-on milk|toddler milk|baby oil|massage oil|follow.?up formula|growing up formula|follow-on formula|knee caps?|knee supports?|brace|braces|orthopaedic|orthopedic|\d+\s?mg|\d+\s?(?:tablets?|capsules?)|omega 3|fish oil)\b|فيتامين|دواء|حبوب|شراب|مطهر|ضمادة/i,
     // Caramel/maple syrup is food, not medicine; a dishwasher capsule is
     // cleaning, not a supplement.
-    exclude: /\b(caramel|maple|golden|sweet|chocolate|strawberry|raspberry|vanilla|rose|simple|fruit|lemon|orange|mint|ginger|berry|blueberry|passion|peach|mango|pineapple|coconut|hazelnut|almond|coffee|cola|gingerbread|pumpkin|banana|grape|apple|cranberry|pomegranate|hibiscus|lavender)\b.*\bsyrup\b|\b(dishwashers?|washing|laundry|bbq|kitchen|cooking|meat|oven|grill|body wash|shampoo|conditioner|lotion|body cream|hand cream|face wash|toast|bread)\b/i,
+    exclude: /\b(caramel|maple|golden|sweet|sweeteners?|stevia|sucralose|chocolate|strawberry|raspberry|vanilla|rose|simple|fruit|lemon|orange|mint|ginger|berry|blueberry|passion|peach|mango|pineapple|coconut|hazelnut|almond|coffee|cola|gingerbread|pumpkin|banana|grape|apple|cranberry|pomegranate|hibiscus|lavender)\b.*\bsyrup\b|\b(dishwashers?|washing|laundry|bbq|kitchen|cooking|meat|oven|grill|body wash|shampoo|conditioner|lotion|body cream|hand cream|face wash|toast|bread)\b/i,
   },
   {
     slug: "personal-care",
