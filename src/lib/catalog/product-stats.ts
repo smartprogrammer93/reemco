@@ -22,12 +22,15 @@ const KUWAIT_RETAILER = `r.enabled and r.country = 'KW' and r.currency = 'KWD'`;
 /** The upsert is identical for a scoped refresh and the full rebuild; only the
  *  product filter differs (`= any($1)` vs "every product"). */
 function refreshSql(scoped: boolean): string {
-  const productFilter = scoped ? "o.product_id = any($1::uuid[]) and o.price_available" : "o.price_available";
+  const productFilter = scoped
+    ? "o.product_id = any($1::uuid[]) and o.price_available and not o.suspect"
+    : "o.price_available and not o.suspect";
   // REEA-1891 — a variant_unconfirmed offer is a real store price, but the
   // store page opens on another size, so it never sets the headline "from".
+  // A suspect offer (a mismatched item under this product) never does either.
   const cheapestFilter = scoped
-    ? `o.product_id = any($1::uuid[]) and o.in_stock and o.price_available and not o.variant_unconfirmed and o.fetched_at > now() - interval '${OFFER_MAX_AGE_HOURS} hours'`
-    : `o.in_stock and o.price_available and not o.variant_unconfirmed and o.fetched_at > now() - interval '${OFFER_MAX_AGE_HOURS} hours'`;
+    ? `o.product_id = any($1::uuid[]) and o.in_stock and o.price_available and not o.variant_unconfirmed and not o.suspect and o.fetched_at > now() - interval '${OFFER_MAX_AGE_HOURS} hours'`
+    : `o.in_stock and o.price_available and not o.variant_unconfirmed and not o.suspect and o.fetched_at > now() - interval '${OFFER_MAX_AGE_HOURS} hours'`;
   return `
     with agg as (
       select o.product_id,
@@ -97,14 +100,14 @@ const DELETE_EMPTY_SCOPED = `
      and not exists (
        select 1 from offers o
          join retailers r on r.id = o.retailer_id and ${KUWAIT_RETAILER}
-        where o.product_id = ps.product_id and o.price_available)`;
+        where o.product_id = ps.product_id and o.price_available and not o.suspect)`;
 
 const DELETE_EMPTY_ALL = `
   delete from product_stats ps
    where not exists (
      select 1 from offers o
        join retailers r on r.id = o.retailer_id and ${KUWAIT_RETAILER}
-      where o.product_id = ps.product_id and o.price_available)`;
+      where o.product_id = ps.product_id and o.price_available and not o.suspect)`;
 
 /**
  * Refresh the aggregates for the products an ingest write touched. Called

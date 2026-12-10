@@ -15,6 +15,7 @@ import type { Adjudicator } from "@/lib/match/adjudicate";
 import { axesOf } from "@/lib/match/attributes";
 import { resolveCatalogProduct, type ResolveVia } from "@/lib/match/resolve";
 import { refreshProductStats } from "@/lib/catalog/product-stats";
+import { markSuspectOffers } from "@/lib/catalog/suspect";
 import { variantMatchTitle, variantUnconfirmedOf } from "@/lib/retailers/variants";
 import {
   kwd3,
@@ -310,6 +311,12 @@ export async function storeRawProduct(
     // REEA-1891 — a merge moves the offer to a new product; the product it
     // left keeps a stale store_count/lowest_total and a home card with no
     // offer behind it. Refresh both, and the empty one's row is dropped.
+    // The best-price guard reads the same rows; score it before the stats so
+    // the aggregate cannot count an offer the guard will reject.
+    await markSuspectOffers(
+      tx,
+      prior && prior.product_id !== productId ? [productId, prior.product_id] : [productId],
+    );
     await refreshProductStats(
       tx,
       prior && prior.product_id !== productId ? [productId, prior.product_id] : [productId],

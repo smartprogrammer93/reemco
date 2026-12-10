@@ -119,6 +119,7 @@ const [
   { backfillEnrichment },
   { createCategoryClassifier },
   { refreshAllProductStats },
+  { rebuildSuspectOffers },
   { refreshDepartmentStores },
   { headlessHtml, headlessImageBytes },
   { HEADLESS_POLITENESS },
@@ -141,6 +142,7 @@ const [
   import("../src/lib/enrich/backfill.ts"),
   import("../src/lib/enrich/llm.ts"),
   import("../src/lib/catalog/product-stats.ts"),
+  import("../src/lib/catalog/suspect.ts"),
   import("../src/lib/catalog/departments-read.ts"),
   import("../src/lib/retailers/headless.ts"),
   import("../src/lib/retailers/politeness.ts"),
@@ -161,6 +163,9 @@ async function rebuildProductStats(db, log, attempts = 3, signal) {
       return;
     }
     try {
+      // A matcher rebuild reassigns offers between products, so the guard's
+      // flags are stale too: score them before the aggregates that read them.
+      await rebuildSuspectOffers(db);
       await refreshAllProductStats(db);
       log("product-stats-rebuilt", { ms: Date.now() - started, attempt });
       return;

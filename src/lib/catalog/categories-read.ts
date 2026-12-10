@@ -126,7 +126,7 @@ function categoryOf(row: CategoryRow): CatalogCategory {
   };
 }
 
-const FRESH_OFFERS = `o.in_stock and o.price_available and o.fetched_at > $1::timestamptz - make_interval(hours => 48)`;
+const FRESH_OFFERS = `o.in_stock and o.price_available and not o.suspect and o.fetched_at > $1::timestamptz - make_interval(hours => 48)`;
 const KUWAIT_RETAILER = `r.enabled and r.country = 'KW' and r.currency = 'KWD'`;
 /** A product's price/offer aggregate counts only while its cheapest fresh
  *  offer is inside the freshness window (the stats carry the observation). */
@@ -298,13 +298,13 @@ async function loadCategory(
            select o.product_id, r.name,
                   (o.price_kwd + coalesce(o.delivery_fee_kwd, 0)) as total,
                   (o.in_stock and o.fetched_at > $1::timestamptz - make_interval(hours => 48)) as fresh,
-                  (o.in_stock and not o.variant_unconfirmed
+                  (o.in_stock and not o.variant_unconfirmed and not o.suspect
                    and o.fetched_at > $1::timestamptz - make_interval(hours => 48)) as priced_fresh,
                   o.warranty_type, o.delivery_eta
              from offers o
              join retailers r on r.id = o.retailer_id
             where o.product_id = any($2::uuid[])
-              and o.price_available
+              and o.price_available and not o.suspect
               and ${KUWAIT_RETAILER}
          ),
          lowest as (

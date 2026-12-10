@@ -93,6 +93,13 @@ export interface CatalogOffer {
    * never used for the best price (REEA-1891).
    */
   variantUnconfirmed?: boolean;
+  /**
+   * The store listing looks like a different product: no title/model evidence
+   * for this product and a price outside its evidence-bearing band. Shown in
+   * the collapsed "other listings" group, never used for the best price, the
+   * "from" price, the store count or the structured data.
+   */
+  suspect?: boolean;
   warrantyType: "official" | "international" | "grey_import" | "unknown";
   paymentMethods: string[];
   /** A was-price only when we observed it ourselves. */
@@ -200,6 +207,7 @@ interface OfferRow {
   warranty_type: CatalogOffer["warrantyType"];
   in_stock: boolean;
   variant_unconfirmed: boolean;
+  suspect: boolean;
 }
 
 function isoOf(value: Date | string): string {
@@ -341,7 +349,7 @@ export async function readProduct(
               o.delivery_fee_kwd::text as delivery_fee_kwd,
               (o.price_kwd + coalesce(o.delivery_fee_kwd, 0))::numeric(12,3)::text as total_kwd,
               o.delivery_eta, o.payment_methods, o.warranty_type, o.in_stock,
-              o.variant_unconfirmed
+              o.variant_unconfirmed, o.suspect
          from offers o
          join retailers r on r.id = o.retailer_id
           and r.enabled and r.country = 'KW' and r.currency = 'KWD'
@@ -393,6 +401,7 @@ export async function readProduct(
       inStock: offer.in_stock,
       stale: ageHours(fetchedAt, options.now) > OFFER_MAX_AGE_HOURS,
       variantUnconfirmed: offer.variant_unconfirmed,
+      ...(offer.suspect ? { suspect: true } : {}),
       warrantyType: offer.warranty_type,
       paymentMethods: offer.payment_methods ?? [],
       wasPriceKwd: drop?.wasPriceKwd ?? null,
@@ -424,7 +433,7 @@ export async function readProduct(
   // them with their own badge/group.
   catalogOffers.sort((left, right) => {
     const tierOf = (offer: CatalogOffer) =>
-      offer.variantUnconfirmed ? 3 : offer.inStock ? (offer.stale ? 1 : 0) : 2;
+      offer.suspect ? 4 : offer.variantUnconfirmed ? 3 : offer.inStock ? (offer.stale ? 1 : 0) : 2;
     const leftTier = tierOf(left);
     const rightTier = tierOf(right);
     if (leftTier !== rightTier) return leftTier - rightTier;
@@ -432,8 +441,14 @@ export async function readProduct(
     return total !== 0 ? total : left.retailer.name.localeCompare(right.retailer.name);
   });
 
+  // A suspect offer never headlines. When nothing in stock is corroborated,
+  // the cheapest corroborated offer (possibly out of stock, badged) does, so
+  // a product is not left with no price at all.
+  const usable = catalogOffers.filter(
+    (offer) => !offer.stale && !offer.variantUnconfirmed && !offer.suspect,
+  );
   const best =
-    catalogOffers.find((offer) => offer.inStock && !offer.stale && !offer.variantUnconfirmed) ?? null;
+    usable.find((offer) => offer.inStock) ?? usable[0] ?? null;
   const freshOffers = catalogOffers.filter((offer) => !offer.stale).length;
   const latestOfferAt = catalogOffers.reduce<string | null>(
     (latest, offer) => (latest == null || offer.fetchedAt > latest ? offer.fetchedAt : latest),
@@ -442,7 +457,9 @@ export async function readProduct(
   // Every Kuwait retailer with an offer row, in stock or not: the same
   // definition the results card and the offers table use, so the card's
   // "at N stores" and the page's "Prices from N Kuwait stores" agree.
-  const stores = new Set(catalogOffers.map((offer) => offer.retailer.slug));
+  const stores = new Set(
+    catalogOffers.filter((offer) => !offer.suspect).map((offer) => offer.retailer.slug),
+  );
 
   return {
     product: {
@@ -477,7 +494,7 @@ export async function readProduct(
     bestOfferId: best?.id ?? null,
     bestTotalKwd: best?.totalKwd ?? null,
     offerCount: catalogOffers.length,
-    inStockOfferCount: catalogOffers.filter((offer) => offer.inStock).length,
+    inStockOfferCount: catalogOffers.filter((offer) => offer.inStock && !offer.suspect).length,
     storeCount: stores.size,
     freshness: {
       latestOfferAt,

@@ -15,7 +15,7 @@ import ShareMenu from "@/components/ShareMenu";
 import { categoryArtOf } from "@/lib/category-art";
 import { categoryHref } from "@/lib/categories";
 import type { CatalogOffer, CatalogProductDetail } from "@/lib/catalog/product-read";
-import { paintedOffers } from "@/lib/product/offers";
+import { paintedOffers, suspectOffersOf } from "@/lib/product/offers";
 import type { HistoryWindow, PriceHistoryRead } from "@/lib/catalog/history-read";
 import { goHrefForOffer } from "@/lib/go";
 import { proxiedImageSrc } from "@/lib/image-proxy";
@@ -244,7 +244,8 @@ function Offers({
   probe: string | null;
 }) {
   const rows = paintedOffers(detail);
-  if (rows.length === 0) return null;
+  const other = suspectOffersOf(detail);
+  if (rows.length === 0 && other.length === 0) return null;
   const unconfirmed = rows.filter((offer) => offer.variantUnconfirmed);
   const inStock = rows.filter((offer) => offer.inStock && !offer.variantUnconfirmed);
   const outOfStock = rows.filter((offer) => !offer.inStock && !offer.variantUnconfirmed);
@@ -296,11 +297,13 @@ function Offers({
         <h2 id="pdp-offers" className="text-[20px] font-semibold text-ink">
           {copy.offersTitle}
         </h2>
-        <span className="text-[11.5px] text-ink-subtle">
-          {rows.length === 1 ? copy.offersCountOne : fill(copy.offersCount, { n: rows.length })}
-        </span>
+        {rows.length > 0 ? (
+          <span className="text-[11.5px] text-ink-subtle">
+            {rows.length === 1 ? copy.offersCountOne : fill(copy.offersCount, { n: rows.length })}
+          </span>
+        ) : null}
       </div>
-      <p className="text-[12px] text-ink-subtle">{copy.offersSorted}</p>
+      {rows.length > 0 ? <p className="text-[12px] text-ink-subtle">{copy.offersSorted}</p> : null}
       <div className="flex flex-col gap-2">{inStock.map(rowOf)}</div>
       {outOfStock.length > 0 ? (
         <div className="mt-2 flex flex-col gap-2">
@@ -314,6 +317,15 @@ function Offers({
           <p className="text-[12px] text-ink-subtle">{copy.offersCheckSizeNote}</p>
           {unconfirmed.map(rowOf)}
         </div>
+      ) : null}
+      {other.length > 0 ? (
+        <details className="mt-2 rounded-md border border-line bg-surface p-3">
+          <summary className="cursor-pointer text-[12.5px] font-semibold text-ink-subtle">
+            {copy.offersOtherListings} ({other.length})
+          </summary>
+          <p className="mt-2 text-[12px] text-ink-subtle">{copy.offersOtherListingsNote}</p>
+          <div className="mt-2 flex flex-col gap-2">{other.map(rowOf)}</div>
+        </details>
       ) : null}
       <details className="rounded-md border border-line bg-surface p-3 text-[12px] text-ink-subtle">
         <summary className="cursor-pointer font-semibold text-ink">{copy.warrantyExplain}</summary>
@@ -511,9 +523,10 @@ export function CatalogPdpView({
     ...(selected.options.colour ? { colour: selected.options.colour } : {}),
   };
   const groups = buildGroups(variants, current, locale, copy);
+  // The headline is the buybox offer; never fall back to a suspect listing.
   const best =
     selected.detail.offers.find((offer) => offer.id === selected.detail.bestOfferId) ??
-    selected.detail.offers[0] ??
+    selected.detail.offers.find((offer) => !offer.suspect) ??
     null;
   const category = selected.detail.product.category;
   const similarHref = localeHref(locale, category ? categoryHref(category.slug) : "/");

@@ -293,6 +293,7 @@ export async function storeCandidateRows(
            where o.product_id = p.id
              and o.in_stock
              and o.price_available
+             and not o.suspect
              and r.id = ${retailerParam}
              and o.fetched_at > ${nowParam}::timestamptz - interval '${SEARCH_OFFER_MAX_AGE_HOURS} hours'
         )
@@ -337,6 +338,7 @@ export async function categoryCandidateRows(
            where o.product_id = p.id
              and o.in_stock
              and o.price_available
+             and not o.suspect
              and ${KUWAIT_RETAILER}
              and (${retailerParam}::uuid is null or r.id = ${retailerParam}::uuid)
              and o.fetched_at > ${nowParam}::timestamptz - interval '${SEARCH_OFFER_MAX_AGE_HOURS} hours'
@@ -378,6 +380,7 @@ export async function browseCandidateRows(
            where o.product_id = p.id
              and o.in_stock
              and o.price_available
+             and not o.suspect
              and ${KUWAIT_RETAILER}
              and o.fetched_at > ${nowParam}::timestamptz - interval '${SEARCH_OFFER_MAX_AGE_HOURS} hours'
         )

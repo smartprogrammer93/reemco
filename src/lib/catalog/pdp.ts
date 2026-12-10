@@ -63,7 +63,7 @@ function domainOf(url: string): string {
  * results card never linked a product that had none.
  */
 export function catalogIdentityOf(detail: CatalogProductDetail): NormalizedProduct {
-  const fresh = detail.offers.filter((offer) => !offer.stale);
+  const fresh = detail.offers.filter((offer) => !offer.stale && !offer.suspect);
   const offers = fresh.map((offer) => offerOf(detail, offer));
   const latest = fresh.reduce<string | null>(
     (newest, offer) => (newest == null || offer.fetchedAt > newest ? offer.fetchedAt : newest),

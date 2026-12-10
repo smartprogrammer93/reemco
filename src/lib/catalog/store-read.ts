@@ -119,7 +119,7 @@ function scopeStore(read: StoreListing | null, dept: string | null | undefined):
 }
 
 const KUWAIT_RETAILER = `r.enabled and r.country = 'KW' and r.currency = 'KWD'`;
-const FRESH_OFFER = `o.in_stock and o.price_available and o.fetched_at > $1::timestamptz - make_interval(hours => 48)`;
+const FRESH_OFFER = `o.in_stock and o.price_available and not o.suspect and o.fetched_at > $1::timestamptz - make_interval(hours => 48)`;
 
 async function loadStore(db: CatalogDb, slug: string, options: StoreOptions): Promise<StoreListing | null> {
   const now = options.now.toISOString();
@@ -223,13 +223,13 @@ async function loadStore(db: CatalogDb, slug: string, options: StoreOptions): Pr
            select o.product_id, r.name,
                   (o.price_kwd + coalesce(o.delivery_fee_kwd, 0)) as total,
                   (o.in_stock and o.fetched_at > $1::timestamptz - make_interval(hours => 48)) as fresh,
-                  (o.in_stock and not o.variant_unconfirmed
+                  (o.in_stock and not o.variant_unconfirmed and not o.suspect
                    and o.fetched_at > $1::timestamptz - make_interval(hours => 48)) as priced_fresh,
                   o.warranty_type, o.delivery_eta
              from offers o
              join retailers r on r.id = o.retailer_id
             where o.product_id = any($2::uuid[])
-              and o.price_available
+              and o.price_available and not o.suspect
               and ${KUWAIT_RETAILER}
          ),
          lowest as (
