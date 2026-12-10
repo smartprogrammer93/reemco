@@ -196,6 +196,13 @@ function chipLabel(slug: string, locale: Locale): string {
   return locale === "ar" ? "منتجات أخرى" : "Other products";
 }
 
+/** The chip a row belongs to. A category the browse registry does not know is
+ *  bucketed under the one "Other products" chip, so three unplaced categories
+ *  can never paint three chips with the same name and three different filters. */
+function chipSlugOf(categorySlug: string | null): string {
+  return categorySlug && categoryBySlug(categorySlug) ? categorySlug : OTHER_CHIP;
+}
+
 export function buildDealsView(
   read: DealsRead,
   params: DealsParams,
@@ -222,7 +229,7 @@ export function buildDealsView(
   // the chip row.
   const counts = new Map<string, number>();
   for (const row of allRows) {
-    const slug = row.categorySlug ?? OTHER_CHIP;
+    const slug = chipSlugOf(row.categorySlug);
     counts.set(slug, (counts.get(slug) ?? 0) + 1);
   }
   const chips: DealsChip[] = [...counts.entries()]
@@ -236,11 +243,7 @@ export function buildDealsView(
     }));
 
   const filtered = params.category
-    ? allRows.filter((row) =>
-        params.category === OTHER_CHIP
-          ? row.categorySlug === null
-          : row.categorySlug === params.category,
-      )
+    ? allRows.filter((row) => chipSlugOf(row.categorySlug) === params.category)
     : allRows;
   const pageCount = Math.max(1, Math.ceil(filtered.length / DEALS_PAGE_SIZE));
   // `page` means "loaded through N": a cold `?page=3` paints batches 1–3.

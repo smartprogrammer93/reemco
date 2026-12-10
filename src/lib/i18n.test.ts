@@ -105,14 +105,14 @@ describe("home chrome pair (REEA-448 G1)", () => {
   it("the ar session reads the Arabic title+description from the table", () => {
     expect(getStrings("ar").homeTitle).toBe("ريمكو — قارن الأسعار في الكويت");
     expect(getStrings("ar").homeDescription).toBe(
-      "قارن الأسعار والكوبونات وحالة التوافر عبر متاجر الكويت. تُجمع العروض لحظة بحثك — أفضل سعر فعلي يفوز.",
+      "قارن الأسعار والتوصيل والتوافر عبر متاجر الكويت. ويوضّح كل عرض وقت آخر فحص لسعره.",
     );
   });
 
   it("the en session keeps the shipped English pair", () => {
-    expect(getStrings("en").homeTitle).toBe("Reemco Price Compare");
+    expect(getStrings("en").homeTitle).toBe("Reemco — compare prices across Kuwait stores");
     expect(getStrings("en").homeDescription).toBe(
-      "Prices, coupons and stock, compared honestly across retailers.",
+      "Compare prices, delivery and stock from Kuwait stores. Every offer shows when its price was last checked.",
     );
   });
 });

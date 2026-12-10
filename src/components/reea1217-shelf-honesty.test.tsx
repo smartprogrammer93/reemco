@@ -6,7 +6,7 @@
  *     card claimed "No Kuwait offer · Saudi price from KD 628.24" while
  *     "Checking Kuwait stores…" was on screen; its own PDP resolved three
  *     Kuwait retailers.
- *  2. EN `headphones` / `belkin-rockstar-c`: the basis read "0 retailers"
+ *  2. EN `headphones` / `belkin-rockstar-c`: the basis read "0 stores"
  *     over one rendered Xcite row (KD 2.90) because the single row was a
  *     possible-mismatch offer (zero comparison lanes).
  *  3. EN `iphone 17 pro` / `apple-iphone17-pro-256gb`: the headline was Wibi
@@ -133,10 +133,10 @@ describe("REEA-1217 item 2 — the basis line agrees with the rows the card rend
       />,
     );
     const body = text(container);
-    expect(container.querySelector(".rc-card-basis")?.textContent).toBe("1 retailer");
+    expect(container.querySelector(".rc-card-basis")?.textContent).toBe("1 store");
     expect(container.querySelectorAll("li.offer-row")).toHaveLength(1);
     expect(body).toContain("KD 2.90");
-    expect(body).not.toContain("0 retailers");
+    expect(body).not.toContain("0 stores");
   });
 
   it("a card with no rows still reads '0 retailers'", () => {
@@ -148,7 +148,7 @@ describe("REEA-1217 item 2 — the basis line agrees with the rows the card rend
         locale="en"
       />,
     );
-    expect(container.querySelector(".rc-card-basis")?.textContent).toBe("0 retailers");
+    expect(container.querySelector(".rc-card-basis")?.textContent).toBe("0 stores");
   });
 });
 

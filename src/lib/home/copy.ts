@@ -84,7 +84,7 @@ const en: HomeCopy = {
   steps: [
     { title: "Search the product", body: "English or Arabic — phones, appliances, groceries." },
     { title: "Compare the full price", body: "Price, delivery, warranty and stock in one place." },
-    { title: "Buy from the store", body: "We send you straight to the Kuwait retailer." },
+    { title: "Buy from the store", body: "We send you straight to the Kuwait store." },
   ],
   emptyTitle: "No offers in Kuwait yet",
   emptyBody: "The catalog is being filled. Check back shortly.",

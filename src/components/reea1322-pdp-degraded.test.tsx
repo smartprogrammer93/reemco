@@ -107,7 +107,7 @@ describe("REEA-1322 AC5 — a failed collection degrades the seed, never silence
     expect(container.querySelector(".rc-product-price")?.textContent).toContain("314.90");
     // …but it is explicitly degraded, with the retry beside it.
     const alert = container.querySelector('[role="alert"]');
-    expect(alert?.textContent).toContain("Retailers didn’t answer this time");
+    expect(alert?.textContent).toContain("Stores didn’t answer this time");
     expect(
       Array.from(container.querySelectorAll("button")).some((b) =>
         (b.textContent ?? "").includes("Try again"),
@@ -115,7 +115,7 @@ describe("REEA-1322 AC5 — a failed collection degrades the seed, never silence
     ).toBe(true);
     // The in-run provisional label is not the degraded claim.
     expect(container.querySelector(".rc-provisional")?.textContent).toContain(
-      "Retailers didn’t answer this time",
+      "Stores didn’t answer this time",
     );
   });
 });

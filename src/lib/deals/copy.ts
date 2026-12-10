@@ -33,7 +33,7 @@ const en: DealsCopy = {
   breadcrumbHome: "Home",
   breadcrumb: "Biggest price drops in Kuwait today",
   h1: "Biggest price drops in Kuwait today",
-  line: "Verified drops from our own price history — not retailer strikethroughs.",
+  line: "Verified drops from our own price history — not store strikethroughs.",
   chipsLabel: "Filter by category",
   allCategories: "All categories",
   storeLabel: "Store",
@@ -43,7 +43,7 @@ const en: DealsCopy = {
   cta: "View product",
   validationTitle: "How we validate a drop",
   validationBody:
-    "We only show a was-price that we observed ourselves in the last 30 days. A retailer's own strikethrough is ignored.",
+    "We only show a was-price that we observed ourselves in the last 30 days. A store's own strikethrough is ignored.",
   emptyTitle: "No verified drops today — check back after 6 pm",
   emptyBody:
     "We only list a drop when we watched the price fall ourselves. Browse the catalog while you wait.",

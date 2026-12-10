@@ -27,7 +27,7 @@ export async function generateMetadata(): Promise<Metadata> {
   });
   return {
     title: "About – Reemco",
-    description: "What Reemco compares, which retailers it covers, and how fresh its prices are.",
+    description: "What Reemco compares, which Kuwait stores it covers, and how fresh its prices are.",
     alternates: { canonical: alternates.canonical, languages: alternates.languages },
   };
 }

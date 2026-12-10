@@ -56,7 +56,7 @@ describe("product share card (AC-1/AC-3/AC-4)", () => {
     expect(card.hasPrice).toBe(true);
     expect(card.bestPrice?.value).toBeCloseTo(314.9, 2);
     expect(card.title).toBe("Apple iPhone 17 Pro 256Gb — KD 314.900 · Reemco");
-    expect(card.description).toContain("3 retailers compared in Kuwait");
+    expect(card.description).toContain("3 stores compared in Kuwait");
     expect(card.description).toContain("Checked 4m ago");
     expect(card.description).toContain("prices from KD 314.900 to KD 331.90");
     expect(card.ogType).toBe("product");
@@ -168,7 +168,7 @@ describe("product share card (AC-1/AC-3/AC-4)", () => {
     expect(card.hasPrice).toBe(true);
     expect(card.title).toBe("Keychron V3 Max — EGP 3,668.92 · Reemco");
     expect(card.title).not.toContain("KD 3,668.92");
-    expect(card.description).toBe("1 retailer compared in Kuwait · Checked 4m ago");
+    expect(card.description).toBe("1 store compared in Kuwait · Checked 4m ago");
     expect(card.imageUrl).toContain("cur=EGP");
   });
 });
@@ -187,9 +187,9 @@ describe("home/category share card (AC-2)", () => {
       requireStamp: true,
     });
     expect(card.ogType).toBe("website");
-    expect(card.title).toBe("Reemco Price Compare");
+    expect(card.title).toBe("Reemco — compare prices across Kuwait stores");
     expect(card.hasPrice).toBe(true);
-    expect(card.description).toContain("3 retailers compared in Kuwait");
+    expect(card.description).toContain("3 stores compared in Kuwait");
   });
 
   it("category asserts the shelf's best price with the category name", () => {

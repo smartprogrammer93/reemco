@@ -151,7 +151,7 @@ describe("REEA-1091 — freshness chip derives its figure from the baked clock",
       <OfferCard {...offer} renderStartMs={COLLECTED_MS + 3 * 60_000} />,
     );
     expect(container.querySelector(".fresh-chip")?.textContent?.replace(/\s+/g, " ")).toContain(
-      "updated 3m ago · Xcite · live",
+      "updated 3m ago · Xcite · just checked",
     );
   });
 });

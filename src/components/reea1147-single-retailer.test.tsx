@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * REEA-1147 AC2 — a card with ONE in-market retailer must not present itself
- * as a cross-store comparison: it renders "1 retailer" (EN and AR) and shows
+ * as a cross-store comparison: it renders "1 store" (EN and AR) and shows
  * no savings / "best effective price" claim. A card with two in-market
  * retailers keeps the comparison claim.
  */
@@ -70,7 +70,7 @@ describe("REEA-1147 AC2 — a single in-market retailer is not a comparison (EN)
   it("renders '1 retailer' instead of the best-effective-price basis", () => {
     const { container } = render(<ProductResultCard product={product(oneInMarket)} query="samsung galaxy s25 ultra" rank={0} locale="en" />);
     const basis = container.querySelector(".rc-card-basis")!;
-    expect(basis.textContent).toBe("1 retailer");
+    expect(basis.textContent).toBe("1 store");
     expect(container.textContent).not.toContain("best effective price");
   });
 
@@ -82,8 +82,8 @@ describe("REEA-1147 AC2 — a single in-market retailer is not a comparison (EN)
 
   it("counts only the in-market retailer in the footer, never the SAR row", () => {
     const { container } = render(<ProductResultCard product={product(oneInMarket)} query="samsung galaxy s25 ultra" rank={0} locale="en" />);
-    expect(container.textContent).toContain("1 retailer");
-    expect(container.textContent).not.toContain("2 retailers");
+    expect(container.textContent).toContain("1 store");
+    expect(container.textContent).not.toContain("2 stores");
   });
 });
 
@@ -101,8 +101,8 @@ describe("REEA-1147 AC2 — two in-market retailers keep the comparison claim", 
     const { container } = render(<ProductResultCard product={product(twoInMarket)} query="samsung galaxy s25 ultra" rank={0} locale="en" />);
     // REEA-1719 item 5 AC1 — the basis slot states the population; the ONE
     // "best" token is the price flag.
-    expect(container.querySelector(".rc-card-basis")!.textContent).toBe("2 retailers");
-    expect(container.querySelector('[data-best-price-label="true"]')?.textContent).toBe("Best effective price");
+    expect(container.querySelector(".rc-card-basis")!.textContent).toBe("2 stores");
+    expect(container.querySelector('[data-best-price-label="true"]')?.textContent).toBe("Best total price");
     expect(container.querySelectorAll('[data-best-label]').length).toBe(0);
     expect(container.querySelector(".rc-savings")).not.toBeNull();
   });

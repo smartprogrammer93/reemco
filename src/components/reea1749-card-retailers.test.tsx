@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * REEA-1749 AC5 — a card's retailer count must agree with the rows it paints.
- * Live `panadol` printed "0 retailers" above three rendered rows (Aster ×2,
+ * Live `panadol` printed "0 stores" above three rendered rows (Aster ×2,
  * Nahdi, both Saudi-priced) because the basis fallback was scoped to Kuwait
  * and found no in-market lane. The all-market render count is the distinct
  * retailers the card actually carries.
@@ -66,8 +66,8 @@ describe("REEA-1749 AC5 — the card basis is the rendered retailer population",
         showOutOfStock
       />,
     );
-    expect(container.querySelector(".rc-card-basis")?.textContent).toBe("2 retailers");
-    expect(container.textContent).not.toContain("0 retailers");
+    expect(container.querySelector(".rc-card-basis")?.textContent).toBe("2 stores");
+    expect(container.textContent).not.toContain("0 stores");
     // The rows themselves are painted, so the count has evidence.
     expect(container.querySelectorAll("li.offer-row")).toHaveLength(2);
   });
@@ -76,6 +76,6 @@ describe("REEA-1749 AC5 — the card basis is the rendered retailer population",
     const { container } = render(
       <ProductResultCard product={product([])} query="panadol" rank={0} locale="en" />,
     );
-    expect(container.querySelector(".rc-card-basis")?.textContent).toBe("0 retailers");
+    expect(container.querySelector(".rc-card-basis")?.textContent).toBe("0 stores");
   });
 });

@@ -154,11 +154,11 @@ describe("REEA-930 AC1 — freshness-anchored offer CTAs", () => {
 });
 
 describe("REEA-930 AC2 — lead primary CTA states effective price + retailer", () => {
-  it("renders 'Best effective price KD 99 → Xcite' on the lead card", () => {
+  it("renders 'Best total price KD 99 → Xcite' on the lead card", () => {
     const { container } = lead();
     const cta = container.querySelector(".cta-lead");
     expect(cta).not.toBeNull();
-    expect(cta?.textContent).toContain("Best effective price");
+    expect(cta?.textContent).toContain("Best total price");
     expect(cta?.textContent).toContain("KD 99");
     expect(cta?.textContent).toContain("Xcite");
     expect(cta?.getAttribute("href")).toBe("https://xcite.example/p");
@@ -221,7 +221,7 @@ describe("REEA-930 AC2 — lead primary CTA states effective price + retailer", 
 });
 
 describe("REEA-930 AC3 — pending state suppresses the 'Best' claim", () => {
-  it("renders the checking state, never 'Best effective price', while pending", () => {
+  it("renders the checking state, never 'Best total price', while pending", () => {
     // Non-KWD interim lead + batch pending — the REEA-847 shape.
     const offers = product().offers.map((o, i) =>
       i === 0 ? { ...o, merchant: "Amazon.eg", price: 500, currency: "EGP" } : o,
@@ -240,7 +240,7 @@ describe("REEA-930 AC3 — pending state suppresses the 'Best' claim", () => {
     const cta = container.querySelector(".cta-lead");
     expect(cta).not.toBeNull();
     expect(cta?.textContent).toContain("Checking Kuwait stores…");
-    expect(cta?.textContent).not.toContain("Best effective price");
+    expect(cta?.textContent).not.toContain("Best total price");
     // Still a real link (graceful degradation) with its freshness line.
     // REEA-1142: the pending lead is the local KWD offer (Eureka), never the
     // converted EGP offer that used to lead.
@@ -253,7 +253,7 @@ describe("REEA-930 AC3 — pending state suppresses the 'Best' claim", () => {
       <ProductResultCard product={product()} isBest query="headphones" rank={0} renderStartMs={RENDER_MS} />,
     );
     const cta = container.querySelector(".cta-lead");
-    expect(cta?.textContent).toContain("Best effective price");
+    expect(cta?.textContent).toContain("Best total price");
     expect(cta?.textContent).not.toContain("Checking Kuwait stores…");
   });
 });
@@ -289,7 +289,7 @@ describe("REEA-930 AC6 — Arabic locale", () => {
       />,
     );
     const cta = container.querySelector(".cta-lead");
-    expect(cta?.textContent).toContain("أفضل سعر فعلي");
+    expect(cta?.textContent).toContain("أفضل سعر إجمالي");
     expect(cta?.textContent).toContain("←");
     expect(cta?.textContent).toContain("د.ك 99.000");
     expect(cta?.textContent).toContain("تم التحقق");

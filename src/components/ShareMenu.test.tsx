@@ -117,7 +117,7 @@ describe("REEA-1361 — open sheet/popover", () => {
     // Board review 2026-12-06: no uppercase LIVE LINK marker beside the label.
     expect(text).not.toContain("LIVE LINK");
     expect(baseElement.querySelector(".rc-share-row-live")).toBeNull();
-    expect(text).toContain("Prices stay live at the link.");
+    expect(text).toContain("The link shows the current prices.");
   });
 
   it("WhatsApp row keeps the server-rendered wa.me payload; X row is a real intent link", () => {
@@ -144,7 +144,7 @@ describe("REEA-1361 — open sheet/popover", () => {
     fireEvent.click(trigger);
     expect(baseElement.textContent).toContain("شارك هذه المقارنة");
     expect(baseElement.textContent).toContain("انسخ الرابط");
-    expect(baseElement.textContent).toContain("الأسعار تبقى محدّثة على الرابط.");
+    expect(baseElement.textContent).toContain("يعرض الرابط الأسعار الحالية.");
     const wa = baseElement.querySelector<HTMLAnchorElement>("[data-share-whatsapp]");
     expect(wa?.getAttribute("data-share-message")).toContain(`${ORIGIN}/ar/product/apple-iphone15`);
   });
@@ -181,7 +181,7 @@ describe("REEA-1361 — copy link", () => {
     const toast = baseElement.querySelector('[data-share-toast]');
     expect(toast?.getAttribute("role")).toBe("status");
     expect(toast?.getAttribute("aria-live")).toBe("polite");
-    await waitFor(() => expect(toast?.textContent).toBe("Link copied. Prices stay live at the link."));
+    await waitFor(() => expect(toast?.textContent).toBe("Link copied. It shows the current prices."));
   });
 
   it("AR copy writes /ar/product/<id>", async () => {

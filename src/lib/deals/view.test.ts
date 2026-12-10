@@ -237,3 +237,45 @@ describe("deals view — infinite-scroll batches", () => {
     expect(all.rows).toHaveLength(30);
   });
 });
+
+describe("deals view — one chip per name", () => {
+  it("buckets categories the browse registry does not know into the one Other products chip", () => {
+    const base = read().drops[0];
+    const row = (slug: string, id: string, categorySlug: string | null) => ({
+      ...base,
+      product: {
+        ...base.product,
+        id,
+        slug,
+        titleEn: `Acme ${slug}`,
+        category: categorySlug
+          ? { slug: categorySlug, nameEn: categorySlug, nameAr: categorySlug }
+          : null,
+      },
+      offer: { ...base.offer, id: `offer-${id}` },
+      dropPercent: 20,
+    });
+    // Two real categories plus three the registry does not know: without the
+    // bucket these painted three chips all named "Other products" with three
+    // different filters behind them.
+    const data = {
+      ...read(),
+      drops: [
+        row("widget-a", "id-a", "phones"),
+        row("widget-b", "id-b", "gizmos"),
+        row("widget-c", "id-c", "doohickeys"),
+        row("widget-d", "id-d", "thingamajigs"),
+      ],
+      total: 4,
+      categories: [],
+    };
+    const view = buildDealsView(data, parseDealsParams({}), "en", NOW_MS, "/deals");
+    const labels = view.chips.map((chip) => chip.label);
+    expect(new Set(labels).size).toBe(labels.length);
+    expect(view.chips.filter((chip) => chip.slug === "other")).toHaveLength(1);
+    expect(view.chips.find((chip) => chip.slug === "other")?.count).toBe(3);
+
+    const other = buildDealsView(data, parseDealsParams({ category: "other" }), "en", NOW_MS, "/deals");
+    expect(other.rows.map((row) => row.productId)).toEqual(["id-b", "id-c", "id-d"]);
+  });
+});

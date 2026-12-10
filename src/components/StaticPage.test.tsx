@@ -53,7 +53,7 @@ describe("static trust pages (REEA-181)", () => {
     // The roster is the catalog's true store list, not a hard-coded adapter
     // list: the page renders exactly the stores the read returned.
     expect(screen.getByText("Blink · Wibi.")).toBeTruthy();
-    expect(screen.getByText(/public catalog on a schedule/)).toBeTruthy();
+    expect(screen.getByText(/checked at each Kuwait store on a schedule/)).toBeTruthy();
   });
 
   it("/privacy server-renders its h1, lead line and blocks", async () => {

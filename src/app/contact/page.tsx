@@ -25,7 +25,7 @@ export async function generateMetadata(): Promise<Metadata> {
   });
   return {
     title: "Contact – Reemco",
-    description: "Questions, corrections, or a retailer we should add — email us.",
+    description: "Questions, corrections, or a store we should add — email us.",
     alternates: { canonical: alternates.canonical, languages: alternates.languages },
   };
 }
