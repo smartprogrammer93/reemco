@@ -63,3 +63,47 @@ describe("product card photo", () => {
     expect(underlay?.className).toContain("opacity-0");
   });
 });
+
+describe("card badges", () => {
+  it("names every visible badge in the card's accessible name", () => {
+    const { container } = render(
+      <ProductCard
+        locale="en"
+        href="/product/x"
+        title="Acme Phone"
+        price={10}
+        stores={[{ name: "Xcite" }]}
+        storeCount={1}
+        imageAlt="Acme Phone"
+        fallbackSrc="/design/categories/phones.svg"
+        condition="pre-owned"
+        accessory
+        official
+        deliveryToday
+      />,
+    );
+    const link = container.querySelector("a[aria-label]");
+    const label = link?.getAttribute("aria-label") ?? "";
+    expect(label).toContain("Pre-owned");
+    expect(label).toContain("Accessory");
+    expect(label).toContain("Official agent");
+    expect(label).toContain("Delivery today");
+  });
+
+  it("speaks the out-of-stock badge too", () => {
+    const { container } = render(
+      <ProductCard
+        locale="en"
+        href="/product/x"
+        title="Acme Phone"
+        price={10}
+        stores={[{ name: "Xcite" }]}
+        storeCount={1}
+        imageAlt="Acme Phone"
+        fallbackSrc="/design/categories/phones.svg"
+        outOfStock
+      />,
+    );
+    expect(container.querySelector("a[aria-label]")?.getAttribute("aria-label")).toContain("Out of stock");
+  });
+});

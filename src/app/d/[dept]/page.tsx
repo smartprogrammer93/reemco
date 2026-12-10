@@ -89,7 +89,7 @@ export default async function DepartmentPage({ params }: { params: DepartmentPar
   const count = (n: number) => String(n);
 
   return (
-    <main className="mx-auto w-full max-w-[1200px] px-4 py-6 md:px-8">
+    <div className="mx-auto w-full max-w-[1200px] px-4 py-6 md:px-8">
       <nav aria-label={copy.breadcrumbDepartments} className="text-[12px] text-ink-subtle">
         <ol className="flex list-none items-center gap-1.5 p-0">
           <li>
@@ -240,6 +240,6 @@ export default async function DepartmentPage({ params }: { params: DepartmentPar
           {copy.allDepartments}
         </LocaleLink>
       </nav>
-    </main>
+    </div>
   );
 }

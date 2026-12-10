@@ -321,7 +321,7 @@ function Offers({
       ) : null}
       {other.length > 0 ? (
         <details className="mt-2 rounded-md border border-line bg-surface p-3">
-          <summary className="cursor-pointer text-[12.5px] font-semibold text-ink-subtle">
+          <summary className="flex min-h-11 cursor-pointer items-center text-[12.5px] font-semibold text-ink-subtle">
             {copy.offersOtherListings} ({other.length})
           </summary>
           <p className="mt-2 text-[12px] text-ink-subtle">{copy.offersOtherListingsNote}</p>
@@ -329,7 +329,7 @@ function Offers({
         </details>
       ) : null}
       <details className="rounded-md border border-line bg-surface p-3 text-[12px] text-ink-subtle">
-        <summary className="cursor-pointer font-semibold text-ink">{copy.warrantyExplain}</summary>
+        <summary className="flex min-h-11 cursor-pointer items-center font-semibold text-ink">{copy.warrantyExplain}</summary>
         <ul className="mt-2 flex flex-col gap-1.5">
           <li>
             <strong className="text-ink">{copy.warrantyOfficial}:</strong> {copy.warrantyOfficialNote}

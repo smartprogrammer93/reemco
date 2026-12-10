@@ -122,7 +122,7 @@ function Faq({ copy }: { copy: ReturnType<typeof productCopy> }) {
       </h2>
       {items.map((item) => (
         <details key={item.q} className="rounded-md border border-line bg-surface p-3">
-          <summary className="cursor-pointer text-[13px] font-semibold text-ink">{item.q}</summary>
+          <summary className="flex min-h-11 cursor-pointer items-center text-[13px] font-semibold text-ink">{item.q}</summary>
           <p className="mt-2 text-[12.5px] leading-[1.6] text-ink-subtle">{item.a}</p>
         </details>
       ))}

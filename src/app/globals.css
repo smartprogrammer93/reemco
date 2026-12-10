@@ -427,11 +427,13 @@ main#main {
 
   min-block-size: 100svh;
 }
-h1,
-h2,
-h3 {
-
-  color: var(--rc-ink);
+@layer base {
+  /* Zero specificity: a heading's own colour utility (e.g. text-white on the
+     teal "Shop by department" heading) must win. This rule used to be
+     unlayered, which always beats Tailwind's utilities layer. */
+  :where(h1, h2, h3) {
+    color: var(--rc-ink);
+  }
 }
 /* Display tracking per the brief's type scale (ls -.025em). */
 h1 {
@@ -3567,15 +3569,13 @@ body {
   font: var(--rc-text-body);
   font-family: var(--rc-font-body);
 }
-h1,
-h2,
-h3,
-h4 {
-
-  color: var(--rc-ink);
-  font-family: var(--rc-font-display);
-  letter-spacing: -0.03em;
-  line-height: 1.1;
+@layer base {
+  :where(h1, h2, h3, h4) {
+    color: var(--rc-ink);
+    font-family: var(--rc-font-display);
+    letter-spacing: -0.03em;
+    line-height: 1.1;
+  }
 }
 
 @media (min-width: 1024px){

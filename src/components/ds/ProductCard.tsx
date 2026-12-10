@@ -130,6 +130,13 @@ export function ProductCard({
     unitPrice ? unitPriceLabel(unitPrice, locale) : null,
     storeTotal > 0 ? storesLabel : null,
     pct !== null ? (locale === "ar" ? `خصم ${pct}٪` : `${pct} % off`) : null,
+    // The card link's aria-label overrides its content, so every badge the
+    // shopper can see is also spoken here (REEA-1917 item 4).
+    condition === "pre-owned" ? t.preOwned : condition === "refurbished" ? t.refurbished : condition === "bundle" ? t.bundle : null,
+    accessory ? t.accessory : null,
+    outOfStock ? t.outOfStock : null,
+    official ? t.official : null,
+    deliveryToday ? t.deliveryToday : null,
   ]
     .filter(Boolean)
     .join(", ");

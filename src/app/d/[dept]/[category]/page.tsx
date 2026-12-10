@@ -102,7 +102,7 @@ export default async function DepartmentCategoryPage({
   const categoryName = locale === "ar" ? (read.category.nameAr ?? slug) : read.category.nameEn;
 
   return (
-    <main className="mx-auto w-full max-w-[1200px] px-4 py-6 md:px-8">
+    <div className="mx-auto w-full max-w-[1200px] px-4 py-6 md:px-8">
       <nav aria-label={copy.breadcrumbDepartments} className="text-[12px] text-ink-subtle">
         <ol className="flex list-none flex-wrap items-center gap-1.5 p-0">
           <li>
@@ -134,6 +134,6 @@ export default async function DepartmentCategoryPage({
       <CategoryBody view={view} />
       <CategoryGuide view={view} />
       <CategoryFaq view={view} />
-    </main>
+    </div>
   );
 }
