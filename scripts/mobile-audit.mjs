@@ -59,6 +59,7 @@ const SURFACES = [
   { name: "home", path: "/", active: "home" },
   { name: "department", path: "/d/electronics", active: "departments" },
   { name: "category", path: "/d/electronics/phones", active: "departments" },
+  { name: "category-filtered", path: "/d/electronics/phones?brand=apple", active: "departments" },
   { name: "results", path: "/results?q=iphone", active: "search" },
   { name: "wishlist", path: "/wishlist", active: "saved" },
 ];
@@ -215,6 +216,15 @@ async function auditPage(page, url, label, expectedActive) {
       header: rect(header),
       inputFont: input ? parseFloat(getComputedStyle(input).fontSize) : null,
       mainPaddingBottom: main ? parseFloat(getComputedStyle(main).paddingBottom) : null,
+      filterButton: (() => {
+        const button = [...document.querySelectorAll("button")].find((el) =>
+          /filter|الفلاتر/i.test(el.textContent ?? ""),
+        );
+        return button ? { text: (button.textContent ?? "").trim(), rect: rect(button) } : null;
+      })(),
+      filterChips: document.querySelectorAll(
+        'a[aria-label^="Remove filter"], a[aria-label^="أزل الفلتر"]',
+      ).length,
       pdpFirst: (() => {
         const layout = document.querySelector("[data-pdp-layout]");
         const first = layout?.firstElementChild;
@@ -269,6 +279,15 @@ async function auditPage(page, url, label, expectedActive) {
   }
   if (measured.inputFont !== null && measured.inputFont < MIN_INPUT_FONT) {
     fail(`${label}: search field font-size ${measured.inputFont} px < ${MIN_INPUT_FONT} px (iOS zoom)`);
+  }
+  // Plan D3.3 item 4: an applied filter shows a count badge on the Filters
+  // button and a removable chip row.
+  if (label.includes("category-filtered")) {
+    if (!measured.filterButton) fail(`${label}: no Filters button on a filtered page`);
+    else if (!/[1-9]/.test(measured.filterButton.text)) {
+      fail(`${label}: the Filters button shows no applied count`);
+    }
+    if (measured.filterChips === 0) fail(`${label}: no active-filter chip row`);
   }
   if (measured.mainPaddingBottom === null || measured.mainPaddingBottom < TAB_BLOCK) {
     fail(`${label}: main reserves ${measured.mainPaddingBottom ?? 0} px, below the ${TAB_BLOCK} px tab bar`);
@@ -329,9 +348,19 @@ async function auditFilterSheet(page, label) {
     // sheet is the one non-native modal and is only rendered while open.
     const sheet = document.querySelector('div[role="dialog"][aria-modal="true"]');
     const nav = document.querySelector("nav.rc-tabbar");
+    const box = (el) => {
+      if (!el) return null;
+      const b = el.getBoundingClientRect();
+      return { top: b.top, bottom: b.bottom, left: b.left, right: b.right, w: b.width, h: b.height };
+    };
+    const buttons = sheet ? [...sheet.querySelectorAll("button")] : [];
+    const reset = buttons.find((el) => /reset|إعادة تعيين/i.test(el.textContent ?? ""));
+    const close = buttons.find((el) => /close|إغلاق/i.test(el.getAttribute("aria-label") ?? ""));
     return {
       sheetOpen: Boolean(sheet),
       navDisplay: nav ? getComputedStyle(nav).display : null,
+      reset: box(reset),
+      close: box(close),
     };
   });
   if (!state.sheetOpen) {
@@ -340,6 +369,19 @@ async function auditFilterSheet(page, label) {
   }
   if (state.navDisplay !== "none") {
     fail(`${label}: tab bar is still visible under the open filter sheet`);
+  }
+  // Plan D3.3 item 4 (HIGH #16): Reset and Close are separate 44 px targets in
+  // one header row. The old close control sat on top of Reset.
+  if (state.reset && state.close) {
+    const overlap = !(
+      state.reset.right <= state.close.left + 1 || state.close.right <= state.reset.left + 1
+    );
+    if (overlap) fail(`${label}: Reset and Close overlap in the filter sheet`);
+    if (state.reset.h < 44 || state.close.h < 44) {
+      fail(
+        `${label}: Reset (${Math.round(state.reset.h)} px) or Close (${Math.round(state.close.h)} px) is under 44 px`,
+      );
+    }
   }
 }
 

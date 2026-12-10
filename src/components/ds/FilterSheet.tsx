@@ -117,29 +117,34 @@ export function FilterSheet({
           contained ? "" : "mx-auto max-w-[375px]"
         }`}
       >
-        <div className="flex items-center justify-between gap-2 px-4 pb-2 pt-3">
-          <span aria-hidden className="mx-auto h-1 w-10 rounded-pill bg-line-strong" />
-          <button
-            ref={closeRef}
-            type="button"
-            onClick={() => setOpen(false)}
-            aria-label={t.close}
-            className="absolute end-2 top-2 flex h-11 w-11 items-center justify-center rounded-pill text-ink-muted"
-          >
-            <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.8">
-              <path d="m5 5 10 10M15 5 5 15" />
-            </svg>
-          </button>
+        <div className="flex justify-center pb-1 pt-3">
+          <span aria-hidden className="h-1 w-10 rounded-pill bg-line-strong" />
         </div>
-        <div className="flex items-baseline justify-between px-4 pb-3">
+        {/* One header row (plan D3.3 item 4): title, then Reset and Close as
+            two separate 44 px targets. The close control used to be absolutely
+            positioned over Reset, so a tap on Reset closed the sheet. */}
+        <div className="flex items-center gap-2 px-4 pb-3">
           <span className="text-[16px] font-semibold text-ink">{title ?? t.title}</span>
-          <button
-            type="button"
-            onClick={() => setChecked({})}
-            className="text-[13px] font-semibold text-primary"
-          >
-            {t.reset}
-          </button>
+          <div className="ms-auto flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setChecked({})}
+              className="flex min-h-11 items-center px-2 text-[13px] font-semibold text-primary"
+            >
+              {t.reset}
+            </button>
+            <button
+              ref={closeRef}
+              type="button"
+              onClick={() => setOpen(false)}
+              aria-label={t.close}
+              className="flex h-11 w-11 items-center justify-center rounded-pill text-ink-muted"
+            >
+              <svg viewBox="0 0 20 20" width={18} height={18} aria-hidden fill="none" stroke="currentColor" strokeWidth={1.8}>
+                <path d="m5 5 10 10M15 5 5 15" />
+              </svg>
+            </button>
+          </div>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-4">
           {facets.map((facet) => (

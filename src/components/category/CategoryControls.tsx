@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { FilterSheet, type FilterFacet } from "@/components/ds";
+import { ActiveFilterChips, FilterSheet, type ActiveFilterChip, type FilterFacet } from "@/components/ds";
 import { categoryCopy } from "@/lib/category/copy";
 import type { CategorySort, CategoryView } from "@/lib/category/view";
 import { categoryViewHref, toggleCategoryFacet } from "@/lib/category/view";
@@ -37,6 +37,38 @@ export function CategoryControls({
       checked: (view.activeFilters[facet.id] ?? []).includes(option.value),
     })),
   }));
+
+  const activeCount = Object.values(view.activeFilters).reduce((n, values) => n + values.length, 0);
+  const labelOf = (id: string, value: string) =>
+    view.facets.find((facet) => facet.id === id)?.options.find((option) => option.value === value)?.label ?? value;
+  const without = (id: string, value: string): Record<string, string[]> => {
+    const next: Record<string, string[]> = {};
+    for (const [facetId, values] of Object.entries(view.activeFilters)) {
+      const kept = facetId === id ? values.filter((v) => v !== value) : values;
+      if (kept.length > 0) next[facetId] = kept;
+    }
+    return next;
+  };
+  const hrefFor = (filters: Record<string, string[]>) =>
+    localeHref(
+      view.locale,
+      categoryViewHref({
+        dept: view.scopeDept ?? undefined,
+        locale: view.locale,
+        slug: view.slug,
+        basePath: view.hrefBase,
+        sort: view.sort,
+        filters,
+      }),
+    );
+  const chips: ActiveFilterChip[] = Object.entries(view.activeFilters).flatMap(([id, values]) =>
+    values.map((value) => ({
+      key: `${id}:${value}`,
+      label: labelOf(id, value),
+      href: hrefFor(without(id, value)),
+    })),
+  );
+  const clearHref = hrefFor({});
 
   const navigate = (next: {
     sort?: CategorySort;
@@ -73,11 +105,17 @@ export function CategoryControls({
           type="button"
           onClick={() => setOpen(true)}
           className="inline-flex min-h-9 items-center gap-2 rounded-md border border-line-strong bg-surface px-3.5 text-[13px] font-semibold text-ink lg:hidden"
+          aria-label={activeCount > 0 ? `${copy.filters}, ${activeCount} ${view.locale === "ar" ? "مطبق" : "applied"}` : undefined}
         >
           <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.8">
             <path d="M3 5h14M6 10h8M9 15h2" />
           </svg>
           {copy.filters}
+          {activeCount > 0 ? (
+            <span className="numeric inline-flex h-5 min-w-5 items-center justify-center rounded-pill bg-primary px-1 text-[11px] font-bold text-on-primary">
+              {activeCount}
+            </span>
+          ) : null}
         </button>
         <label className="inline-flex items-center gap-2 text-[12.5px] text-ink-muted">
           <span className="sr-only">{copy.sortLabel}</span>
@@ -106,6 +144,9 @@ export function CategoryControls({
         onOpenChange={setOpen}
         onApply={applySheet}
       />
+      <div className="lg:hidden">
+        <ActiveFilterChips locale={view.locale} chips={chips} clearHref={clearHref} />
+      </div>
     </div>
   );
 }
