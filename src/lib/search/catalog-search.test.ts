@@ -11,7 +11,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createTestCatalog, rawItem, store, type TestCatalog } from "@/lib/catalog/test-catalog";
 import { refreshDepartmentStores } from "@/lib/catalog/departments-read";
-import { chipShelfSize, resetChipShelf, searchCatalog } from "./catalog-search";
+import { searchCatalog } from "./catalog-search";
 import { catalogSnapshot } from "./catalog-results";
 import { buildSearchQuery } from "./query";
 import { buildResultsView, parseResultsParams } from "@/lib/results/view";
@@ -894,27 +894,33 @@ describe("department chips, prediction and store scope", () => {
     }
   });
 
-  it("bounds the chip shelf keyed by the shopper's query text", async () => {
-    // The shelf key is the query text, so a crawler looping distinct queries
-    // must not grow the one process that serves shoppers. The bounded-cache
-    // pin proves the eviction policy; this proves this shelf is wired to it.
-    resetChipShelf();
-    for (const query of [
-      "milk",
-      "milk powder",
-      "anchor milk",
-      "nivea milk",
-      "milk body lotion",
-      "air conditioner",
-      "split air conditioner",
-      "gree air conditioner",
-      "hair conditioner",
-      "shark conditioner",
-    ]) {
-      await searchCatalog(catalog.db, { query, now: NOW });
-    }
-    expect(chipShelfSize()).toBeGreaterThan(0);
-    expect(chipShelfSize()).toBeLessThanOrEqual(200);
+  it("counts every chip from the one served set, with no per-department search", async () => {
+    // The chips used to re-run the whole pipeline once per department (19-25
+    // searches for one uncached query). They are counted from the served set
+    // instead: no scoped candidate read, and the row can never sum past the
+    // total it sits under.
+    const statements: string[] = [];
+    const db = new Proxy(catalog.db, {
+      get(target, prop) {
+        if (prop === "query") {
+          return (sql: string, values?: unknown[]) => {
+            statements.push(sql);
+            return target.query(sql, values);
+          };
+        }
+        const value = Reflect.get(target, prop);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    const result = await searchCatalog(db, { query: "milk", now: NOW });
+    const scopedReads = statements.filter((sql) =>
+      sql.includes("p.department_id = (select id from categories"),
+    );
+    expect(scopedReads).toHaveLength(0);
+    const sum = result.departments.reduce((n, chip) => n + chip.count, 0);
+    expect(sum).toBeGreaterThan(0);
+    expect(sum).toBeLessThanOrEqual(result.total);
+    for (const chip of result.departments) expect(chip.count).toBeLessThanOrEqual(result.total);
   });
 
   it("resolves a store scope by slug and states the scope's own product count", async () => {
