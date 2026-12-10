@@ -42,6 +42,9 @@ jobs:
           KV_REST_API_TOKEN: ""
           NO_COLOR: "1"
           FORCE_COLOR: "0"
+          # REEA-1906 — the live retailer probes are network tests, not merge
+          # gates; the nightly run is where they execute.
+          REEMCO_LIVE_PROBES: "1"
         run: |
           set -o pipefail
           npx vitest run --config vitest.clock-shift.config.ts 2>&1 | tee clock-shift.log
