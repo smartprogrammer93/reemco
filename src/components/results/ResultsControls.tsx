@@ -158,7 +158,7 @@ export function ResultsControls({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="inline-flex min-h-9 items-center gap-2 rounded-md border border-line-strong bg-surface px-3.5 text-[13px] font-semibold text-ink lg:hidden"
+        className="inline-flex min-h-11 items-center gap-2 rounded-md border border-line-strong bg-surface px-3.5 text-[13px] font-semibold text-ink lg:hidden"
         aria-label={activeCount > 0 ? `${t.filters}, ${activeCount} ${t.applied}` : undefined}
       >
         <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.8">
@@ -181,7 +181,7 @@ export function ResultsControls({
             setAnnounced(t[SORT_LABELS[next]]);
             navigate({ sort: next });
           }}
-          className="min-h-9 rounded-md border border-line-strong bg-surface px-2 text-[13px] font-semibold text-ink"
+          className="min-h-11 rounded-md border border-line-strong bg-surface px-2 text-[16px] font-semibold text-ink md:text-[13px]"
         >
           <option value="relevance">{t.relevance}</option>
           <option value="price">{t.price}</option>

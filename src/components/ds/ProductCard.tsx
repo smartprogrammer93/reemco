@@ -106,6 +106,9 @@ export function ProductCard({
 }) {
   const t = copy[locale];
   const [photoFailed, setPhotoFailed] = useState(false);
+  // The illustration under the photo is a placeholder, not a backdrop: once a
+  // real photo has decoded it must not show through a transparent PNG.
+  const [photoLoaded, setPhotoLoaded] = useState(false);
   const pct = was !== undefined ? discountPercent(price, was) : null;
   const storeTotal = storeCount ?? stores.length;
   const storesLabel = storeCountLabel(storeTotal, locale);
@@ -169,7 +172,7 @@ export function ProductCard({
             alt=""
             aria-hidden
             loading={priority ? "eager" : "lazy"}
-            className="absolute inset-0 h-full w-full object-contain p-[11%]"
+            className={`absolute inset-0 h-full w-full object-contain p-[11%] transition-opacity duration-150 ${photoLoaded ? "opacity-0" : ""}`}
           />
           {imageSrc ? (
             <img
@@ -180,12 +183,16 @@ export function ProductCard({
                 if (el && el.complete && el.naturalWidth === 0 && !photoFailed) {
                   setPhotoFailed(true);
                 }
+                if (el && el.complete && el.naturalWidth > 0 && !photoLoaded) {
+                  setPhotoLoaded(true);
+                }
               }}
               src={imageSrc}
               alt={imageAlt}
               loading={priority ? "eager" : "lazy"}
               fetchPriority={priority ? "high" : "auto"}
               onError={() => setPhotoFailed(true)}
+              onLoad={() => setPhotoLoaded(true)}
               className={`absolute inset-0 h-full w-full object-contain p-[11%] ${
                 outOfStock ? "opacity-60" : ""
               } ${photoFailed ? "opacity-0" : ""}`}

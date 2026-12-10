@@ -27,10 +27,13 @@ vi.mock("next/link", () => ({
 
 import MobileTabBar from "@/components/chrome/MobileTabBar";
 import { LocaleProvider } from "@/components/LocaleLink";
+import { LISTS_STORAGE_KEY, serializeShopperLists } from "@/lib/shopper-list";
 
 afterEach(() => {
   cleanup();
   currentPathname = "/";
+  window.history.replaceState(null, "", "/");
+  window.localStorage.clear();
 });
 
 async function settle() {
@@ -84,6 +87,41 @@ describe("MobileTabBar", () => {
     expect(tab(container, "بحث")?.getAttribute("href")).toBe("/ar/results");
     expect(tab(container, "المحفوظات")?.getAttribute("href")).toBe("/ar/wishlist");
     expect(tab(container, "المحفوظات")?.getAttribute("aria-current")).toBe("page");
+  });
+
+  it("marks Departments active when the home hash points at the grid", async () => {
+    currentPathname = "/";
+    window.history.replaceState(null, "", "/#departments");
+    const { container } = render(
+      <LocaleProvider locale="en">
+        <MobileTabBar locale="en" />
+      </LocaleProvider>,
+    );
+    await settle();
+    act(() => window.dispatchEvent(new HashChangeEvent("hashchange")));
+    await settle();
+    expect(tab(container, "Departments")?.getAttribute("aria-current")).toBe("page");
+    expect(tab(container, "Home")?.getAttribute("aria-current")).toBeNull();
+  });
+
+  it("shows the saved count on the heart tab", async () => {
+    window.localStorage.setItem(
+      LISTS_STORAGE_KEY,
+      serializeShopperLists({
+        wishlist: [{ id: "p1", title: "Phone", href: "/product/p1", price: 10, storeCount: 1 }],
+        compare: [],
+      }),
+    );
+    const { container } = render(
+      <LocaleProvider locale="en">
+        <MobileTabBar locale="en" />
+      </LocaleProvider>,
+    );
+    await settle();
+    const saved = tab(container, "Saved1");
+    expect(saved?.getAttribute("aria-label")).toBe("Saved (1)");
+    expect(saved?.textContent).toContain("Saved");
+    expect(saved?.textContent).toContain("1");
   });
 
   it("Search focuses the page field instead of navigating", async () => {

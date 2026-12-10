@@ -4,6 +4,7 @@ import { useEffect, useState, type MouseEvent } from "react";
 import { usePathname } from "next/navigation";
 import LocaleLink from "@/components/LocaleLink";
 import { getStrings, type Locale } from "@/lib/i18n";
+import { useShopperLists } from "@/components/shopper/useShopperLists";
 import { shopperCopy } from "@/lib/shopper-copy";
 import { stripLocalePrefix } from "@/lib/locale-url";
 
@@ -29,6 +30,18 @@ export default function MobileTabBar({ locale }: { locale: Locale }) {
   const pathname = usePathname();
   const path = stripLocalePrefix(pathname ?? "/");
   const [hidden, setHidden] = useState(false);
+  // The hash is read in an effect, never during render: SSR and the first
+  // client paint both start at "", so the active tab cannot disagree.
+  const [hash, setHash] = useState("");
+  const { lists } = useShopperLists();
+  const savedCount = lists.wishlist.length;
+
+  useEffect(() => {
+    const updateHash = () => setHash(window.location.hash);
+    updateHash();
+    window.addEventListener("hashchange", updateHash);
+    return () => window.removeEventListener("hashchange", updateHash);
+  }, []);
 
   useEffect(() => {
     const viewport = window.visualViewport;
@@ -56,8 +69,8 @@ export default function MobileTabBar({ locale }: { locale: Locale }) {
   }, []);
 
   const active = {
-    home: path === "/",
-    departments: path === "/d" || path.startsWith("/d/"),
+    home: path === "/" && hash !== "#departments",
+    departments: path === "/d" || path.startsWith("/d/") || (path === "/" && hash === "#departments"),
     search: path === "/results" || path === "/search" || path.startsWith("/results/") || path.startsWith("/search/"),
     saved: path === "/wishlist" || path.startsWith("/wishlist/"),
   };
@@ -116,6 +129,7 @@ export default function MobileTabBar({ locale }: { locale: Locale }) {
           href={tab.href}
           className="rc-tabbar-item"
           aria-current={active[tab.key] ? "page" : undefined}
+          aria-label={tab.key === "saved" && savedCount > 0 ? `${shop.navSaved} (${savedCount})` : undefined}
           onClick={tab.key === "search" ? focusSearch : undefined}
         >
           <svg
@@ -131,6 +145,14 @@ export default function MobileTabBar({ locale }: { locale: Locale }) {
             {tab.icon}
           </svg>
           <span>{tab.label}</span>
+          {tab.key === "saved" && savedCount > 0 ? (
+            <span
+              aria-hidden
+              className="numeric absolute start-[calc(50%+5px)] top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-brand-600 px-1 text-[10px] font-bold text-white"
+            >
+              {savedCount > 99 ? "99+" : savedCount}
+            </span>
+          ) : null}
         </LocaleLink>
       ))}
     </nav>
