@@ -116,6 +116,8 @@ export function catalogSnapshot(result: CatalogSearchResult): LiveSearchResult {
     suggestions: [],
     attemptedQueries: [result.query],
     settled: true,
+    readCap: result.readCap,
+    readCapped: result.readCapped,
   };
 }
 

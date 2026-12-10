@@ -31,6 +31,8 @@ export function ResultsGrid({
   endpoint,
   baseHref,
   imageWeightBytes = 0,
+  catalogTotal,
+  readCap,
 }: {
   locale: Locale;
   initialCards: ResultCard[];
@@ -40,6 +42,10 @@ export function ResultsGrid({
   endpoint: string;
   baseHref: string;
   imageWeightBytes?: number;
+  /** The catalog's own count for this scope, when the surface knows it. */
+  catalogTotal?: number;
+  /** The read cap that stops the list before that count (or before more). */
+  readCap?: number;
 }) {
   const t = copy[locale];
   const pager = useInfiniteBatches<ResultCard>({
@@ -96,6 +102,8 @@ export function ResultsGrid({
         loading={pager.loading}
         announcement={pager.announcement}
         loaded={pager.items.length}
+        catalogTotal={catalogTotal}
+        readCap={readCap}
         sentinelRef={pager.sentinelRef}
         onLoad={pager.loadMore}
         variant="card"

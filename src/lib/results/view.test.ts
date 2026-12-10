@@ -465,3 +465,42 @@ describe("unit price on consumable results", () => {
     expect(view.cards[0]?.packSize).toBe("200 ml");
   });
 });
+
+/**
+ * A catalog read that hit its cap must not claim "that's all". The view keeps
+ * the read cap so the grid can say "Showing the top 200 products" instead of
+ * ending the list under a larger count.
+ */
+describe("a saturated catalog read", () => {
+  const many = {
+    products: Array.from({ length: 200 }, (_, i) =>
+      product({
+        productId: `bulk-${String(i).padStart(3, "0")}`,
+        title: `Acme Bulk Item B${String(i).padStart(3, "0")}`,
+        offers: [offer("Xcite", 100 + i)],
+      }),
+    ),
+    catalog: true,
+    readCap: 200,
+    readCapped: true,
+  };
+
+  it("carries the read cap and ends at the cap", () => {
+    const last = buildResultsView(many, { ...params, query: "bulk", page: 9 }, "en", NOW);
+    expect(last.total).toBe(200);
+    expect(last.readCap).toBe(200);
+    expect(last.loadedThrough).toBe(Math.ceil(200 / RESULTS_PAGE_SIZE));
+    expect(last.hasMore).toBe(false);
+  });
+
+  it("keeps a store scope's real catalog total for the disclosure", () => {
+    const view = buildResultsView(
+      { ...many, storeSlug: "xcite", storeName: "Xcite", scopeProductTotal: 10354 },
+      { ...params, query: "", dept: "electronics" },
+      "en",
+      NOW,
+    );
+    expect(view.scopeProductTotal).toBe(10354);
+    expect(view.readCap).toBe(200);
+  });
+});

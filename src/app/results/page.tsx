@@ -9,6 +9,7 @@ import ResultsStructuredData from "@/components/ResultsStructuredData";
 // REEA-1689 — the explicit PARTIAL stamp a degraded serve paints above the
 // last-good shelf (shelf time, age, missing lanes, same-query re-check).
 import { Suspense } from "react";
+import { redirect } from "next/navigation";
 import { getResultsSource } from "@/lib/results/data";
 import { departmentLabel, isDepartmentSlug } from "@/lib/department-copy";
 import type { AdapterTelemetry, LiveSearchResult, LiveSearchStages } from "@/lib/collect/live-search";
@@ -437,6 +438,18 @@ export default async function ResultsPage({
   // REEA-1321 — same precedence as the metadata: a /ar URL renders Arabic
   // even when the cookie says EN, so chrome and title never fork on locale.
   const locale = hint.urlLocale ?? resolveUiLocale(hint.localeCookie, hint.acceptLanguage, query);
+  // A store scope with no query is the store's own catalogue, not a search.
+  // The results list could only reach the read cap (199 of a 10,354-product
+  // store), so it points at the store page, which paginates to the end and
+  // states the store's real numbers.
+  if (storeName && !query) {
+    const qs = new URLSearchParams();
+    if (dept) qs.set("dept", dept);
+    const sortRaw = typeof params.sort === "string" ? params.sort : "";
+    if (sortRaw && sortRaw !== "relevance") qs.set("sort", sortRaw);
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    redirect(`${locale === "ar" ? "/ar" : ""}/store/${encodeURIComponent(store)}${suffix}`);
+  }
   // REEA-186 — stock selection (`?oos=1` shows out-of-stock listings).
   // Default hides them; the ResultsClient view applies it BEFORE slicing each
   // staged snapshot so counts and pages match the visible set. Offers stay
