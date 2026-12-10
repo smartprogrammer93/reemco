@@ -10,11 +10,13 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import type { IngestContext } from "@/lib/retailers/types";
 import { parseAlgoliaHits, parsePdp, parsePdpHtml } from "./parse";
 import { xciteSource } from "./source";
 
 const algolia = JSON.parse(readFileSync(join(__dirname, "fixtures", "algolia-page.json"), "utf8"));
 const pdp = JSON.parse(readFileSync(join(__dirname, "fixtures", "pdp.json"), "utf8"));
+const royalOud = JSON.parse(readFileSync(join(__dirname, "fixtures", "royal-oud-hit.json"), "utf8"));
 const FETCHED_AT = new Date("2026-12-06T12:00:00.000Z");
 
 describe("Xcite index parse", () => {
@@ -88,6 +90,43 @@ describe("Xcite product page parse", () => {
     const html = `<html><body><script id="__NEXT_DATA__" type="application/json">${JSON.stringify(pdp)}</script></body></html>`;
     expect(parsePdpHtml(html, FETCHED_AT, sourceUrl)?.externalId).toBe("666780");
     expect(parsePdpHtml("<html>no data</html>", FETCHED_AT, sourceUrl)).toBeNull();
+  });
+});
+
+describe("Xcite legacy slug", () => {
+  const [record] = parseAlgoliaHits(royalOud, FETCHED_AT);
+
+  it("keeps the retailer's canonical URL for a renamed item", () => {
+    // The Royal Oud perfume is served at the slug of the Mont Blanc Emblem
+    // item it replaced; the page still publishes the Royal Oud SKU.
+    expect(record).toBeDefined();
+    if (!record) return;
+    expect(record.title).toContain("Royal Oud");
+    expect(record.externalId).toBe("199308");
+    expect(record.sourceUrl).toBe("https://www.xcite.com/mont-blanc-emblem-100-ml/p");
+    expect(record.identities).toContainEqual({ kind: "model", value: "ROYAL OUD", scope: "global" });
+    expect(record.imageUrls.length).toBeGreaterThan(0);
+  });
+
+  it("refreshes an offer only when the page still carries its SKU", async () => {
+    const html = `<html><body><script id="__NEXT_DATA__" type="application/json">${JSON.stringify(pdp)}</script></body></html>`;
+    const ctx = {
+      fetch: async () => ({ ok: true, status: 200, text: async () => html }),
+      now: () => FETCHED_AT,
+      log: () => {},
+    } as unknown as IngestContext;
+
+    const same = await xciteSource.refreshOffer(
+      { externalId: "666780", sourceUrl: "https://www.xcite.com/apple-iphone-17-pro-max-6-9-256gb-deep-blue/p" },
+      ctx,
+    );
+    expect(same?.externalId).toBe("666780");
+
+    const other = await xciteSource.refreshOffer(
+      { externalId: "199308", sourceUrl: "https://www.xcite.com/mont-blanc-emblem-100-ml/p" },
+      ctx,
+    );
+    expect(other).toBeNull();
   });
 });
 

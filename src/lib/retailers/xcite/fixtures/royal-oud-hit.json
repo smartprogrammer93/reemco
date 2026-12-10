@@ -1,0 +1,127 @@
+{
+  "results": [
+    {
+      "nbHits": 1,
+      "hits": [
+        {
+          "name": "Royal Oud Perfume by Korloff Paris Unisex - Eau de Parfum, Woody Floral Amber Scent - 88 ml",
+          "slug": "mont-blanc-emblem-100-ml",
+          "unmodifiedPrice": 14.1,
+          "price": 10.9,
+          "currency": "KWD",
+          "categoryNames": [
+            "Perfumes",
+            "For Men"
+          ],
+          "categories": {
+            "lvl0": [
+              "Perfumes"
+            ],
+            "lvl1": [
+              "Perfumes > For Men"
+            ]
+          },
+          "inStock": true,
+          "thumbnail_url": "https://cdn.media.amplience.net/s/xcite/199308-SET?img404=default&w=640&qlt=75&fmt=auto",
+          "image_url": "https://cdn.media.amplience.net/s/xcite/199308-SET?img404=default&w=640&qlt=75&fmt=auto",
+          "clickAndCollectAvailable": false,
+          "magentoProductId": "47384",
+          "creditPurchase": false,
+          "monthlyInstallmentAmount": "1.000",
+          "modelNumber": "ROYAL OUD",
+          "brand": "JUICY COUTURE",
+          "status_key": "InStock",
+          "objectID": "199308",
+          "_highlightResult": {
+            "name": {
+              "value": "<em>Royal</em> <em>Oud</em> <em>Perfume</em> <em>by</em> <em>Korloff</em> <em>Paris</em> Unisex - Eau de Parfum, Woody Floral Amber Scent - 88 ml",
+              "matchLevel": "full",
+              "fullyHighlighted": false,
+              "matchedWords": [
+                "royal",
+                "oud",
+                "perfume",
+                "by",
+                "korloff",
+                "paris"
+              ]
+            },
+            "categoryIds": [
+              {
+                "value": "6fe0bffd-8ec6-4a83-bc82-d7df7db3433d",
+                "matchLevel": "none",
+                "matchedWords": []
+              },
+              {
+                "value": "69fb04fc-63e1-40b4-8e3c-45efa9a4d068",
+                "matchLevel": "none",
+                "matchedWords": []
+              }
+            ],
+            "categoryNames": [
+              {
+                "value": "<em>Perfumes</em>",
+                "matchLevel": "partial",
+                "fullyHighlighted": true,
+                "matchedWords": [
+                  "perfume"
+                ]
+              },
+              {
+                "value": "For Men",
+                "matchLevel": "none",
+                "matchedWords": []
+              }
+            ],
+            "categories": {
+              "lvl0": [
+                {
+                  "value": "<em>Perfumes</em>",
+                  "matchLevel": "partial",
+                  "fullyHighlighted": true,
+                  "matchedWords": [
+                    "perfume"
+                  ]
+                }
+              ],
+              "lvl1": [
+                {
+                  "value": "<em>Perfumes</em> > For Men",
+                  "matchLevel": "partial",
+                  "fullyHighlighted": false,
+                  "matchedWords": [
+                    "perfume"
+                  ]
+                }
+              ]
+            },
+            "crossLanguage": {
+              "value": "<em>Royal</em> <em>Oud</em> عطر من كورلوف <em>Paris</em> للجنسين - أو دو بارفان، برائحة خشبي زهري عنبر - 88 مل - JUICY COUTURE - مركزة",
+              "matchLevel": "partial",
+              "fullyHighlighted": false,
+              "matchedWords": [
+                "royal",
+                "oud",
+                "paris"
+              ]
+            },
+            "modelNumber": {
+              "value": "<em>ROYAL</em> <em>OUD</em>",
+              "matchLevel": "partial",
+              "fullyHighlighted": true,
+              "matchedWords": [
+                "royal",
+                "oud"
+              ]
+            },
+            "brand": {
+              "value": "JUICY COUTURE",
+              "matchLevel": "none",
+              "matchedWords": []
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
