@@ -37,11 +37,19 @@ const plexSans = IBM_Plex_Sans({
   preload: false,
 });
 
+/* REEA-1893 item 7 — the Arabic webfont must never re-wrap the page after
+ * first paint. With `swap` the fallback laid out the page and the real face
+ * then changed every line's width (CLS 0.09-0.11 on /ar home, measured on
+ * production 2026-12-10). `optional` gives the face a short block window and
+ * no swap period: a first visit paints the size-adjusted fallback and a cached
+ * visit paints the real face from the start, so the layout never jumps. The
+ * face is not preloaded: the EN pages share this layout and should not pay for
+ * it (REEA-1860). */
 const plexArabic = IBM_Plex_Sans_Arabic({
   variable: "--font-plex-arabic",
   subsets: ["arabic"],
   weight: ["400", "500", "600", "700"],
-  display: "swap",
+  display: "optional",
   preload: false,
 });
 

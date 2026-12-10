@@ -12,6 +12,16 @@ import {
   isDepartmentSlug,
 } from "@/lib/department-copy";
 import { formatKwd } from "@/components/ds/format";
+import { DealCard } from "@/components/ds/DealCard";
+import { ProductCard } from "@/components/ds/ProductCard";
+import { SwipeRow, SwipeRowItem } from "@/components/ds/SwipeRow";
+import { proxiedImageSrc } from "@/lib/image-proxy";
+import { categoryArtOf } from "@/lib/category-art";
+import { displayCardTitle } from "@/lib/display-title";
+import { localizedAgeFromStamp } from "@/lib/relative-time";
+import { retailerMarkSrc } from "@/lib/results/view";
+import { retailerTileSrc } from "@/lib/stores/tiles";
+import { homeCopy } from "@/lib/home/copy";
 import { productCountPhrase, storeCountPhrase } from "@/lib/count-nouns";
 import { resolveRequestLocale } from "@/lib/i18n-server";
 import { localeAlternates, localeHref } from "@/lib/locale-url";
@@ -65,9 +75,10 @@ export default async function DepartmentPage({ params }: { params: DepartmentPar
   // opening an error boundary. A host WITH a catalog lets the read's error
   // through: a pool timeout or a database failure is a retryable 5xx, never
   // "this department does not exist".
+  const now = new Date();
   const read = process.env.DATABASE_URL
     ? await readDepartment(catalogDb(), slug, {
-        now: new Date(),
+        now,
         limit: 12,
         // Every rule-qualified store is shown: a strip that hides 6 of 18 while
         // the header says 18 is the same dishonesty this rule exists to remove.
@@ -174,27 +185,38 @@ export default async function DepartmentPage({ params }: { params: DepartmentPar
           <h2 id="department-deals" className="text-[18px] font-semibold text-ink md:text-[20px]">
             {departmentText(copy.deals, { name })}
           </h2>
-          <ul className="mt-3 grid list-none grid-cols-1 gap-3 p-0 md:grid-cols-3">
-            {read.deals.map((deal) => (
-              <li key={deal.product.id}>
-                <LocaleLink
-                  href={localeHref(locale, `/product/${encodeURIComponent(deal.product.id)}`)}
-                  className="block rounded-xl border border-line bg-surface p-3 hover:border-brand-600"
-                >
-                  <span data-card-title className="line-clamp-2 text-[13.5px] font-medium text-ink">
-                    {locale === "ar" ? (deal.product.titleAr ?? deal.product.titleEn) : deal.product.titleEn}
-                  </span>
-                  <span className="mt-2 block text-[14px] font-semibold text-brand-700">
-                    {formatKwd(Number(deal.offer.totalKwd), locale)}
-                  </span>
-                  <span className="mt-1 block text-[12px] text-ink-subtle">
-                    {deal.offer.retailer.name} · {locale === "ar" ? "وفّر" : "Save"}{" "}
-                    {formatKwd(Number(deal.savedKwd), locale)}
-                  </span>
-                </LocaleLink>
-              </li>
-            ))}
-          </ul>
+          <SwipeRow label={departmentText(copy.deals, { name })}>
+            {read.deals.map((deal) => {
+              const title = displayCardTitle(
+                locale === "ar"
+                  ? deal.product.titleAr?.trim() || deal.product.titleEn
+                  : deal.product.titleEn,
+              );
+              return (
+                <SwipeRowItem key={deal.product.id}>
+                  <DealCard
+                    locale={locale}
+                    href={localeHref(locale, `/product/${encodeURIComponent(deal.product.slug)}`)}
+                    title={title}
+                    now={Number(deal.offer.priceKwd)}
+                    was={Number(deal.wasPriceKwd)}
+                    dropLabel={homeCopy(locale).dropSeen.replace(
+                      "{age}",
+                      localizedAgeFromStamp(locale, deal.dropObservedAt, now.getTime()) ?? "—",
+                    )}
+                    store={{
+                      name: deal.offer.retailer.name,
+                      markSrc: retailerMarkSrc(deal.offer.retailer.name),
+                      tileSrc: retailerTileSrc(deal.offer.retailer),
+                    }}
+                    imageSrc={proxiedImageSrc(deal.imageUrl) ?? undefined}
+                    imageAlt={title}
+                    fallbackSrc={categoryArtOf(title)}
+                  />
+                </SwipeRowItem>
+              );
+            })}
+          </SwipeRow>
         </section>
       ) : null}
 
@@ -203,26 +225,32 @@ export default async function DepartmentPage({ params }: { params: DepartmentPar
           <h2 id="department-trending" className="text-[18px] font-semibold text-ink md:text-[20px]">
             {departmentText(copy.trending, { name })}
           </h2>
-          <ul className="mt-3 grid list-none grid-cols-1 gap-3 p-0 md:grid-cols-3">
-            {read.trending.map((product) => (
-              <li key={product.id}>
-                <LocaleLink
-                  href={localeHref(locale, `/product/${encodeURIComponent(product.id)}`)}
-                  className="block rounded-xl border border-line bg-surface p-3 hover:border-brand-600"
-                >
-                  <span data-card-title className="line-clamp-2 text-[13.5px] font-medium text-ink">
-                    {locale === "ar" ? (product.titleAr ?? product.titleEn) : product.titleEn}
-                  </span>
-                  <span className="mt-2 block text-[14px] font-semibold text-brand-700">
-                    {formatKwd(Number(product.lowestTotalKwd), locale)}
-                  </span>
-                  <span className="mt-1 block text-[12px] text-ink-subtle">
-                    {storeCountPhrase(product.storeCount, locale)}
-                  </span>
-                </LocaleLink>
-              </li>
-            ))}
-          </ul>
+          <SwipeRow label={departmentText(copy.trending, { name })}>
+            {read.trending.map((product) => {
+              const title = displayCardTitle(
+                locale === "ar"
+                  ? product.titleAr?.trim() || product.titleEn
+                  : product.titleEn,
+              );
+              return (
+                <SwipeRowItem key={product.id}>
+                  <ProductCard
+                    locale={locale}
+                    productId={product.id}
+                    href={localeHref(locale, `/product/${encodeURIComponent(product.slug)}`)}
+                    title={title}
+                    price={Number(product.lowestTotalKwd)}
+                    stores={[]}
+                    storeCount={product.storeCount}
+                    brand={product.brand ?? undefined}
+                    imageSrc={proxiedImageSrc(product.imageUrl) ?? undefined}
+                    imageAlt={title}
+                    fallbackSrc={categoryArtOf(title)}
+                  />
+                </SwipeRowItem>
+              );
+            })}
+          </SwipeRow>
         </section>
       ) : null}
 

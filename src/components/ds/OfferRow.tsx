@@ -112,7 +112,7 @@ export function OfferRow({
   unitPrice,
 }: {
   locale: Locale;
-  store: { name: string; markSrc?: string; tileSrc?: string };
+  store: { name: string; nameAr?: string; markSrc?: string; tileSrc?: string };
   total: number;
   price: number;
   /** null means the store does not state a delivery fee. */
@@ -167,14 +167,23 @@ export function OfferRow({
   const cta = ctaLabel ?? t.cta;
   const warrantyNote = locale === "ar" ? w.noteAr : w.noteEn;
   const warrantyLabel = locale === "ar" ? w.ar : w.en;
-  const rowLabel = `${store.name} — ${formatKwd(total, locale)}`;
+  const storeLabel = locale === "ar" ? store.nameAr ?? store.name : store.name;
+  const rowLabel = `${storeLabel} — ${formatKwd(total, locale)}`;
+  // "delivery KD 1.000" in Arabic, "KD 1.000 delivery" in English: the
+  // fragments keep their own language's order and the amount stays isolated.
   const deliveryLine =
     delivery === null ? (
       t.feeAtCheckout
     ) : delivery > 0 ? (
-      <>
-        <bdi dir="ltr">{deliveryFee}</bdi> {t.delivery}
-      </>
+      locale === "ar" ? (
+        <>
+          {t.delivery} <bdi dir="ltr">{deliveryFee}</bdi>
+        </>
+      ) : (
+        <>
+          <bdi dir="ltr">{deliveryFee}</bdi> {t.delivery}
+        </>
+      )
     ) : (
       t.free
     );
@@ -198,7 +207,7 @@ export function OfferRow({
           aria-label={rowLabel}
         >
           <StoreBadge
-            name={store.name}
+            name={storeLabel}
             markSrc={store.markSrc}
             tileSrc={store.tileSrc}
             locale={locale}
@@ -207,7 +216,7 @@ export function OfferRow({
           />
           <span className="min-w-0 flex-1">
             <span className="flex min-w-0 items-center gap-1.5">
-              <bdi className="truncate text-[13px] font-semibold text-ink">{store.name}</bdi>
+              <bdi dir="auto" className="truncate text-[13px] font-semibold text-ink">{storeLabel}</bdi>
               {best ? (
                 <span className="shrink-0 rounded-xs bg-deal-50 px-1.5 py-0.5 text-[10px] font-semibold text-deal-700 dark:text-deal-600">
                   {t.best}
@@ -215,7 +224,6 @@ export function OfferRow({
               ) : (
                 <span
                   className={`shrink-0 truncate rounded-xs px-1 py-0.5 text-[10px] font-semibold ${w.cls}`}
-                  title={warrantyNote}
                 >
                   {warrantyLabel}
                 </span>
@@ -332,7 +340,7 @@ export function OfferRow({
       <div className="hidden min-w-0 flex-col gap-1.5 md:flex">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <StoreBadge
-            name={store.name}
+            name={storeLabel}
             markSrc={store.markSrc}
             tileSrc={store.tileSrc}
             locale={locale}
@@ -375,7 +383,7 @@ export function OfferRow({
         <bdi dir="ltr" className="numeric text-[20px] font-bold leading-tight text-ink">
           {formatKwd(total, locale)}
         </bdi>
-        <span dir="ltr" className="numeric text-[11.5px] text-ink-subtle">
+        <span className="numeric text-[11.5px] text-ink-subtle">
           <bdi>{formatKwd(price, locale)}</bdi> + {deliveryLine}
           {" · "}
           <bdi>{etaText}</bdi>

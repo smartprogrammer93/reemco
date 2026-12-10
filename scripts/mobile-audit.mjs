@@ -225,6 +225,17 @@ async function auditPage(page, url, label, expectedActive) {
       filterChips: document.querySelectorAll(
         'a[aria-label^="Remove filter"], a[aria-label^="أزل الفلتر"]',
       ).length,
+      swipeRows: [...document.querySelectorAll("ul.snap-x")].map((row) => ({
+        scrollable: row.scrollWidth > row.clientWidth + 4,
+        cards: row.querySelectorAll("li").length,
+      })),
+      departmentCards: (() => {
+        const sections = document.querySelectorAll(
+          "section[aria-labelledby='department-deals'], section[aria-labelledby='department-trending']",
+        );
+        if (sections.length === 0) return null;
+        return [...sections].reduce((n, section) => n + section.querySelectorAll("img").length, 0);
+      })(),
       pdpFirst: (() => {
         const layout = document.querySelector("[data-pdp-layout]");
         const first = layout?.firstElementChild;
@@ -279,6 +290,18 @@ async function auditPage(page, url, label, expectedActive) {
   }
   if (measured.inputFont !== null && measured.inputFont < MIN_INPUT_FONT) {
     fail(`${label}: search field font-size ${measured.inputFont} px < ${MIN_INPUT_FONT} px (iOS zoom)`);
+  }
+  // Plan D3.3 item 6: the home and department product rows are swipe
+  // carousels on a phone, and the department rows paint product photos.
+  if (label.startsWith("home") || label.startsWith("department")) {
+    if (measured.swipeRows.length === 0) {
+      fail(`${label}: no swipe product row on the page`);
+    } else if (!measured.swipeRows.some((row) => row.scrollable)) {
+      fail(`${label}: the product rows do not scroll horizontally`);
+    }
+  }
+  if (label.startsWith("department") && measured.departmentCards !== null && measured.departmentCards === 0) {
+    fail(`${label}: the department product rows have no photos`);
   }
   // Plan D3.3 item 4: an applied filter shows a count badge on the Filters
   // button and a removable chip row.

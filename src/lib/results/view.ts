@@ -37,6 +37,8 @@ import {
 import { facetSpecsOf } from "@/lib/search/facets";
 import { adaptivePriceBuckets, parsePriceBucket, priceInBucket } from "@/lib/search/price-buckets";
 import { isUnitPriceDepartment, lowestUnitPrice, type UnitPrice } from "@/lib/catalog/pack";
+import { storeArtOf } from "@/lib/stores/tiles";
+import { colourLabel, genderLabel } from "@/lib/catalog/variant-labels";
 import { discountPercent, type Locale } from "@/components/ds/format";
 import { kuwaitStoreCountPhrase, productCountPhrase } from "@/lib/count-nouns";
 import { localizedUpdatedFor } from "@/lib/relative-time";
@@ -488,11 +490,19 @@ function toCard(
   }
   const stores: ResultStore[] = [...merchants.values()]
     .sort((a, b) => effectiveKwdOfOffer(a) - effectiveKwdOfOffer(b))
-    .map((offer) => ({
-      name: offer.merchant.trim(),
-      ...(offer.retailerSlug ? { slug: offer.retailerSlug } : {}),
-      markSrc: retailerMarkSrc(offer.merchant),
-    }));
+    .map((offer) => {
+      const name = offer.merchant.trim();
+      // An Arabic page names the store in Arabic when the published store
+      // manifest carries the name: the run is RTL then, so a long list
+      // truncates at its logical end and the facet reads Arabic.
+      const nameAr =
+        locale === "ar" ? storeArtOf({ slug: offer.retailerSlug, name })?.nameAr : undefined;
+      return {
+        name: nameAr ?? name,
+        ...(offer.retailerSlug ? { slug: offer.retailerSlug } : {}),
+        markSrc: retailerMarkSrc(offer.merchant),
+      };
+    });
   const storeCount = product.kwServingRetailers ?? stores.length;
   // The live-search payload carries the retailer's compare-at price, which the
   // design system forbids showing ("never show a retailer-claimed was-price;
@@ -684,14 +694,6 @@ function departmentFacetIds(dept: DepartmentSlug | null): Set<string> | null {
  * 121 and opened 0). The All row keeps the shopper's filters (it is the same
  * surface, not a switch).
  */
-export function filtersForDepartment(
-  filters: Record<string, string[]>,
-  dept: DepartmentSlug | null,
-): Record<string, string[]> {
-  if (dept === null) return filters;
-  return {};
-}
-
 function buildFacets(
   cards: readonly ResultCard[],
   locale: Locale,
@@ -772,7 +774,7 @@ function buildFacets(
     facets.push({
       id: "color",
       label: copy.color,
-      options: [...colors.entries()].sort((a, b) => b[1] - a[1]).map(([value, count]) => ({ value, label: value.charAt(0).toUpperCase() + value.slice(1), count })),
+      options: [...colors.entries()].sort((a, b) => b[1] - a[1]).map(([value, count]) => ({ value, label: colourLabel(value, locale), count })),
     });
   }
 
@@ -782,6 +784,7 @@ function buildFacets(
     id: string,
     label: string,
     valueOf: (card: ResultCard) => string | undefined,
+    labelOf?: (value: string) => string,
   ) => {
     if (!want(id)) return;
     const counts = new Map<string, number>();
@@ -795,13 +798,13 @@ function buildFacets(
       label,
       options: [...counts.entries()]
         .sort((a, b) => b[1] - a[1])
-        .map(([value, count]) => ({ value, label: value, count })),
+        .map(([value, count]) => ({ value, label: labelOf ? labelOf(value) : value, count })),
     });
   };
   specFacet("screen", copy.screen, (card) => card.screen);
   specFacet("capacity", copy.capacity, (card) => card.capacity);
   specFacet("size", copy.size, (card) => card.packSize);
-  specFacet("gender", copy.gender, (card) => card.gender);
+  specFacet("gender", copy.gender, (card) => card.gender, (value) => genderLabel(value, locale));
 
   const stores = new Map<string, { label: string; count: number }>();
   for (const card of cards) {

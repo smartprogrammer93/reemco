@@ -38,7 +38,10 @@ export async function DepartmentGrid({ locale }: { locale: Locale }) {
       className="mt-5 scroll-mt-16 pb-6 md:mt-6 md:pb-8"
     >
       <DepartmentArtSprite />
-      <div className="flex flex-wrap items-end justify-between gap-2">
+      {/* Heading and subtitle stack on a phone, in both languages: side by
+          side in AR the line re-wrapped when the webfont arrived, which moved
+          the grid below it (the measured CLS source). */}
+      <div className="flex flex-col gap-1 md:flex-row md:items-end md:justify-between md:gap-2">
         <h2
           id="home-departments-title"
           className="text-[16px] font-semibold leading-[1.3] text-white md:text-[20px]"

@@ -18,6 +18,7 @@ import {
 } from "@/lib/catalog/departments-read";
 import { displayCardTitle } from "@/lib/display-title";
 import { fallbackArtFor, markFor } from "@/lib/home/data";
+import { retailerTileSrc } from "@/lib/stores/tiles";
 import { proxiedImageSrc } from "@/lib/image-proxy";
 import { localizedAgeFor } from "@/lib/relative-time";
 import { homeCopy } from "@/lib/home/copy";
@@ -64,6 +65,7 @@ export interface HomeDepartmentDeal {
   was: number;
   storeName: string;
   storeMarkSrc?: string;
+  storeTileSrc?: string;
   imageSrc?: string;
   imageAlt: string;
   fallbackSrc: string;
@@ -111,6 +113,7 @@ function toDeal(row: DealRow, locale: Locale, nowMs: number): HomeDepartmentDeal
     was: Number(row.wasPriceKwd),
     storeName: row.offer.retailer.name,
     storeMarkSrc: markFor(row.offer.retailer.name).markSrc,
+    storeTileSrc: retailerTileSrc({ name: row.offer.retailer.name }),
     imageSrc: proxiedImageSrc(row.imageUrl),
     imageAlt: title,
     fallbackSrc: fallbackArtFor(title),

@@ -16,7 +16,7 @@ import { proxiedImageSrc } from "@/lib/image-proxy";
 import { localeHref } from "@/lib/locale-url";
 import { localizedAgeFromStamp } from "@/lib/relative-time";
 import { retailerMarkSrc } from "@/lib/results/view";
-import { retailerTileSrc } from "@/lib/stores/tiles";
+import { retailerNameAr, retailerTileSrc } from "@/lib/stores/tiles";
 import { withProbe } from "@/lib/probe-carry";
 import type { CatalogVariantSummary } from "@/lib/product/read-pdp";
 import type { SavedProduct } from "@/lib/shopper-list";
@@ -143,7 +143,8 @@ function Buybox({
         {formatKwd(Number(best.totalKwd), locale)}
       </bdi>
       <p className="text-[13px] text-ink-muted">
-        <bdi>{best.retailer.name}</bdi> · <span>{warrantyLabel}</span>
+        <bdi>{locale === "ar" ? retailerNameAr(best.retailer) ?? best.retailer.name : best.retailer.name}</bdi>{" "}
+        · <span>{warrantyLabel}</span>
       </p>
       <p className="text-[12px] text-ink-subtle">
         {best.deliveryFeeKwd == null
@@ -262,6 +263,7 @@ function Offers({
         locale={locale}
         store={{
           name: offer.retailer.name,
+          nameAr: retailerNameAr(offer.retailer),
           markSrc: retailerMarkSrc(offer.retailer.name),
           tileSrc: retailerTileSrc(offer.retailer),
         }}
@@ -510,9 +512,9 @@ export function CatalogPdpView({
   const category = selected.detail.product.category;
   const similarHref = localeHref(locale, category ? categoryHref(category.slug) : "/");
   const noOffers = selected.detail.offers.length === 0;
-  // A phone gallery is a swipe strip, not the whole image archive: six
+  // A phone gallery is a swipe strip, not the whole image archive: five
   // photos cover the product without shipping 40+ <img> tags in the document.
-  const shots: GalleryShot[] = selected.detail.gallery.slice(0, 6).map((image) => ({
+  const shots: GalleryShot[] = selected.detail.gallery.slice(0, 5).map((image) => ({
     src: proxiedImageSrc(image.url) ?? image.url,
     retailer:
       selected.detail.offers.find((offer) => offer.retailer.slug === image.retailerSlug)?.retailer.name ??
@@ -568,7 +570,7 @@ export function CatalogPdpView({
               />
             </div>
             {selected.detail.product.brand ? (
-              <p className="text-[13.5px] text-ink-subtle" dir="auto">
+              <p className="text-[13.5px] text-ink-subtle rtl:text-right" dir="auto">
                 <bdi>{selected.detail.product.brand}</bdi>
                 {selected.detail.product.specs.model_number
                   ? ` · ${selected.detail.product.specs.model_number}`

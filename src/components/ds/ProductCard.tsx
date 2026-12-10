@@ -105,7 +105,7 @@ export function ProductCard({
   unitPrice?: { basis: "kg" | "L" | "100pcs"; value: number };
 }) {
   const t = copy[locale];
-  const [imgSrc, setImgSrc] = useState(imageSrc ?? fallbackSrc);
+  const [photoFailed, setPhotoFailed] = useState(false);
   const pct = was !== undefined ? discountPercent(price, was) : null;
   const storeTotal = storeCount ?? stores.length;
   const storesLabel = storeCountLabel(storeTotal, locale);
@@ -160,16 +160,37 @@ export function ProductCard({
       )}
       <a href={href} aria-label={label} className="flex min-h-0 flex-1 flex-col">
         <div className="relative aspect-square w-full overflow-hidden bg-white">
+          {/* The category illustration paints from the server-rendered HTML
+              under the photo. A photo that 404s (or is still in flight) never
+              leaves an empty box, and the first card's paint is not deferred
+              to hydration (the category/results LCP gate is 2 s). */}
           <img
-            src={imgSrc}
-            alt={imageAlt}
+            src={fallbackSrc}
+            alt=""
+            aria-hidden
             loading={priority ? "eager" : "lazy"}
-            fetchPriority={priority ? "high" : "auto"}
-            onError={() => setImgSrc(fallbackSrc)}
-            className={`absolute inset-0 h-full w-full object-contain p-[11%] ${
-              outOfStock ? "opacity-60" : ""
-            }`}
+            className="absolute inset-0 h-full w-full object-contain p-[11%]"
           />
+          {imageSrc ? (
+            <img
+              ref={(el) => {
+                // A photo that 404s during the initial HTML parse fails before
+                // React hydrates, so onError never runs. Hide it and let the
+                // illustration underneath show.
+                if (el && el.complete && el.naturalWidth === 0 && !photoFailed) {
+                  setPhotoFailed(true);
+                }
+              }}
+              src={imageSrc}
+              alt={imageAlt}
+              loading={priority ? "eager" : "lazy"}
+              fetchPriority={priority ? "high" : "auto"}
+              onError={() => setPhotoFailed(true)}
+              className={`absolute inset-0 h-full w-full object-contain p-[11%] ${
+                outOfStock ? "opacity-60" : ""
+              } ${photoFailed ? "opacity-0" : ""}`}
+            />
+          ) : null}
           {pct !== null && (
             <span className="absolute start-2 top-2 rounded-xs bg-accent-500 px-[7px] py-1 text-[11px] font-bold text-on-accent">
               −{pct}
@@ -188,7 +209,7 @@ export function ProductCard({
           <p
             dir="auto"
             data-card-title
-            className="line-clamp-2 min-h-[36px] text-[13.5px] font-semibold leading-[1.32] text-ink"
+            className="line-clamp-2 min-h-[36px] text-[13.5px] font-semibold leading-[1.32] text-ink rtl:text-right"
           >
             {title}
           </p>
@@ -200,6 +221,7 @@ export function ProductCard({
             </span>
           ) : null}
           <span
+            dir="auto"
             className="line-clamp-1 text-[11.5px] text-ink-muted"
             title={storeNames.length > 0 ? storeNames.join(", ") : undefined}
           >

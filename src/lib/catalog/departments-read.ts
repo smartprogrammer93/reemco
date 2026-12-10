@@ -43,6 +43,8 @@ export interface DepartmentTrending {
   categorySlug: string | null;
   storeCount: number;
   lowestTotalKwd: string;
+  /** The catalog's stored photo for the card, when there is one. */
+  imageUrl: string | null;
 }
 
 export interface DepartmentRead {
@@ -218,13 +220,26 @@ async function loadDepartment(
     category_slug: string | null;
     store_count: number | string;
     lowest_total_kwd: string;
+    image_url: string | null;
   }>(
     `select p.id, p.slug, coalesce(p.display_title, p.title_en) as title_en,
             p.title_ar, p.brand, c.slug as category_slug,
-            s.fresh_store_count as store_count, s.lowest_total_kwd::text as lowest_total_kwd
+            s.fresh_store_count as store_count, s.lowest_total_kwd::text as lowest_total_kwd,
+            image.url as image_url
        from products p
        join product_stats s on s.product_id = p.id
        left join categories c on c.id = p.category_id
+       left join lateral (
+         select case
+                  when i.sha is not null and (i.renditions->>'320') is not null
+                    then '/img/' || i.sha || '-320.webp'
+                  else i.source_url
+                end as url
+           from images i
+          where i.product_id = p.id and i.status <> 'failed'
+          order by i.position asc, i.created_at asc
+          limit 1
+       ) image on true
       where p.department_id = $1
         and p.status = 'active'
         and s.fresh_store_count > 0
@@ -270,6 +285,7 @@ async function loadDepartment(
       categorySlug: row.category_slug,
       storeCount: Number(row.store_count) || 0,
       lowestTotalKwd: row.lowest_total_kwd,
+      imageUrl: row.image_url,
     })),
     catalogUpdatedAt: updatedAt ? new Date(updatedAt).toISOString() : null,
   };

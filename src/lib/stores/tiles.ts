@@ -9,11 +9,14 @@
  * stores' published names ("Best Al-Yousifi", "noon Kuwait"), so normalising
  * away the store-type words makes both sides meet.
  */
-import manifest from "../../../public/stores/manifest.json";
+// Node's ESM loader (the ingest worker runs this module graph under plain
+// node) needs the JSON import attribute; the bundler accepts it too.
+import manifest from "../../../public/stores/manifest.json" with { type: "json" };
 
 interface StoreArtEntry {
   slug: string;
   name: string;
+  nameAr?: string;
   logo: string;
   tile: string;
 }
@@ -47,4 +50,9 @@ export function storeArtOf(retailer: { slug?: string; name?: string }): StoreArt
 /** The 128 px square tile for a retailer, for 16/24/32/64 px slots. */
 export function retailerTileSrc(retailer: { slug?: string; name?: string }): string | undefined {
   return storeArtOf(retailer)?.tile;
+}
+
+/** The store's own Arabic name, when the published manifest carries one. */
+export function retailerNameAr(retailer: { slug?: string; name?: string }): string | undefined {
+  return storeArtOf(retailer)?.nameAr;
 }

@@ -87,17 +87,21 @@ const RESULT_FILE = process.env.PAGE_WEIGHT_RESULT_FILE ?? path.join(REPO_ROOT, 
  */
 export const SURFACES = [
   // Measured on the seeded production sample (scripts/fixtures/gate-catalog.sql.gz,
-  // 1,995 products across all departments) on 2026-12-09: home 221,364 B,
-  // department 62,731 B, category 105,287 B, results 160,058 B, product 95,572 B.
-  // Budgets carry ~10 % headroom. The previous 120,000 B home budget was set
-  // against an EMPTY catalog (the gate had no DATABASE_URL); the real home
-  // renders 32 catalog cards and measured 221 KB, so it was never a real
-  // budget. See README > Deploy gate — page-weight budget.
+  // 1,995 products across all departments) on 2026-12-10: home 233,022 B,
+  // department 98,100 B, category 108,797 B, results 157,459 B, product 104,891 B.
+  // Budgets carry ~10 % headroom. The department page grew because it now
+  // paints the home product card with real photos (plan D3.3 item 6) instead of
+  // text-only rows, and the product page carries the photo-first gallery and
+  // compact offers; both are the ticket's design, not accidental bytes.
+  // The previous 120,000 B home budget was set against an EMPTY catalog (the
+  // gate had no DATABASE_URL); the real home renders 32 catalog cards and
+  // measured 221 KB, so it was never a real budget. See README > Deploy gate —
+  // page-weight budget.
   { name: "home", path: "/", budgetBytes: Number(process.env.PAGE_WEIGHT_HOME_BYTES ?? 244_000) },
-  { name: "department", path: "/d/electronics", budgetBytes: Number(process.env.PAGE_WEIGHT_DEPARTMENT_BYTES ?? 69_000) },
+  { name: "department", path: "/d/electronics", budgetBytes: Number(process.env.PAGE_WEIGHT_DEPARTMENT_BYTES ?? 106_000) },
   { name: "category", path: "/d/electronics/phones", budgetBytes: Number(process.env.PAGE_WEIGHT_CATEGORY_BYTES ?? 116_000) },
   { name: "results", path: RESULTS_PATH, budgetBytes: Number(process.env.PAGE_WEIGHT_RESULTS_BYTES ?? 176_000) },
-  { name: "product", path: "/product/iphone-17-pro-256gb", budgetBytes: Number(process.env.PAGE_WEIGHT_PRODUCT_BYTES ?? 105_000) },
+  { name: "product", path: "/product/iphone-17-pro-256gb", budgetBytes: Number(process.env.PAGE_WEIGHT_PRODUCT_BYTES ?? 115_000) },
 ];
 /** The surface used by --document/--simulate-dup audits and the legacy env. */
 const DEFAULT_SURFACE = SURFACES.find((surface) => surface.name === "results");

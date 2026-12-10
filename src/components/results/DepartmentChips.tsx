@@ -1,7 +1,8 @@
 import LocaleLink from "@/components/LocaleLink";
 import { departmentCopy, departmentText } from "@/lib/department-copy";
 import { resultsHref } from "@/lib/results/url";
-import { filtersForDepartment, type ResultsView } from "@/lib/results/view";
+import { filtersForDepartment } from "@/lib/results/url";
+import type { ResultsView } from "@/lib/results/view";
 
 /**
  * Results: the All chips row and the scoped banner (departments plan D3).

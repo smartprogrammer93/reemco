@@ -2,7 +2,7 @@ import { categoryHref } from "@/lib/categories";
 import { localeHref } from "@/lib/locale-url";
 import type { Locale } from "@/components/ds/format";
 import type { ResultFacet, ResultSort, ResultsView } from "@/lib/results/view";
-import { resultsHref, toggleFacet } from "@/lib/results/view";
+import { resultsHref, toggleFacet } from "@/lib/results/url";
 
 const copy = {
   en: {

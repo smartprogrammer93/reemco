@@ -22,6 +22,8 @@ import { displayCardTitle } from "@/lib/display-title";
 import { proxiedImageSrc } from "@/lib/image-proxy";
 import { categoryBySlug } from "@/lib/categories";
 import { retailerMarkSrc } from "@/lib/results/view";
+import { storeArtOf } from "@/lib/stores/tiles";
+import { colourLabel } from "@/lib/catalog/variant-labels";
 import { isAccessoryProduct } from "@/lib/search/ranking";
 import { listingKindOf } from "@/lib/search/head-noun";
 import { adaptivePriceBuckets, parsePriceBucket, priceInBucket } from "@/lib/search/price-buckets";
@@ -313,7 +315,10 @@ export function toCard(product: CategoryProduct, locale: Locale): CategoryCard {
   );
   const fields = canonicalFields(product.titleEn);
   const stores: CategoryStore[] = (product.stores ?? []).map((name) => ({
-    name,
+    // An Arabic page names the store in Arabic when the published store
+    // manifest carries the name, so the store list and the store facet read
+    // RTL and truncate at their logical end (plan D3.3 item 7).
+    name: locale === "ar" ? storeArtOf({ name })?.nameAr ?? name : name,
     markSrc: retailerMarkSrc(name),
   }));
   const was = Number(product.wasPriceKwd);
@@ -485,7 +490,7 @@ export function buildFacets(
         .sort((a, b) => b[1] - a[1])
         .map(([value, count]) => ({
           value,
-          label: value.charAt(0).toUpperCase() + value.slice(1),
+          label: colourLabel(value, locale),
           count,
         })),
     });
@@ -494,7 +499,9 @@ export function buildFacets(
   const stores = new Map<string, { label: string; count: number }>();
   for (const row of others("store")) {
     for (const [index, store] of row.stores.entries()) {
-      const entry = stores.get(store) ?? { label: row.storeLabels[index] ?? store, count: 0 };
+      const raw = row.storeLabels[index] ?? store;
+      const label = locale === "ar" ? storeArtOf({ name: raw })?.nameAr ?? raw : raw;
+      const entry = stores.get(store) ?? { label, count: 0 };
       entry.count += 1;
       stores.set(store, entry);
     }

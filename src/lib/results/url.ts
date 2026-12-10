@@ -75,3 +75,12 @@ export function toggleFacet(
     : [...current, value];
   return { ...filters, [id]: next };
 }
+
+/** A department-scoped search starts with no facet filters. */
+export function filtersForDepartment(
+  filters: Record<string, string[]>,
+  dept: DepartmentSlug | null,
+): Record<string, string[]> {
+  if (dept === null) return filters;
+  return {};
+}
