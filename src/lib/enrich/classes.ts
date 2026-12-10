@@ -117,13 +117,13 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
   },
   {
     slug: "bags",
-    pattern: /\b(backpacks?|school bags?|laptop bags?|laptop sleeves?|laptop cases?|laptop briefcases?|handbags?|purses?|clutch(?:es)?|totes?|duffels?|luggage|suitcases?|trolleys?|trollys?|trollies?|wallets?)\b/i,
+    pattern: /\b(backpacks?|school bags?|laptop bags?|laptop sleeves?|laptop cases?|laptop briefcases?|handbags?|purses?|clutch(?:es)?|totes?|duffels?|luggage|suitcases?|trolleys?|trollys?|trollies?|wallets?|sleeves?)\b/i,
     exclude: /\b(camera bags?|golf bags?|sleeping bags?|luggage scales?|weighing scales?|ride ?on|ride-on)\b/i,
   },
   {
     slug: "watches-jewellery",
     pattern: /\b(earrings?|jewellery|jewelry|necklaces?|pendants?|bracelets?|rings?|anklets?|cufflinks?|sunglasses?|eyewear)\b/i,
-    exclude: /\b(swim rings?|pool rings?|gym rings?|gymnastic rings?|ring binders?|binders?|key ?rings?|keychains?|onion rings?|pendant lamps?|pendant lights?|ring solar|ring doorbell|ring camera|ring stick ?up)\b/i,
+    exclude: /\b(swim rings?|pool rings?|gym rings?|gymnastic rings?|ring binders?|binders?|key ?rings?|keychains?|onion rings?|pendant lamps?|pendant lights?|ring solar|ring doorbell|ring camera|ring stick ?up|ring cover|ring case|massager rings?|massage rings?)\b/i,
   },
   {
     slug: "fragrance",
@@ -157,7 +157,7 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
   },
   {
     slug: "mother-baby",
-    pattern: /\b(diapers?|nappies|baby wipes|infant formula|baby formula|follow.?on formula|growing up formula|toddler milk|breast pumps?|baby bottles?|pacifiers?|soothers?|teethers?|teats?|nursing pads?|baby monitors?|strollers?|pushchairs?|car seats?|high chairs?|playpens?)\b|حفاض|رضاعة/i,
+    pattern: /\b(diapers?|nappies|baby wipes|infant formula|baby formula|follow.?on formula|growing up formula|toddler milk|breast pumps?|baby bottles?|nursing bottles?|feeding bottles?|pacifiers?|soothers?|teethers?|teats?|nursing pads?|baby monitors?|strollers?|pushchairs?|car seats?|high chairs?|playpens?)\b|حفاض|رضاعة/i,
   },
   {
     slug: "furniture",
@@ -169,7 +169,8 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
   },
   {
     slug: "sports",
-    pattern: /\b(treadmills?|steppers?|stair steppers?|exercise bikes?|dumbbells?|yoga mats?|fitness|gym|trampolines?|rowing machines?|ellipticals?|swim goggles?|swimming goggles?|goggles?|swimming pools?|pools?)\b/i,
+    pattern: /\b(treadmills?|steppers?|stair steppers?|exercise bikes?|dumbbells?|yoga mats?|fitness|gym|trampolines?|rowing machines?|ellipticals?|swim goggles?|swimming goggles?|goggles?|swimming pools?|pools?|running belts?)\b/i,
+    exclude: /\b(cereal bars?|protein bars?|snack bars?|granola bars?|energy bars?|breakfast bars?)\b/i,
   },
   {
     slug: "toys-games",

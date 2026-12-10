@@ -1543,3 +1543,38 @@ describe("Classification v5 — the fresh v54 read's store-leaf misses (2026-12-
     }
   });
 });
+
+describe("Classification v6 — the fresh v55 read's store-leaf misses (2026-12-10)", () => {
+  const decide = (title: string, retailer: string | null, sourceCategory: string | null) => {
+    const result = enrich({ title, retailerSlug: retailer, retailerName: retailer, sourceCategory, brandField: null, gtin: null });
+    return departmentOf(result.category);
+  };
+
+  it("keeps a store leaf that names a different department out of its department", () => {
+    const cases: [string, string | null, string | null, string][] = [
+      ["Next Level Racing Gaming Chair, PU Leather/Steel Frame, Black", "jarir-kw", "video-pc-gaming", "home-furniture"],
+      ["ANDASEAT Luna Pro Fabric Gaming Chair with Footrest - Black/Red", "xcite", "gaming-chairs", "home-furniture"],
+      ["Govee Smart Mini Panel Lights, 10 Packs, H8069", "xcite", "smart-panel-lighting", "home-furniture"],
+      ["Fressko Leather Sleeve for Camino/Grande - Lemon", "astore", "fressko", "fashion"],
+      ["Wansa Electronic Fireproof Safe, SF-2001 - Steel", "xcite", "fireproof-burglar-safes", "home-furniture"],
+      ["Arabest Pro LED 600 Photography Equipment - TV Video Studio Photo Shooting LED Flat Lamp", "noon-kw", "camera-photo-video", "electronics"],
+      ["Undawn 5000 + 1200 RC US - Delivered by Whatsapp & Email", "taw9eel", "mobile-gaming", "electronics"],
+      ["Araree Aero Flex Ring Cover For Z Flip 8", "blink", "case", "electronics"],
+      ["Tynor Anklet Pair - XL", "taw9eel", "medical-devices", "pharmacy-health"],
+      ["Bambi Slides - Brown", "boutiqaat", "slides-flip-flops", "fashion"],
+      ["Kaftan - Red", "boutiqaat", "kaftans", "fashion"],
+      ["Desk Organizer & Tissue Box 18 x 14.5 x 9 cm", "taw9eel", "storage-organizers", "home-furniture"],
+      ["RUHENS 8 INCH POST BLOCK CARBON FILTER DEXON WATER DISPENSE", "eureka", "peripherals-w-g", "electronics"],
+      ["Aquasan Bathroom Accessories Set 5 Pieces - White", "taw9eel", "bathroom", "home-furniture"],
+      ["Byphasse Discos Cotton Pads 120 Pieces", "taw9eel", "special-promotions", "beauty-care"],
+      ["Tannery Original Scent Leather Cleaner and Conditioner 10 oz Spray", "ace-hardware", "leather-conditioners-and-cleaners", "home-furniture"],
+      ["Fitness Crunchy Caramel Breakfast Cereal Bars 23.5 g", "taw9eel", "supplements-nutrition-bars", "groceries"],
+      ["Dettol Skincare Antibacterial Skin Wipes 40 Wipes", "taw9eel", "baby", "beauty-care"],
+      ["Portable Massager Ring With Belt By Power Fit", "taw9eel", "workout-accessories", "beauty-care"],
+      ["Huntrix Kids K-Pop 9 Color Eyeshadow Palette", "taw9eel", "creative-corner", "beauty-care"],
+    ];
+    for (const [title, retailer, path, expected] of cases) {
+      expect(`${title} -> ${decide(title, retailer, path)}`).toBe(`${title} -> ${expected}`);
+    }
+  });
+});
