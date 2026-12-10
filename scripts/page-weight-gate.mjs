@@ -87,8 +87,8 @@ const RESULT_FILE = process.env.PAGE_WEIGHT_RESULT_FILE ?? path.join(REPO_ROOT, 
  */
 export const SURFACES = [
   // Measured on the seeded production sample (scripts/fixtures/gate-catalog.sql.gz,
-  // 1,995 products across all departments) on 2026-12-10: home 228,797 B,
-  // department 96,432 B, category 107,194 B, results 155,575 B, product 104,509 B.
+  // 1,995 products across all departments) on 2026-12-10: home 232,736 B,
+  // department 97,619 B, category 108,797 B, results 157,459 B, product 104,804 B.
   // Budgets carry ~10 % headroom. The department page grew because it now
   // paints the home product card with real photos (plan D3.3 item 6) instead of
   // text-only rows, and the product page carries the photo-first gallery and

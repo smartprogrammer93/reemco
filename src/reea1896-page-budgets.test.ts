@@ -49,13 +49,18 @@ describe("seeded page budgets", () => {
   });
 
   it("publishes the measured sizes and the honest budgets", () => {
-    expect(readme).toContain("222,526");
+    // Re-based 2026-12-10 when the department page started painting product
+    // cards and the product page gained the photo-first gallery (plan D3.3).
+    expect(readme).toContain("232,736");
     expect(readme).toContain("244,000 bytes");
+    expect(readme).toContain("106,000 bytes");
     expect(readme).toContain("176,000 bytes");
-    expect(readme).toContain("105,000 bytes");
+    expect(readme).toContain("115,000 bytes");
     expect(readme).toContain("1,684 / 1,004 ms");
     expect(pageWeight).toContain("244_000");
+    expect(pageWeight).toContain("106_000");
     expect(pageWeight).toContain("176_000");
+    expect(pageWeight).toContain("115_000");
     expect(lcp).toContain("LCP_PRODUCT_MS ?? BUDGET_MS");
   });
 });

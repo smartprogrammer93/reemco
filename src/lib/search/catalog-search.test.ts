@@ -14,7 +14,8 @@ import { refreshDepartmentStores } from "@/lib/catalog/departments-read";
 import { chipShelfSize, resetChipShelf, searchCatalog } from "./catalog-search";
 import { catalogSnapshot } from "./catalog-results";
 import { buildSearchQuery } from "./query";
-import { buildResultsView, filtersForDepartment, parseResultsParams } from "@/lib/results/view";
+import { buildResultsView, parseResultsParams } from "@/lib/results/view";
+import { filtersForDepartment } from "@/lib/results/url";
 
 const NOW = new Date("2026-12-06T12:00:00Z");
 

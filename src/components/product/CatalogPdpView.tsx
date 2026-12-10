@@ -16,7 +16,7 @@ import { proxiedImageSrc } from "@/lib/image-proxy";
 import { localeHref } from "@/lib/locale-url";
 import { localizedAgeFromStamp } from "@/lib/relative-time";
 import { retailerMarkSrc } from "@/lib/results/view";
-import { retailerTileSrc } from "@/lib/stores/tiles";
+import { retailerNameAr, retailerTileSrc } from "@/lib/stores/tiles";
 import { withProbe } from "@/lib/probe-carry";
 import type { CatalogVariantSummary } from "@/lib/product/read-pdp";
 import type { SavedProduct } from "@/lib/shopper-list";
@@ -143,7 +143,8 @@ function Buybox({
         {formatKwd(Number(best.totalKwd), locale)}
       </bdi>
       <p className="text-[13px] text-ink-muted">
-        <bdi>{best.retailer.name}</bdi> · <span>{warrantyLabel}</span>
+        <bdi>{locale === "ar" ? retailerNameAr(best.retailer) ?? best.retailer.name : best.retailer.name}</bdi>{" "}
+        · <span>{warrantyLabel}</span>
       </p>
       <p className="text-[12px] text-ink-subtle">
         {best.deliveryFeeKwd == null
@@ -262,6 +263,7 @@ function Offers({
         locale={locale}
         store={{
           name: offer.retailer.name,
+          nameAr: retailerNameAr(offer.retailer),
           markSrc: retailerMarkSrc(offer.retailer.name),
           tileSrc: retailerTileSrc(offer.retailer),
         }}
@@ -568,7 +570,7 @@ export function CatalogPdpView({
               />
             </div>
             {selected.detail.product.brand ? (
-              <p className="text-[13.5px] text-ink-subtle" dir="auto">
+              <p className="text-[13.5px] text-ink-subtle rtl:text-right" dir="auto">
                 <bdi>{selected.detail.product.brand}</bdi>
                 {selected.detail.product.specs.model_number
                   ? ` · ${selected.detail.product.specs.model_number}`

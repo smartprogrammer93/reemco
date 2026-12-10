@@ -145,7 +145,7 @@ There is exactly one deploy path: push to `main` and let
    into the runner's disposable Postgres, then measures home, `/d/electronics`,
    `/d/electronics/phones`, `/results?q=iphone` and a seeded product page **as
    served** at 375 px. Measured with the committed gate catalog on 2026-12-10:
-   228,797 / 96,432 / 107,194 / 155,575 / 104,509 bytes; the published budgets
+   232,736 / 97,619 / 108,797 / 157,459 / 104,804 bytes; the published budgets
    are 244,000 bytes for home, 106,000 bytes for a department, 116,000 bytes
    for a category, 176,000 bytes for search and 115,000 bytes for a product
    page (~10 % headroom). The department page grew when it started painting the
