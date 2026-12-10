@@ -38,10 +38,15 @@ describe("next store parse", () => {
     expect(cable?.categorySlug).toBe("apple-products");
   });
 
-  it("keeps the product photo the listing paints", () => {
+  it("keeps the product photo the listing paints, on the right card", () => {
     const items = parseNextStoreCategoryPage(fixture("category-apple-products.html"), options);
     const cable = items.find((item) => item.externalId === "21849");
-    expect(cable?.imageUrls[0]).toMatch(/^https:\/\/www\.nextstore\.com\.kw\/media\//);
+    // The card's own photo, not the next card's (the photo is before the
+    // title link in the card), and the last card on the page keeps one too.
+    expect(cable?.imageUrls[0]).toBe(
+      "https://www.nextstore.com.kw/media/catalog/product/cache/af3e192b57a1289e06c43229659d9729/p/o/powerline-ai120.white_0005_layer_3.jpg",
+    );
+    expect(items.every((item) => item.imageUrls.length > 0)).toBe(true);
   });
 
   it("reads a product page's schema.org Product record with its MPN and availability", () => {

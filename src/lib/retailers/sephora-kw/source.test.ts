@@ -49,7 +49,9 @@ describe("Sephora Kuwait access", () => {
   it("takes the Kuwait egress for pages and a direct egress for the photo CDN", () => {
     expect(sephoraKuwaitSource.egress).toBe("kw");
     expect(sephoraKuwaitSource.imageEgress).toBe("direct");
-    expect(sephoraKuwaitSource.needsImageClearance).toBe(true);
+    // The static Commerce Cloud host answers a red-X; the worker fetches the
+    // image-service host instead.
+    expect(sephoraKuwaitSource.imageUrlRewrite).toBeTypeOf("function");
   });
 
   it("retries the reader once when its answer is the edge's block page", async () => {

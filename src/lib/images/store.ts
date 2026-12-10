@@ -35,6 +35,17 @@ import { assertPublicImageUrl, ImageUrlError, type AddressResolver } from "@/lib
 
 /** A source image above this is a broken upstream answer, not a product photo. */
 export const IMAGE_MAX_SOURCE_BYTES = 12 * 1024 * 1024;
+/**
+ * Store placeholder images the catalog must never paint. Taw9eel publishes its
+ * grey-"9" logo under a `/placeholder/` path, but the same bytes also arrive
+ * from cached paths, so the content hash is the backstop: a row whose source
+ * bytes hash to one of these is "no image", not a product photo.
+ */
+export const PLACEHOLDER_IMAGE_HASHES: ReadonlySet<string> = new Set([
+  "bd5f01ce9763492d0f8ba1804f602c04", // small_image 220x Taw9eel_1.png
+  "4246b592708dee2032b3957e091fec6c", // skin placeholder image.jpg
+  "8e912568065f8206210471ab9a762d98", // image/thumbnail Taw9eel(.png/_2.png)
+]);
 /** Hop budget for a redirect chain; every hop is re-validated. */
 export const IMAGE_MAX_REDIRECTS = 3;
 /** One download's budget. A hanging CDN must not hold the queue. */
@@ -540,6 +551,31 @@ export async function storeImageRow(
     };
     const { bytes, contentType } = await fetchImageBytes(fetchUrl, fetchOptions);
     const rendered = await renderAndWrite(bytes, contentType, options.dir ?? imageDir());
+    // A store's placeholder is a valid image, so the byte and content-type
+    // checks accept it. The content hash is what says "this is not a photo":
+    // leave the row failed so the product resolves to another store's photo or
+    // the category illustration instead of painting the logo.
+    if (PLACEHOLDER_IMAGE_HASHES.has(rendered.sha)) {
+      await db.query(
+        `update images
+            set status = 'failed', last_error = 'placeholder', claimed_at = null,
+                sha = $2, content_type = $3, width = $4, height = $5,
+                renditions = $6::jsonb, fetched_at = $7
+          where id = $1`,
+        [
+          row.id,
+          rendered.sha,
+          contentType,
+          rendered.width,
+          rendered.height,
+          JSON.stringify(rendered.renditions),
+          (options.now?.() ?? new Date()).toISOString(),
+        ],
+      );
+      log?.("image-placeholder", { image: row.id, retailer: row.retailer_slug, url: row.source_url });
+      options.onOutcome?.(row, "failed", "placeholder");
+      return "failed";
+    }
     const renditions = rendered.renditions;
     const total = Object.values(renditions).reduce((sum, value) => sum + value, 0);
     await db.query(
@@ -635,7 +671,7 @@ function escapeRegex(value: string): string {
  * not an image, or the bytes cannot become a rendition. Retrying them forever
  * only churns the queue (and a blocked host's budget).
  */
-const PERMANENT_IMAGE_FAILURE = String.raw`^(http-(404|410)([|][^|]*)?|not-an-image|too-small|undecodable|no-dimensions|not-a-public-https-url|bad-redirect|redirect-without-location|too-many-redirects)$`;
+const PERMANENT_IMAGE_FAILURE = String.raw`^(http-(404|410)([|][^|]*)?|not-an-image|too-small|undecodable|no-dimensions|not-a-public-https-url|bad-redirect|redirect-without-location|too-many-redirects|placeholder)$`;
 
 /**
  * Re-queue failed rows that have not been retried in `minAgeMinutes`, whatever

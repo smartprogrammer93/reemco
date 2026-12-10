@@ -1,7 +1,12 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { parseSephoraProductPage, sephoraCategorySlug, sephoraSku } from "@/lib/retailers/sephora-kw/parse";
+import {
+  parseSephoraProductPage,
+  sephoraCategorySlug,
+  sephoraImageUrl,
+  sephoraSku,
+} from "@/lib/retailers/sephora-kw/parse";
 
 function fixture(name: string): string {
   return readFileSync(join(process.cwd(), "src/lib/retailers/sephora-kw/fixtures", name), "utf8");
@@ -41,6 +46,18 @@ describe("Sephora Kuwait parse", () => {
     expect(item?.brand).toBe("Dyson");
     expect(item?.categorySlug).toBe("straightener-curler");
     expect(item?.imageUrls.length).toBeGreaterThan(0);
+  });
+
+  it("moves a static-CDN photo to the image-service host that renders it", () => {
+    const path =
+      "/on/demandware.static/-/Sites-masterCatalog_Sephora/default/dwb463a05b/images/hi-res-AE/SKU/SKU_7867/781312_swatch.jpeg?sw=1248&sh=1248&sm=fit&q=85";
+    expect(sephoraImageUrl(`https://bkwk-prd.my.commercecloud.salesforce.com${path}`)).toBe(
+      `https://img-product.sephora.me/dw/image/v2/BKWK_PRD${path}`,
+    );
+    // An already-rewritten URL is left alone.
+    expect(sephoraImageUrl(`https://img-product.sephora.me/dw/image/v2/BKWK_PRD${path}`)).toBe(
+      `https://img-product.sephora.me/dw/image/v2/BKWK_PRD${path}`,
+    );
   });
 
   it("records a product with no availability as unknown, not in stock", () => {

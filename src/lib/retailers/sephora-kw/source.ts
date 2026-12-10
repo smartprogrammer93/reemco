@@ -14,7 +14,7 @@ import type { IngestContext, OfferRef, ProductRef, RawProduct, RetailerSource } 
 import { HEADLESS_POLITENESS, resolvePoliteness } from "@/lib/retailers/politeness";
 import { BROWSER_UA, headlessHtml, isBlockedPage } from "@/lib/retailers/headless";
 import { createPoliteFetcher } from "@/lib/retailers/polite-fetch";
-import { parseSephoraProductPage, sephoraSku } from "./parse";
+import { parseSephoraProductPage, sephoraImageUrl, sephoraSku } from "./parse";
 
 const BASE_URL = "https://www.sephora.me";
 const SITEMAP_INDEX = `${BASE_URL}/sitemap.xml`;
@@ -150,9 +150,11 @@ export const sephoraKuwaitSource: RetailerSource = {
   egress: "kw",
   // The photos live on Sephora's global Salesforce CDN, which the box reaches
   // directly; asking the Kuwait relay for it failed at the connection level
-  // (network / DNS) while the box resolves the CDN itself. The clearance
-  // cookie is earned from the same direct address.
+  // (network / DNS) while the box resolves the CDN itself.
   imageEgress: "direct",
+  // The static Commerce Cloud host answers the box with a red-X placeholder;
+  // the same path on the store's image-service host renders the real photo.
+  imageUrlRewrite: sephoraImageUrl,
   politeness: POLITENESS,
   policy: {
     deliveryFeeFreeAboveKwd: "20.000",
@@ -160,9 +162,6 @@ export const sephoraKuwaitSource: RetailerSource = {
     paymentMethods: ["card", "apple_pay", "cod"],
     warrantyType: "unknown",
   },
-  // The photo host is on the same Akamai edge; the worker solves it in the
-  // store's browser context and replays the cookie on the image fetches.
-  needsImageClearance: true,
 
   async *listProducts(ctx: IngestContext): AsyncIterable<RawProduct> {
     // Try the store's browser again on every sweep; a blocked day does not

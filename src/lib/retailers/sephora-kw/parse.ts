@@ -15,6 +15,26 @@ interface JsonRecord {
   [key: string]: unknown;
 }
 
+const STATIC_CDN_HOST = "bkwk-prd.my.commercecloud.salesforce.com";
+const IMAGE_SERVICE_BASE = "https://img-product.sephora.me/dw/image/v2/BKWK_PRD";
+
+/**
+ * The storefront publishes its photos on the Commerce Cloud static host, which
+ * answers the box with a red-X placeholder. The same path on the store's image
+ * service host renders the real photo, so the image worker fetches that host.
+ */
+export function sephoraImageUrl(url: string): string {
+  try {
+    const parsed = new URL(url);
+    if (parsed.hostname === STATIC_CDN_HOST) {
+      return `${IMAGE_SERVICE_BASE}${parsed.pathname}${parsed.search}`;
+    }
+    return url;
+  } catch {
+    return url;
+  }
+}
+
 function record(value: unknown): JsonRecord | null {
   return value && typeof value === "object" && !Array.isArray(value) ? (value as JsonRecord) : null;
 }
