@@ -41,6 +41,8 @@ on:
 permissions:
   contents: read
   issues: write # failure alert
+  checks: read # preflight reads the gate check on the PR head
+  pull-requests: read # preflight finds the PR for a pushed commit
 
 # Only the newest pending deploy runs; a running deploy is never cancelled
 # mid-rollout (a half-applied deploy is worse than a queued one).
@@ -55,13 +57,72 @@ env:
   IMAGE_REPO: reemco/app
 
 jobs:
+  # REEA-1906 item 2 — a push to main used to re-run the whole check matrix even
+  # when the merged tree had already passed it on its pull request. Find the PR
+  # for the pushed commit, fetch its head, and skip the matrix only when the
+  # head tree is identical AND the PR head's `gate` check succeeded. Any API
+  # error, a missing PR, a different tree (another merge landed in between) or
+  # a red gate runs the checks as before. The chosen path is logged.
+  preflight:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      skip_checks: ${{ steps.decide.outputs.skip }}
+      reason: ${{ steps.decide.outputs.reason }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - name: Decide whether this tree was already gated
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -uo pipefail
+          skip=false
+          reason=""
+          api() {
+            curl -fsS -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" "$@"
+          }
+          # Any API error is "run the checks": the cheap path is only taken on
+          # positive evidence, never on a failed lookup.
+          if ! pulls=$(api "https://api.github.com/repos/$REPO/commits/$SHA/pulls" 2>/dev/null); then
+            reason="pulls API failed"
+          elif ! printf '%s' "$pulls" | jq -e 'type == "array" and length > 0' >/dev/null 2>&1; then
+            reason="no pull request for $SHA"
+          else
+            pr=$(printf '%s' "$pulls" | jq -r '[.[] | select(.merged_at != null)] | first // .[0] | .number // empty')
+            pr_head=$(printf '%s' "$pulls" | jq -r '[.[] | select(.merged_at != null)] | first // .[0] | .head.sha // empty')
+            if [ -z "$pr" ] || [ -z "$pr_head" ]; then
+              reason="pull request number or head SHA missing"
+            elif ! checks=$(api "https://api.github.com/repos/$REPO/commits/$pr_head/check-runs?filter=latest&per_page=100" 2>/dev/null); then
+              reason="check-runs API failed for PR #$pr"
+            elif ! printf '%s' "$checks" | jq -e '[.check_runs[] | select(.name == "gate" and .conclusion == "success")] | length > 0' >/dev/null 2>&1; then
+              reason="gate did not succeed on PR #$pr head $pr_head"
+            elif ! git fetch --no-tags --depth=1 origin "pull/$pr/head" >/dev/null 2>&1; then
+              reason="could not fetch pull/$pr/head"
+            elif [ "$(git rev-parse FETCH_HEAD^{tree} 2>/dev/null)" != "$(git rev-parse HEAD^{tree})" ]; then
+              reason="tree differs from PR #$pr head (another merge landed)"
+            else
+              skip=true
+              reason="tree identical to gated PR #$pr head $pr_head"
+            fi
+          fi
+          echo "preflight path: skip_checks=$skip ($reason)"
+          echo "skip=$skip" >> "$GITHUB_OUTPUT"
+          echo "reason=$reason" >> "$GITHUB_OUTPUT"
+
   # Parallel gates with an npm cache. A red gate never mutates the box, so a
   # failure here is a red main, not a production incident. A rollback run
-  # skips them: it redeploys an artifact that was already verified.
+  # skips them: it redeploys an artifact that was already verified. A push
+  # whose tree the preflight proved gated skips them too.
   checks:
-    # Run on a push, and on a manual deploy with no rollback_sha. A rollback
-    # redeploys an already-verified artifact and skips the gates.
-    if: github.event_name == 'push' || inputs.rollback_sha == ''
+    needs: preflight
+    if: always() && needs.preflight.outputs.skip_checks != 'true' && (github.event_name == 'push' || inputs.rollback_sha == '')
     runs-on: ubuntu-latest
     # The full suite now runs past 20 minutes on a 2-CPU runner: at 20 the test
     # job is killed, `deploy` is skipped, and production silently stays on an
@@ -142,9 +203,10 @@ jobs:
         run: ${{ matrix.run }}
 
   deploy:
-    needs: checks
-    # Run after a green gate, or on an explicit rollback (checks skipped).
-    if: always() && github.event_name != 'pull_request' && (inputs.rollback_sha != '' || needs.checks.result == 'success')
+    needs: [preflight, checks]
+    # Run after a green gate, a preflight-proven already-gated tree, or an
+    # explicit rollback (checks skipped).
+    if: always() && github.event_name != 'pull_request' && (inputs.rollback_sha != '' || needs.checks.result == 'success' || needs.preflight.outputs.skip_checks == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -471,13 +533,19 @@ jobs:
   # The required status check for merging into main (see the pull_request
   # trigger above). One stable name, whatever the matrix legs are called.
   gate:
-    needs: checks
+    needs: [preflight, checks]
     if: always() && github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: All checks green
         run: |
+          # A push whose tree the preflight proved gated on its PR carries the
+          # same evidence as a green matrix, so the required check passes.
+          if [ "${{ needs.preflight.outputs.skip_checks }}" = "true" ]; then
+            echo "checks skipped — ${{ needs.preflight.outputs.reason }}"
+            exit 0
+          fi
           if [ "${{ needs.checks.result }}" != "success" ]; then
             echo "::error::checks result is '${{ needs.checks.result }}' — this change cannot merge into main"
             exit 1
