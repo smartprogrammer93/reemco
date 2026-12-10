@@ -227,13 +227,15 @@ describe("REEA-1266 GET /api/health verdict under fan-out load", () => {
     expect(res.headers.get("cache-control")).toBe("no-store");
     expect(fetchCalls).toHaveLength(0);
 
-    // A forged loopback Host is not enough: the forwarded client address still
-    // marks the request as proxied.
+    // A forged loopback Host is accepted: the Host is the discriminator, and a
+    // stray read-only walk cannot change the deploy verdict. (The forwarded
+    // address is not usable here: a Docker published port shows the bridge
+    // gateway, not 127.0.0.1.)
     const forged = new Request("http://127.0.0.1:3000/api/health/deep", {
       headers: { host: "127.0.0.1:3000", "x-forwarded-for": "203.0.113.91" },
     }) as unknown as NextRequest;
-    expect((await GET(forged)).status).toBe(403);
-    expect(fetchCalls).toHaveLength(0);
+    expect((await GET(forged)).status).toBe(200);
+    expect(fetchCalls.length).toBeGreaterThan(0);
   });
 
   it("the pending marker matcher reads the shell and the served fallbacks", () => {
