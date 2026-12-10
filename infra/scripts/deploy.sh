@@ -183,6 +183,14 @@ install_backup_timer() {
     install -m 0644 "$src/reemco-stats-warm.timer" "$dest/reemco-stats-warm.timer" || return 1
     systemctl enable --now reemco-stats-warm.timer || return 1
   fi
+  # REEA-1919 — the box alerts timer. The script keeps its de-duplication state
+  # in /var/lib/reemco, which the deploy user (the unit's user) must own.
+  if [ -f "$src/reemco-alerts.service" ] && [ -f "$src/reemco-alerts.timer" ]; then
+    install -d -m 0755 -o deploy -g deploy /var/lib/reemco || return 1
+    install -m 0644 "$src/reemco-alerts.service" "$dest/reemco-alerts.service" || return 1
+    install -m 0644 "$src/reemco-alerts.timer" "$dest/reemco-alerts.timer" || return 1
+    systemctl enable --now reemco-alerts.timer || return 1
+  fi
 }
 if install_backup_timer; then
   log "catalog backup timer installed and enabled"

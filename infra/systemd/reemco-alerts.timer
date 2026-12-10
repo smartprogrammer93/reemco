@@ -1,0 +1,15 @@
+[Unit]
+# REEA-1919 — run the box alerts every 5 minutes. A stall is the only one that
+# needs to be fast; the others are slow-moving and the script's cooldown keeps
+# a persistent condition to one mail.
+Description=Reemco box alerts schedule (every 5 minutes)
+
+[Timer]
+OnCalendar=*:0/5
+AccuracySec=30s
+RandomizedDelaySec=20
+Persistent=false
+Unit=reemco-alerts.service
+
+[Install]
+WantedBy=timers.target
