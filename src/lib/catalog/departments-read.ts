@@ -475,6 +475,7 @@ async function loadDepartmentShowcase(
        select p.id, p.slug, coalesce(p.display_title, p.title_en) as title_en,
               p.title_ar, p.brand, c.slug as category_slug, d.slug as department_slug,
               s.fresh_store_count, s.lowest_total_kwd::numeric(12,3)::text as from_price_kwd,
+              s.lowest_total_kwd as from_total,
               row_number() over (
                 partition by d.slug
                 order by s.fresh_store_count desc, p.popularity desc,
@@ -507,14 +508,18 @@ async function loadDepartmentShowcase(
           order by i.position asc, i.created_at asc
           limit 1
        ) image on true
+       -- REEA-1890 — the stores named under a card's "from" price are the
+       -- stores AT that price (cheapest total), not an unordered list that
+       -- could name the two most expensive shops on the row.
        left join lateral (
-         select array_agg(distinct r.name) as names
+         select array_agg(distinct r.name order by r.name) as names
            from offers o
            join retailers r on r.id = o.retailer_id
           where o.product_id = ranked.id
-            and o.in_stock and o.price_available
+            and o.in_stock and o.price_available and not o.variant_unconfirmed
             and o.fetched_at > $1::timestamptz - interval '48 hours'
             and r.enabled and r.country = 'KW' and r.currency = 'KWD'
+            and (o.price_kwd + coalesce(o.delivery_fee_kwd, 0)) = ranked.from_total
        ) stores on true
       where ranked.rn <= $2
         and image.url is not null

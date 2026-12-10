@@ -109,12 +109,16 @@ export function ProductCard({
   const pct = was !== undefined ? discountPercent(price, was) : null;
   const storesLabel = storeCountLabel(storeCount ?? stores.length, locale);
   // Store names, not two-letter monograms: a card must name the Kuwaiti stores
-  // that sell the product. Two names fit at 375; the rest are counted, and the
-  // full list stays in the title attribute for hover.
+  // AT the price it shows. The data layer hands the cheapest stores first, so
+  // the first name is the store the "from" price belongs to; the rest of the
+  // row's stores are counted. REEA-1890 — the count comes from the product's
+  // store count, so one named store still says "+8".
   const storeNames = [...new Set(stores.map((store) => store.name.trim()).filter(Boolean))];
+  const namedStores = storeNames.slice(0, 2);
+  const otherStores = Math.max(0, (storeCount ?? storeNames.length) - namedStores.length);
   const storeNamesLabel =
-    storeNames.length > 0
-      ? `${storeNames.slice(0, 2).join(" · ")}${storeNames.length > 2 ? ` +${storeNames.length - 2}` : ""}`
+    namedStores.length > 0
+      ? `${namedStores.join(" · ")}${otherStores > 0 ? ` +${otherStores}` : ""}`
       : storesLabel;
   const label = [
     title,
