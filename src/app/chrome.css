@@ -188,8 +188,11 @@ html[lang="ar"] .sc-wordmark {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  inline-size: 18px;
-  block-size: 18px;
+  /* 44 px tap target inside the 44 px pill; the negative inline margins keep
+     the 18 px icon exactly where it was. */
+  inline-size: 44px;
+  block-size: 44px;
+  margin-inline: -13px;
   flex: none;
   padding: 0;
   border: 0;
@@ -206,6 +209,7 @@ html[lang="ar"] .sc-wordmark {
 .sc-search input[type="search"] {
   flex: 1;
   min-inline-size: 0;
+  align-self: stretch;
   border: 0;
   border-radius: 0;
   background: none;
@@ -731,10 +735,15 @@ html[lang="ar"] .sc-scope-pill {
   .sc-search input[type="search"] {
     font-size: 16px;
   }
-  .sc-search svg,
-  .sc-search-submit {
+  .sc-search svg {
     inline-size: 17px;
     block-size: 17px;
+  }
+  /* The icon stays 17 px; the button around it keeps the 44 px tap target. */
+  .sc-search-submit {
+    inline-size: 44px;
+    block-size: 44px;
+    margin-inline: -13.5px;
   }
   .sc-scope-pill {
     max-inline-size: 92px;

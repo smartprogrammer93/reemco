@@ -95,6 +95,8 @@ export function CatalogGallery({
       <div className="relative">
         <div
           ref={scrollerRef}
+          tabIndex={0}
+          role="region"
           aria-label={shots.length > 1 ? t.swipe : title}
           className="flex h-[280px] w-full snap-x snap-mandatory gap-0 overflow-x-auto overflow-y-hidden rounded-lg border border-line bg-white [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:aspect-[4/3] md:h-auto"
         >
@@ -145,7 +147,7 @@ export function CatalogGallery({
         )}
         </div>
         {current ? (
-          <span className="absolute start-2 top-2 rounded-pill bg-white/90 px-2 py-1 text-[10.5px] text-ink-muted md:hidden">
+          <span className="absolute start-2 top-2 rounded-pill bg-surface/90 px-2 py-1 text-[10.5px] text-ink-muted md:hidden">
             {t.via} <bdi>{current.retailer}</bdi>
           </span>
         ) : null}
@@ -153,7 +155,7 @@ export function CatalogGallery({
             app shows them, so they cost no vertical space on a phone. */}
         {shots.length > 1 ? (
           <div className="pointer-events-none absolute inset-x-0 bottom-2 flex justify-center md:hidden">
-            <div className="pointer-events-auto flex items-center gap-0.5 rounded-pill bg-white/90 px-1.5 py-1 shadow-e1">
+            <div className="pointer-events-auto flex items-center gap-0.5 rounded-pill bg-surface/90 px-1.5 py-1 shadow-e1">
               {dots.map((_, index) => (
                 <button
                   key={index}
