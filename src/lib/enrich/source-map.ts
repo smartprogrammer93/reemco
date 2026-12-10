@@ -206,6 +206,7 @@ const STORE_MAPS: Readonly<Record<string, StoreMap>> = {
       rule("lighting", /\b(lighting|lamps?|bulbs?|led|spotlights?|chandeliers?|string lights?)\b/),
       rule("kitchen-dining", /\b(cookware|tableware|glassware|cutlery|plates?|mugs?|knives|containers?|bakeware|pots?|pans?|dish(?:es)?|serving)\b/),
       rule("storage", /\b(storage|organis|organiz|box(?:es)?|baskets?|hangers?|drawers?|laundry bags?|wash bags?|hampers?)\b/),
+      rule("household", /\b(hygiene ?essentials?|cleaning|detergents?|stain removers?)\b/),
       rule("tools-diy", /\b(tools?|hardware|drills?|screwdriv|hammer|fittings?|fasteners?)\b/),
       rule("bedding-bath", /bath|shower|towel|linen|bedding|pillow/),
       rule("home", /household|home/),
@@ -246,7 +247,7 @@ const STORE_MAPS: Readonly<Record<string, StoreMap>> = {
       rule("kitchen-dining", /\b(kitchen|cookware|tableware|bakeware|food storage|containers?|bowls?|plates?|mugs?|glassware|cutlery|dinnerware|tea|coffee)\b/),
       rule("storage", /\b(storage|organis|organiz|box(?:es)?|baskets?|shelv)\b/),
       rule("home-decor", /\b(decor|rugs?|mirrors?|vases?|candles?|frames?)\b/),
-      rule("household", /\b(floor polish|floor wax|floor cleaner|cleaners?|cleaning|dusters?|dust pans?|sponges?|cloth)\b/),
+      rule("household", /\b(floor polish|floor wax|floor cleaner|cleaners?|cleaning|degreasers?|detergents?|stain removers?|fabric softeners?|dusters?|dust pans?|sponges?|cloth)\b/),
       rule("sports", /\b(camping|tents?|camp shower|sleeping bags?|swimming pools?|pool sets?|pools?|water slides?|inflatables?)\b/),
       rule("home", HOME_WORDS),
     ],
@@ -729,6 +730,7 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "smartphone accessories": "phones",
     "default category": "broad",
     "computers tablets": "broad",
+    "school supplies": "broad",
   },
   taw9eel: {
     "emergency needs": "broad",
@@ -741,6 +743,7 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "baby food formula": "mother-baby",
     "diapers wipes potty": "mother-baby",
     "diapers and wipes": "mother-baby",
+    "creative corner": "stationery-books",
   },
   lulu: {
     "home baking and sweeteners": "pantry",
@@ -748,6 +751,7 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "baby food drinks": "broad",
     "dental health care": "personal-care",
     "vacuum cleaners": "vacuums-cleaning",
+    "pc accessories": "electronics-accessories",
     household: "broad",
   },
   boutiqaat: {
@@ -756,6 +760,7 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "tea coffee sets": "kitchen-dining",
     "fashion accessories": "fashion-women",
     "computer accessories": "electronics-accessories",
+    "tv projector": "electronics",
     "tea coffee accessories": "kitchen-dining",
     "shower accessories": "personal-care",
     "wallet grips stands": "phones",
@@ -772,6 +777,8 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "lip liners": "makeup",
     "lip gloss": "makeup",
     sets: "broad",
+    "gift sets": "broad",
+    cufflinks: "watches-jewellery",
   },
   "sultan-center": {
     "shower bath": "personal-care",
@@ -779,6 +786,7 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "birthday accessories": "toys-games",
     "kids hygiene": "personal-care",
     cups: "broad",
+    "office school supplies": "broad",
   },
   eureka: {
     "kitchen table t": "kitchen-appliances",
@@ -803,6 +811,8 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "dj mixer turntables": "audio",
     "bbq grills": "kitchen-dining",
     "electric stove tops": "kitchen-appliances",
+    "laptop sleeves": "bags",
+    "computers tablets": "broad",
   },
   wibi: {
     "appliances home cleaning equipment": "vacuums-cleaning",
@@ -838,12 +848,15 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     flasks: "kitchen-dining",
     coolers: "kitchen-dining",
     bottles: "kitchen-dining",
+    "insulated cup sleeve": "kitchen-dining",
   },
   best: {
     "baby products": "broad",
+    "small appliances": "broad",
   },
   blink: {
     "office supplies": "broad",
+    "accessories chairs gaming zone": "furniture",
   },
 };
 
@@ -893,6 +906,9 @@ export function storeDecision(
   if (/\b(computer supplies?|computer accessories?|laptop chargers?|laptop adapters?|laptop accessories?)\b/.test(text)) {
     return decisionFor("electronics-accessories", false);
   }
+  if (/\b(laptop sleeves?|laptop cases?|laptop bags?)\b/.test(text)) return decisionFor("bags", false);
+  // A diaper/size aisle ("12-22 kg", "4-12 kg", "0-6 months") is mother & baby.
+  if (/\b\d+\s?\d+\s?kg\b/.test(text)) return decisionFor("mother-baby", false);
 
   // 3. A washer/dryer leaf is a machine, even when the store's tree calls it
   //    something else (Xcite's heat-pump-dryers and dryers leaves).

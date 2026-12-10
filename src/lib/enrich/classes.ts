@@ -117,12 +117,12 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
   },
   {
     slug: "bags",
-    pattern: /\b(backpacks?|school bags?|laptop bags?|laptop sleeves?|laptop cases?|laptop briefcases?|handbags?|purses?|clutches?|totes?|duffels?|luggage|suitcases?|wallets?)\b/i,
+    pattern: /\b(backpacks?|school bags?|laptop bags?|laptop sleeves?|laptop cases?|laptop briefcases?|handbags?|purses?|clutch(?:es)?|totes?|duffels?|luggage|suitcases?|trolleys?|trollys?|trollies?|wallets?)\b/i,
     exclude: /\b(camera bags?|golf bags?|sleeping bags?|luggage scales?|weighing scales?|ride ?on|ride-on)\b/i,
   },
   {
     slug: "watches-jewellery",
-    pattern: /\b(earrings?|jewellery|jewelry|necklaces?|pendants?|bracelets?|rings?|anklets?|sunglasses?|eyewear)\b/i,
+    pattern: /\b(earrings?|jewellery|jewelry|necklaces?|pendants?|bracelets?|rings?|anklets?|cufflinks?|sunglasses?|eyewear)\b/i,
     exclude: /\b(swim rings?|pool rings?|gym rings?|gymnastic rings?|ring binders?|binders?|key ?rings?|keychains?|onion rings?|pendant lamps?|pendant lights?)\b/i,
   },
   {
@@ -165,7 +165,7 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
   },
   {
     slug: "storage",
-    pattern: /\b(clothes racks?|clothing racks?|shoe racks?|storage racks?|shelv(?:es|ing)?|storage boxes?|storage baskets?)\b/i,
+    pattern: /\b(clothes racks?|clothing racks?|drying racks?|shoe racks?|storage racks?|shelv(?:es|ing)?|storage boxes?|storage baskets?)\b/i,
   },
   {
     slug: "sports",

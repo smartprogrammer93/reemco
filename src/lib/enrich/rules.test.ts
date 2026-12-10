@@ -254,7 +254,7 @@ describe("measured sample classes", () => {
   });
 
   it("keeps the long-tail kitchen and IT shapes out of the wrong shelf", () => {
-    expect(categoryFromTitle("Hexagonal silicone cake Mold")).toBe("home");
+    expect(categoryFromTitle("Hexagonal silicone cake Mold")).toBe("kitchen-dining");
     expect(categoryFromTitle("Panasonic Meat Mincer 1700 w MK-GX1711WTZ")).toBe("kitchen-appliances");
     expect(categoryFromTitle("Pawa Chiller Portable Ice Maker")).toBe("kitchen-appliances");
     expect(categoryFromTitle("Philips Nano Protect Comfort Air Filter (FY2422/30)")).toBe("appliances");
@@ -552,7 +552,7 @@ describe("beauty and household title classes", () => {
 
   it("places household goods a supermarket aisle would call grocery", () => {
     expect(categoryFromTitle("Chefline Borosilicate Glass Round Baking Dish 2.0 Litre")).toBe("kitchen-dining");
-    expect(categoryFromTitle("Ac Delco ULTRA-MAX Alkaline Aaa Batteries - 4 Pieces")).toBe("home");
+    expect(categoryFromTitle("Ac Delco ULTRA-MAX Alkaline Aaa Batteries - 4 Pieces")).toBe("electronics-accessories");
     expect(categoryFromTitle("Casio Scientific Calculator")).toBe("stationery-books");
     expect(categoryFromTitle("Coleman FastPitch Shelter")).toBe("home");
     expect(categoryFromTitle("Anker Solix C800X Portable Power Station 768Wh")).toBe("electronics-accessories");
@@ -1466,6 +1466,43 @@ describe("Classification v3 — a specific store leaf beats a bare title word (2
       ["جنطة باليد مصنوعة من الجلد باللون اوف وايت", "nest", "bags", "fashion"],
       ["طقم فناجين قهوة عربية - رمادي", "nest", "istikana-finjan", "home-furniture"],
       ["طقم كراكيش بوهو شاي وقهوة", "nest", "thermos-tassels", "home-furniture"],
+    ];
+    for (const [title, retailer, path, expected] of cases) {
+      expect(`${title} -> ${decide(title, retailer, path)}`).toBe(`${title} -> ${expected}`);
+    }
+  });
+});
+
+describe("Classification v4 — the v52 stratified read's store-leaf misses (2026-12-10)", () => {
+  const decide = (title: string, retailer: string | null, sourceCategory: string | null) => {
+    const result = enrich({ title, retailerSlug: retailer, retailerName: retailer, sourceCategory, brandField: null, gtin: null });
+    return departmentOf(result.category);
+  };
+
+  it("keeps a store leaf that names a different department out of its department", () => {
+    const cases: [string, string | null, string | null, string][] = [
+      ["Atrium Classic Clutch Bag, Grey", "jarir-kw", "office-supplies", "fashion"],
+      ["Lekue Tropical Lolly Moulds", "best", "small-appliances", "home-furniture"],
+      ["Faber Castell Multi Permanent Marker Medium Pack of 4, FC152504", "xcite", "computers-tablets", "toys"],
+      ["Black Bull Super Pro Gaming Chair - Black+Red", "blink", "accessories-chairs-gaming-zone", "home-furniture"],
+      ["Pipetto Classic Fit Sleeve For MacBook Neo 13 ( A18 Pro), 13 inch", "xcite", "laptop-sleeves", "fashion"],
+      ["Philips Battery Alkaline AAA 1.5V 12Pcs Lr03P12B/97", "wibi", "accessories-other-peripherals", "electronics"],
+      ["MoGo 4 Google TV 1080p Portable Projector - Grey", "boutiqaat", "tv-projector", "electronics"],
+      ["Charlie Brushed Square Cufflinks - Silver Colour", "boutiqaat", "cufflinks", "fashion"],
+      ["Qc-82 Pro Strength Dgrsr 15Oz", "ace-hardware", "degreaser", "groceries"],
+      ["Presto Household 72-Piece Bathroom Wet Wipes Set", "home-centre", "household-generalaccessories-hygieneessentials", "groceries"],
+      ["Dr Beckman multi - colour stain remover - 400g", "ace-hardware", "detergent-and-fabric-softeners", "groceries"],
+      ["Marvel Spider-Man: Transfer Activities", "taw9eel", "creative-corner", "toys"],
+      ["Darlings Advanced Size 4+ Super Maxi (10-20Kg)", "sultan-center", "12-22-kg", "pharmacy-health"],
+      ["SanDisk Extreme PRO microSD SDSQXCD 1TB", "lulu", "pc-accessories", "electronics"],
+      ["Labello Fruity Shine Strawberry Lip Balm", "sultan-center", "pharmacy", "pharmacy-health"],
+      ["Kwik Surface Sanitizer Alcohol Spray Advanced 500 ml", "lulu", null, "groceries"],
+      ["Black And Blum Glass Water Bottle Olive", "sultan-center", "office-school-supplies", "home-furniture"],
+      ["Roco Basic Backpack with Accessory, for 15\" (Device), Beige/Black", "jarir-kw", "school-supplies", "fashion"],
+      ["Disney PJ Masks Trolley Bag with Accessory, Blue/Red", "jarir-kw", "school-supplies", "fashion"],
+      ["Sayona Clothes Drying Rack SCD-2343", "zayoom", "led-new", "home-furniture"],
+      ["40oz Insulated Cup Sleeve with Handle - Pink", "chicbom", "insulated-cup-sleeve", "home-furniture"],
+      ["Rotore Watch Set - 2 pcs", "boutiqaat", "gift-sets", "electronics"],
     ];
     for (const [title, retailer, path, expected] of cases) {
       expect(`${title} -> ${decide(title, retailer, path)}`).toBe(`${title} -> ${expected}`);
