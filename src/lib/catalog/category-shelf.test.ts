@@ -4,6 +4,7 @@
  * be droppable (tests, and a future explicit invalidation).
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { CatalogDb } from "@/lib/catalog/db";
 import { createTestCatalog, rawItem, store, type TestCatalog } from "@/lib/catalog/test-catalog";
 import { readCategory, resetCategoryShelf } from "./categories-read";
 
@@ -65,4 +66,37 @@ describe("category read shelf", () => {
     const fresh = await readCategory(catalog.db, "phones", { now: NOW });
     expect(fresh?.products.length).toBe(2);
   }, 60_000);
+
+  it("shares one scan between simultaneous first visitors", async () => {
+    resetCategoryShelf();
+    const counting = countingDb(catalog.db);
+    await readCategory(counting, "phones", { now: NOW });
+    const perScan = counting.calls;
+
+    resetCategoryShelf();
+    counting.calls = 0;
+    const [first, second] = await Promise.all([
+      readCategory(counting, "phones", { now: NOW }),
+      readCategory(counting, "phones", { now: NOW }),
+    ]);
+    expect(first?.products.length).toBe(2);
+    expect(second?.products.length).toBe(2);
+    expect(counting.calls).toBe(perScan);
+  }, 60_000);
 });
+
+/** A catalog handle that counts the queries a read issues, so a test can tell
+ *  one scan from two. */
+function countingDb(db: TestCatalog["db"]) {
+  const counter = {
+    calls: 0,
+    query: <T = Record<string, unknown>>(sql: string, params?: unknown[]) => {
+      counter.calls += 1;
+      return db.query<T>(sql, params);
+    },
+    exec: (sql: string) => db.exec(sql),
+    transaction: <T>(fn: (handle: CatalogDb) => Promise<T>) => db.transaction(fn),
+    close: () => db.close(),
+  };
+  return counter;
+}

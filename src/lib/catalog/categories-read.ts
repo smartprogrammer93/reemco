@@ -402,11 +402,18 @@ async function loadCategory(
  * over all of it; every scroll batch reuses the same shelf entry instead of
  * re-reading. The shelf is keyed per catalog handle and slug, bounded, and a
  * stale entry is served while the fresh one loads behind the response.
+ *
+ * 56 categories have sellable products, so the cap covers every one of them:
+ * at 10, browsing three categories evicted the rest and the next visitor paid
+ * for a full scan. A cold miss is shared between simultaneous first visitors,
+ * so one scan answers them all.
  */
 const CATEGORY_SHELF_MAX_MS = 300_000;
-const CATEGORY_SHELF_CAP = 10;
+const CATEGORY_SHELF_CAP = 64;
 const categoryShelf = new Map<string, { at: number; read: CategoryRead | null }>();
 const categoryRefreshing = new Set<string>();
+/** Concurrent misses share one scan; the shelf only helps the request after. */
+const categoryInflight = new Map<string, Promise<CategoryRead | null>>();
 const categoryDbIds = new WeakMap<object, number>();
 let nextCategoryDbId = 1;
 
@@ -414,6 +421,7 @@ let nextCategoryDbId = 1;
 export function resetCategoryShelf(): void {
   categoryShelf.clear();
   categoryRefreshing.clear();
+  categoryInflight.clear();
 }
 
 function categoryShelfKey(db: CatalogDb, slug: string): string {
@@ -445,7 +453,14 @@ export async function readCategory(
     }
     return hit.read;
   }
-  const read = await loadCategory(db, slug, options);
-  boundedSet(categoryShelf, key, { at: Date.now(), read }, CATEGORY_SHELF_CAP);
-  return read;
+  const running = categoryInflight.get(key);
+  if (running) return running;
+  const run = loadCategory(db, slug, options)
+    .then((read) => {
+      boundedSet(categoryShelf, key, { at: Date.now(), read }, CATEGORY_SHELF_CAP);
+      return read;
+    })
+    .finally(() => categoryInflight.delete(key));
+  categoryInflight.set(key, run);
+  return run;
 }
