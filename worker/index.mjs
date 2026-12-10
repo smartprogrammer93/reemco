@@ -352,9 +352,12 @@ function imageEgress(sources) {
  * solves sets `cf_clearance`, and the plain image fetches replay it with the
  * same browser identity (the cookie is bound to the user agent).
  */
-async function imageClearanceCookies(db, sources) {
+async function imageClearanceCookies(db, sources, signal) {
   const cookies = {};
   for (const source of sources) {
+    // A restart stops before the next store's browser navigation; the cookie
+    // solve resumes on the next start.
+    if (signal?.aborted) break;
     if (!source.needsImageClearance) continue;
     const { rows } = await db.query(
       `select i.source_url from images i
@@ -590,7 +593,7 @@ async function main() {
           lastRequeue = Date.now();
           const transient = await requeueTransientImageFailures(db, { max: 20000 });
           const stale = await requeueStaleImageFailures(db, { max: 20000, minAgeMinutes: IMAGE_REQUEUE_AGE_MINUTES });
-          imageCookies = await imageClearanceCookies(db, sources);
+          imageCookies = await imageClearanceCookies(db, sources, shutdown.signal);
           imageState.requeued += transient + stale;
           log("images-requeued", { transient, stale });
         }

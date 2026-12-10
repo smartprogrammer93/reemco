@@ -32,7 +32,7 @@ describe("ingest worker startup", () => {
     // The pre-loop `imageCookies = await imageClearanceCookies(...)` is gone:
     // the image task fetches the cookies itself before its first drain.
     expect(startup).not.toMatch(/\n  imageCookies = await imageClearanceCookies/);
-    expect(startup).toContain("imageCookies = await imageClearanceCookies(db, sources);");
+    expect(startup).toContain("imageCookies = await imageClearanceCookies(db, sources, shutdown.signal);");
   });
 
   it("runs the catalog backfills and the stats rebuild beside the queue, not before it", () => {

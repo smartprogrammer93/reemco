@@ -977,6 +977,15 @@ export async function processPendingImages(
   }
 
   let cursor = 0;
+  // A deploy restart must not wait out a row's 90 s fetch budget: the abort
+  // races the in-flight row, hands it back to the queue and frees the slot.
+  // The abandoned fetch may still land and write `stored`, which is harmless.
+  const aborted = new Promise<"abort">((resolve) => {
+    const signal = options.signal;
+    if (!signal) return;
+    if (signal.aborted) resolve("abort");
+    else signal.addEventListener("abort", () => resolve("abort"), { once: true });
+  });
   const worker = async (): Promise<void> => {
     for (;;) {
       if (options.signal?.aborted) return;
@@ -1003,7 +1012,20 @@ export async function processPendingImages(
         const outcome = await Promise.race([
           settled,
           new Promise<"retry">((resolve) => setTimeout(() => resolve("retry"), rowTimeoutMs)),
+          aborted,
         ]);
+        if (outcome === "abort") {
+          // Hand the row back so the next process claims it; this slot exits.
+          await db.query(
+            `update images
+                set status = 'pending', claimed_at = null, last_error = 'stopped'
+              where id = $1 and status = 'pending'`,
+            [row.id],
+          );
+          result.retry += 1;
+          options.log?.("image-row-aborted", { image: row.id, retailer: row.retailer_slug });
+          return;
+        }
         if (outcome === "retry" && reason === "") {
           // The photo fetch never settled inside the row's budget. Hand the row
           // back so the queue does not hold it as claimed, and free this slot

@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
  * These pins keep every task abortable and the exit inside the 60 s grace.
  */
 const worker = readFileSync(join(process.cwd(), "worker/index.mjs"), "utf8");
+const store = readFileSync(join(process.cwd(), "src/lib/images/store.ts"), "utf8");
 const compose = readFileSync(join(process.cwd(), "infra/compose.prod.yml"), "utf8");
 const deploy = readFileSync(join(process.cwd(), "infra/scripts/deploy.sh"), "utf8");
 
@@ -27,7 +28,14 @@ describe("ingest worker shutdown", () => {
     expect(worker).toContain("backfillCommercialPolicies(db, sources, { signal })");
     expect(worker).toContain("backfillPriceRules(db, sources, { signal })");
     expect(worker).toContain("await drainImages(db, 1, imageAliases, imageRewrites, imageRefererMap, imageCookies, imageEgressMap, imageConcurrencyMap, imageFetchMap, shutdown.signal);");
+    expect(worker).toContain("imageClearanceCookies(db, sources, shutdown.signal)");
     expect(worker).toContain("signal: shutdown.signal,");
+    // An in-flight image row (its fetch budget is 90 s) races the abort, hands
+    // the row back and frees the slot instead of holding the container open.
+    expect(store).toContain('new Promise<"abort">((resolve) => {');
+    expect(store).toContain("aborted,");
+    expect(store).toContain("last_error = 'stopped'");
+    expect(store).toContain('options.log?.("image-row-aborted"');
   });
 
   it("logs each task's stop and exits past a 45 s deadline", () => {
