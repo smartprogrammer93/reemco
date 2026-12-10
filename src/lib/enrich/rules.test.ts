@@ -792,7 +792,7 @@ describe("reviewer sample classes", () => {
   });
 
   it("places the fourth-review long tail", () => {
-    expect(categoryFromTitle("Adjustable Water Bottle Holder Strap for Stanley 40oz")).toBe("home");
+    expect(categoryFromTitle("Adjustable Water Bottle Holder Strap for Stanley 40oz")).toBe("kitchen-dining");
     expect(categoryFromTitle("Arcopal Lanciar Long Water Glasses Set Of 6 Pcs")).toBe("home");
     expect(categoryFromTitle("Lustrous Earrings 103")).toBe("watches-jewellery");
     expect(categoryFromTitle("Make-Up Remover Wipes Travel Size")).toBe("beauty");
@@ -1643,6 +1643,80 @@ describe("Classification v8 — the fresh v57 read's store-leaf misses (2026-12-
       ["Slim Meal Prep Bag - Dark Grey", "boutiqaat", "fitness-gear-accessories", "fashion"],
       ["Lux Perfumed Hand Wash Magical orchid 500 ml", "lulu", "health-personal-care", "beauty-care"],
     ];
+    for (const [title, retailer, path, expected] of cases) {
+      expect(`${title} -> ${decide(title, retailer, path)}`).toBe(`${title} -> ${expected}`);
+    }
+  });
+});
+
+describe("Classification v9 — the board's judged v57 sample (2026-12-10)", () => {
+  const decide = (title: string, retailer: string | null, sourceCategory: string | null) => {
+    const result = enrich({ title, retailerSlug: retailer, retailerName: retailer, sourceCategory, brandField: null, gtin: null });
+    return departmentOf(result.category);
+  };
+
+  it("lands the judged sample in the right department", () => {
+    const cases: [string, string | null, string | null, string][] = [
+      ["Buzio Duet Series Water Bottle with 2 Lids and Sleeve - 1.9L / Purple/", "wibi", "outdoor-travel-bottles-accessories", "home-furniture"],
+      ["DQB Handle - Steel, 5\' x 15/16\"", "ace-hardware", "brooms", "groceries"],
+      ["Russett Soap Dish", "home-centre", "household-bathandlaundry-bathaccess", "home-furniture"],
+      ["Havana Banana Leaf Basket", "home-centre", "household-storage-storagesolutions-", "home-furniture"],
+      ["Eyebrow Definer Pencil - N.06 -Ebony", "boutiqaat", "eyebrows", "beauty-care"],
+      ["Master Of Mixes Margarita Mixer", "sultan-center", "juice", "groceries"],
+      ["Roco 1427 Dry Ink Pen, Black;Blue;Green;Red Ink Color, 1 mm, Ballpoint", "jarir-kw", "office-supplies", "toys"],
+      ["Tynor Elastic Wrist Splint Left E01 XL", "taw9eel", "medical-devices", "pharmacy-health"],
+      ["Pigeon Peristaltic Nipple (7+ Months) Large 3 Pieces", "taw9eel", "baby", "pharmacy-health"],
+      ["Rivacase Clark 36.1 cm (14.2\") Sleeve case Black", "xcite", "laptop-sleeves", "fashion"],
+      ["Belkin Surge Protector Power Extension with 4 Outlets & USB-C + USB-A,", "xcite", "belkin-surge", "electronics"],
+      ["Clorox Bleach 1Gallon + Lavender Spray 500ml", "taw9eel", "home-center", "groceries"],
+      ["Choco Shock Tanning Oil - 200ml", "boutiqaat", "tanning-lotions-creams", "beauty-care"],
+      ["TP2 Steel Date Bowl with Handle - Shiny Silver", "boutiqaat", "sweets-nuts-bowls", "home-furniture"],
+      ["BERGENES Holder for mobile phone/tablet", "ikea-kw", "mobile-tablet-stands", "home-furniture"],
+      ["Spokane iPad Air Sleeve - Orange 10192-02073-OS", "aivi", "tech-sleeve", "fashion"],
+      ["Barner Chamberi Sunglasses - Honey", "wibi", "outdoor-travel-sunglasses", "fashion"],
+      ["Roco Memo Notebook, Kraft Sheets, A7, 120 Pages (60 Sheets), Lined, Bl", "jarir-kw", "school-supplies", "toys"],
+      ["Skid Fusion Battery Operated Dancing Happy Robot, 5968B-2", null, null, "toys"],
+      ["Cuddly Pet School Patches Set - 3 pcs", "boutiqaat", "fashion-accessories", "fashion"],
+      ["Iron-Hold 30 gal No Scent Recycling Bags Twist Tie 20 pk", "ace-hardware", "trash-bags", "groceries"],
+      ["FJÄDERHARV Magazine file", "ikea-kw", "magazine-files", "toys"],
+      ["Panacea 6 in. H X 5.9 in. W X 0.75 in. D Brown Wood Plant Label", "ace-hardware", "plant-supports-and-accessories", "home-furniture"],
+      ["Momaz Coffee & Tea Thermos 1L", "taw9eel", "kitchen-dining", "home-furniture"],
+      ["BabyJoy Healthy Skin Wet Wipes 4 x 50 Wipes", "taw9eel", "diapers-wipes-potty", "pharmacy-health"],
+      ["Travisil Sugar Free Cough Syrup 200Ml", "taw9eel", "medicine-cabinet", "pharmacy-health"],
+      ["Act II Butter Lovers Microwave Popcorn 255 g", "lulu", "chips-snacks", "groceries"],
+      ["Amirah Iron Serving Tray", "home-centre", "household-dining-serveware-servingt", "home-furniture"],
+      ["Ettore 4.75 In. L X 2 In. D Plastic Squeegee Adapter Black", "ace-hardware", "floor-squeegees", "groceries"],
+      ["NHE Cotton Candy Maker", "zayoom", "specialty-appliances-new", "electronics"],
+      ["JB Clutch Bag, Black", "jarir-kw", "office-supplies", "fashion"],
+      ["3.5mm Male to 2.5mm Male Audio Cable 1m - Black", "boutiqaat", "cables", "electronics"],
+      ["Karmer Reversible Belt - Black", "boutiqaat", "belts", "fashion"],
+      ["5five Simply Smart Glass Jam Jar, 280 ml", "ace-hardware", "jars", "home-furniture"],
+      ["Almarai UHT Milk Added Vitamins Full Fat 200 ml (5 + 1 Free)", "taw9eel", "dairy-eggs", "groceries"],
+      ["Sandisk USB Type-C Dual Drive, 64 GB, SDDDC4-G46", "lulu", "pc-accessories", "electronics"],
+      ["APPLE SILICONE CASE WITH MAGSAFE FOR IPHONE 18 PRO MK8T4ZM/A", "eureka", "mobile-access", "electronics"],
+      ["Noir Scented Oil - 500ml", "boutiqaat", "home-scents", "home-furniture"],
+      ["Vida Vitamin C Orange Sparkling Flavoured Drink 325 ml", "taw9eel", "soft-drinks-more", "groceries"],
+      ["Creme 21 Xtra Bright Wash Vitamin C", "sultan-center", "face-body", "beauty-care"],
+      ["Leila Multifunctional Soap Dish", "home-centre", "household-bathandlaundry-bathaccess", "home-furniture"],
+      ["Luxury Rectangular Plush Blanket - 150x200 cms", "home-centre", "kids-beddingandwindows-bedding-blan", "home-furniture"],
+      ["GOUI Rechargeable AAA Battery - 400mAh / 750mWh / 1.5V / USB-C", "wibi", "accessories-other-peripherals", "electronics"],
+      ["Majdi Garlic Powder 135 g", "taw9eel", "groceries", "groceries"],
+      ["Naturehike Storage Bag Dark Grey - 45L", "taw9eel", "outdoor-camping", "fashion"],
+      ["Maybelline New York Super Stay Matte Ink Lipstick Ruler 80 1 pc", "lulu", "make-up", "beauty-care"],
+      ["Orange Tab 510 Skinny Fit Jeans 29989-0002 30", "aivi", "jeans", "fashion"],
+      ["Air Wick Freshmatic Fresh Waters Scent Air Freshener Refill 6.17 oz Li", "ace-hardware", "home-air-freshners-kepx3", "home-furniture"],
+      ["Long Tote Bag - Aqua", "boutiqaat", "shopper-totes", "fashion"],
+      ["Johnson’s Baby Wipes Ultimate Clean 48 Wipes 3 +1 Free", "taw9eel", "baby-care", "pharmacy-health"],
+      ["تحت سماء واطئة", "jarir-kw", "arabic-books", "toys"],
+      ["Aquasan Kruno Bath Mixer Without Shower Set - Chrome", "taw9eel", "home-center", "home-furniture"],
+      ["Round Cufflinks - Silver Colour", "boutiqaat", "cufflinks", "fashion"],
+      ["Skid Fusion Battery Operated ATM Piggy Bank, Assorted, SF-7031", null, null, "home-furniture"],
+      ["Rock Pow Hybrid Slim Case for Samsung Galaxy Tab S6 Lite 10.4 Inch 202", "noon-kw", "tablets-accessories", "electronics"],
+      ["Honey-Can-Do 3-Piece Seagrass Nesting Basket Set, Natural", "ace-hardware", "Baskets-XN7z2", "home-furniture"],
+      ["Alex Textured Cufflinks - Gunmetal & Black", "boutiqaat", "cufflinks", "fashion"],
+      ["Johnson’s Kids Conditioner Spray 200 ml", "taw9eel", "baby-care", "pharmacy-health"],
+      ["Funko Pop! TV: House of the Dragon S4 - Alicent Hightower", "blink", "action-figure", "toys"],
+      ["Cherin Kitten Heel Pumps - Black 30014001-CHERIN", "aivi", "pumps", "fashion"],    ];
     for (const [title, retailer, path, expected] of cases) {
       expect(`${title} -> ${decide(title, retailer, path)}`).toBe(`${title} -> ${expected}`);
     }
