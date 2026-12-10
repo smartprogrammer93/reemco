@@ -427,13 +427,16 @@ type FamilyGroup = {
 function groupFamilies(
   products: readonly NormalizedProduct[],
   nowMs: number,
+  /** Catalog rows are already canonical products, so they are not folded by
+   *  title: one card per row keeps the page in the API's own order. */
+  fold = true,
 ): FamilyGroup[] {
   const groups = new Map<string, FamilyGroup>();
   for (const product of products) {
     const offers = currentOffersOf(product, nowMs);
     const best = cheapestOf(offers);
     if (best === null) continue;
-    const key = familyKeyOf(product);
+    const key = fold ? familyKeyOf(product) : `id:${product.productId}`;
     const existing = groups.get(key);
     const member = { product, price: effectiveKwdOfOffer(best), offers };
     if (existing) existing.members.push(member);
@@ -936,11 +939,12 @@ export function buildResultsView(
   const query = params.query;
   const catalog = snapshot.catalog === true;
   const sections = resultsShelfSections(snapshot, query, country, params.showOutOfStock, catalog);
-  // A catalog answer carries its own relevance order (generic shelves rank by
-  // offers/popularity, brand queries by model identity) and its accessory band
-  // is rendered below the device shelf, labelled — the board's "ps5" case.
-  // The live path keeps its shipped price-first primary shelf unchanged.
-  let shelf = catalog ? [...sections.primary, ...sections.accessory] : sections.primary;
+  // A catalog answer carries its own shelf — the ranked products the search
+  // API returns, devices before accessories. Its rows are canonical products
+  // already, so they are neither re-bucketed into bands nor folded into
+  // families by title: the page renders the API's order, card for card. The
+  // live path keeps its shipped price-first primary shelf unchanged.
+  let shelf = sections.primary;
   // Generic query / zero-exact shelf: the closest category listing, never an
   // apology. `recoveryShelfCards` is the same population the old page called
   // the recovery shelf.
@@ -954,7 +958,7 @@ export function buildResultsView(
   }
   const relevanceOf = new Map<string, number>();
   shelf.forEach((product, index) => relevanceOf.set(product.productId, index));
-  const families = groupFamilies(shelf, nowMs);
+  const families = groupFamilies(shelf, nowMs, !catalog);
   const allCards = families.map((group, index) => {
     const lead = [...group.members].sort(
       (a, b) => a.price - b.price || a.product.productId.localeCompare(b.product.productId),
@@ -1069,13 +1073,14 @@ export function servedCardCount(
 ): number {
   const catalog = snapshot.catalog === true;
   const sections = resultsShelfSections(snapshot, query, country, showOutOfStock, catalog);
-  let shelf = catalog ? [...sections.primary, ...sections.accessory] : sections.primary;
+  let shelf = sections.primary;
   if (shelf.length === 0 && query.length > 0) {
     shelf = recoveryShelfCards(snapshot.products, query, country, showOutOfStock).map(
       (entry) => entry.product,
     );
   }
-  return groupFamilies(shelf, nowMs).length;
+  // A catalog row is its own card; the live path folds title variants.
+  return catalog ? shelf.length : groupFamilies(shelf, nowMs).length;
 }
 
 /* ---------------------------------------------------------------------------
