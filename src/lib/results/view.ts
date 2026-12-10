@@ -38,7 +38,7 @@ import { facetSpecsOf } from "@/lib/search/facets";
 import { adaptivePriceBuckets, parsePriceBucket, priceInBucket } from "@/lib/search/price-buckets";
 import { isUnitPriceDepartment, lowestUnitPrice, type UnitPrice } from "@/lib/catalog/pack";
 import { storeArtOf } from "@/lib/stores/tiles";
-import { colourLabel, genderLabel } from "@/lib/catalog/variant-labels";
+import { colourLabel, genderLabel, isColour } from "@/lib/catalog/variant-labels";
 import { discountPercent, type Locale } from "@/components/ds/format";
 import { kuwaitStoreCountPhrase, productCountPhrase } from "@/lib/count-nouns";
 import { localizedUpdatedFor } from "@/lib/relative-time";
@@ -770,11 +770,14 @@ function buildFacets(
       options: [...storages.entries()].sort((a, b) => b[1] - a[1]).map(([value, count]) => ({ value, label: value.toUpperCase(), count })),
     });
   }
-  if (want("color") && colors.size > 1) {
+  const colourValues = [...colors.entries()].filter(([value]) => isColour(value));
+  if (want("color") && colourValues.length > 1) {
     facets.push({
       id: "color",
       label: copy.color,
-      options: [...colors.entries()].sort((a, b) => b[1] - a[1]).map(([value, count]) => ({ value, label: colourLabel(value, locale), count })),
+      options: colourValues
+        .sort((a, b) => b[1] - a[1])
+        .map(([value, count]) => ({ value, label: colourLabel(value, locale), count })),
     });
   }
 

@@ -557,7 +557,7 @@ export function CatalogPdpView({
         <div className="flex flex-col gap-4 lg:col-start-2 lg:row-start-1 lg:sticky lg:top-[88px]">
           <div className="order-1 flex flex-col gap-2">
             <div className="flex items-start justify-between gap-3">
-              <h1 className="line-clamp-2 text-[24px] font-bold leading-[1.22] text-ink lg:line-clamp-none" dir="auto">
+              <h1 className="line-clamp-2 text-[24px] font-bold leading-[1.22] text-ink rtl:text-right lg:line-clamp-none" dir="auto">
                 {selected.title}
               </h1>
               <ShareMenu

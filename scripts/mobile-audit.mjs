@@ -236,6 +236,12 @@ async function auditPage(page, url, label, expectedActive) {
         if (sections.length === 0) return null;
         return [...sections].reduce((n, section) => n + section.querySelectorAll("img").length, 0);
       })(),
+      pdpHeading: (() => {
+        const heading = document.querySelector("[data-pdp-layout] h1");
+        if (!heading) return null;
+        const style = getComputedStyle(heading);
+        return { align: style.textAlign, dir: style.direction };
+      })(),
       pdpFirst: (() => {
         const layout = document.querySelector("[data-pdp-layout]");
         const first = layout?.firstElementChild;
@@ -318,6 +324,14 @@ async function auditPage(page, url, label, expectedActive) {
   // Plan D3.3 item 2: a phone product page opens on the product photo, not on
   // a title and a price box. The gallery is the first block and its image is
   // inside the first screen at 280-300 px tall.
+  // Plan D3.3 item 7: an English product title must not sit on the left of an
+  // RTL page; the h1 keeps dir="auto" for bidi isolation but aligns with the
+  // page direction.
+  if (measured.pdpHeading && label.startsWith("product") && label.includes(" ar ")) {
+    if (measured.pdpHeading.align !== "right") {
+      fail(`${label}: the product title is not right-aligned on an RTL page (text-align ${measured.pdpHeading.align})`);
+    }
+  }
   if (measured.pdpFirst) {
     const { img, hasHeading } = measured.pdpFirst;
     if (hasHeading) fail(`${label}: the title paints before the product photo`);
@@ -366,6 +380,14 @@ async function auditFilterSheet(page, label) {
     await trigger.click().catch(() => {});
     await page.waitForTimeout(500);
   }
+  const colourFacet = await page.evaluate(() => {
+    const legend = [...document.querySelectorAll("fieldset legend")].find((el) =>
+      /اللون|colour|color/i.test(el.textContent ?? ""),
+    );
+    if (!legend) return null;
+    const fieldset = legend.closest("fieldset");
+    return [...fieldset.querySelectorAll("label > span.flex-1")].map((span) => span.textContent.trim());
+  });
   const state = await page.evaluate(() => {
     // The menu is a native <dialog> that is always in the DOM; the filter
     // sheet is the one non-native modal and is only rendered while open.
@@ -389,6 +411,18 @@ async function auditFilterSheet(page, label) {
   if (!state.sheetOpen) {
     log(`${label}: filter trigger opened no dialog, sheet check skipped`);
     return;
+  }
+  // Plan D3.3 item 7: the colour facet must be readable in Arabic — a raw
+  // variant code or an unmapped English colour must not survive.
+  if (colourFacet && label.includes(" ar ")) {
+    const seen = new Set();
+    for (const value of colourFacet) {
+      if (!/[\u0600-\u06FF]/.test(value)) {
+        fail(`${label}: colour facet option "${value}" is not in Arabic`);
+      }
+      if (seen.has(value)) fail(`${label}: duplicate colour facet label "${value}"`);
+      seen.add(value);
+    }
   }
   if (state.navDisplay !== "none") {
     fail(`${label}: tab bar is still visible under the open filter sheet`);
