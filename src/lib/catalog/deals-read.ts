@@ -238,7 +238,7 @@ async function loadDeals(db: CatalogDb, options: DealsOptions): Promise<DealsRea
            from offers o
            join retailers r on r.id = o.retailer_id
             and r.enabled and r.country = 'KW' and r.currency = 'KWD'
-          where o.product_id = any($1::uuid[]) and o.in_stock
+          where o.product_id = any($1::uuid[]) and o.in_stock and not o.suspect
             and o.fetched_at > $2::timestamptz
           group by o.product_id`,
         [productIds, freshFrom.toISOString()],

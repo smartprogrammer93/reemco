@@ -22,7 +22,12 @@
  */
 import { readdir, readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { register } from "node:module";
 import pg from "pg";
+
+// The deploy rebuilds the derived aggregates through the app's own module, so
+// the stats SQL has one definition instead of a copy in this script.
+register("./ts-path-loader.mjs", import.meta.url);
 
 const dir = resolve(process.cwd(), "db/migrations");
 const connectionString = process.env.DATABASE_URL;
@@ -75,6 +80,7 @@ try {
   );
   const files = (await readdir(dir)).filter((f) => /^\d+[-_].*\.sql$/.test(f)).sort();
   if (files.length === 0) throw new Error(`no migrations found in ${dir}`);
+  const applied = [];
   for (const version of files) {
     const { rowCount } = await client.query("select 1 from schema_migrations where version = $1", [version]);
     if (rowCount > 0) {
@@ -92,6 +98,7 @@ try {
         "insert into schema_migrations (version) values ($1) on conflict do nothing",
         [version],
       );
+      applied.push(version);
       console.log(`migrate: applied ${version}`);
       continue;
     }
@@ -103,6 +110,7 @@ try {
         await client.query("insert into schema_migrations (version) values ($1)", [version]);
         await client.query("commit");
         await dropInvalidIndexes(version);
+        applied.push(version);
         console.log(`migrate: applied ${version}`);
         break;
       } catch (error) {
@@ -116,6 +124,21 @@ try {
         throw error;
       }
     }
+  }
+  // The offer guard is derived data: 0023 scores every offer at deploy, but
+  // product_stats still carries the prices it was built from. Rebuild the
+  // aggregates once, here, so the shelves and the product page agree from the
+  // first request instead of waiting for each product's next ingest write.
+  if (applied.includes("0023_offer_suspect_rebuild.sql")) {
+    const { refreshAllProductStats } = await import("../src/lib/catalog/product-stats.ts");
+    const db = {
+      query: async (sql, params) => ({ rows: (await client.query(sql, params)).rows }),
+      exec: async (sql) => { await client.query(sql); },
+      transaction: async (fn) => fn(db),
+    };
+    const started = Date.now();
+    await refreshAllProductStats(db);
+    console.log(`migrate: rebuilt product_stats after the offer guard (${Date.now() - started} ms)`);
   }
   console.log("migrate: catalog schema is up to date");
 } finally {

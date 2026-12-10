@@ -564,7 +564,7 @@ async function loadDepartmentShowcase(
            from offers o
            join retailers r on r.id = o.retailer_id
           where o.product_id = ranked.id
-            and o.in_stock and o.price_available and not o.variant_unconfirmed
+            and o.in_stock and o.price_available and not o.variant_unconfirmed and not o.suspect
             and o.fetched_at > $1::timestamptz - interval '48 hours'
             and r.enabled and r.country = 'KW' and r.currency = 'KWD'
             and (o.price_kwd + coalesce(o.delivery_fee_kwd, 0)) = ranked.from_total

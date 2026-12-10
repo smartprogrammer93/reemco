@@ -8,20 +8,36 @@
  * hiding the store. The same projection feeds the offer table and the
  * structured data, so the two can never describe different store sets.
  *
+ * A suspect offer (the store listing looks like a different product) is not
+ * part of this projection: it never sets a price, a store count or a
+ * structured-data offer. `suspectOffersOf` returns those rows for the
+ * collapsed "other listings" group, one per retailer as well.
+ *
  * Pure and type-only: safe to import from the client view.
  */
 import type { CatalogOffer, CatalogProductDetail } from "@/lib/catalog/product-read";
 
-export function paintedOffers(detail: CatalogProductDetail): CatalogOffer[] {
+function onePerRetailer(offers: readonly CatalogOffer[]): CatalogOffer[] {
   const seen = new Set<string>();
-  return detail.offers.filter((offer) => {
+  return offers.filter((offer) => {
     if (seen.has(offer.retailer.slug)) return false;
     seen.add(offer.retailer.slug);
     return true;
   });
 }
 
-/** Distinct Kuwait retailers with a catalog offer row, in-stock or not. */
+export function paintedOffers(detail: CatalogProductDetail): CatalogOffer[] {
+  return onePerRetailer(detail.offers.filter((offer) => !offer.suspect));
+}
+
+/** The listings that look like another product, behind the collapsed group. */
+export function suspectOffersOf(detail: CatalogProductDetail): CatalogOffer[] {
+  return onePerRetailer(detail.offers.filter((offer) => offer.suspect));
+}
+
+/** Distinct Kuwait retailers with a usable catalog offer row, in-stock or not. */
 export function paintedStoreCount(detail: CatalogProductDetail): number {
-  return new Set(detail.offers.map((offer) => offer.retailer.slug)).size;
+  return new Set(
+    detail.offers.filter((offer) => !offer.suspect).map((offer) => offer.retailer.slug),
+  ).size;
 }

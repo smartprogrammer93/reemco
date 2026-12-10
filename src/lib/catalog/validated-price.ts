@@ -95,7 +95,8 @@ export async function validatedDrops(
             w.observed_at as was_observed_at,
             w.was_observation_id
        from latest l
-       join offers o on o.id = l.offer_id and o.price_kwd = l.price_kwd and o.in_stock and o.price_available
+       join offers o on o.id = l.offer_id and o.price_kwd = l.price_kwd and o.in_stock
+        and o.price_available and not o.suspect
        join retailers r on r.id = o.retailer_id
         and r.enabled and r.country = 'KW' and r.currency = 'KWD'
        cross join lateral (

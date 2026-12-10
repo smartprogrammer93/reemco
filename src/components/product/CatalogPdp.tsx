@@ -137,8 +137,11 @@ function variantDataOf(
 ): CatalogVariantData {
   const title =
     locale === "ar" ? detail.product.titleAr ?? detail.product.titleEn : detail.product.titleEn;
+  // Never fall back to a suspect listing: it is not this product's price.
   const best =
-    detail.offers.find((offer) => offer.id === detail.bestOfferId) ?? detail.offers[0] ?? null;
+    detail.offers.find((offer) => offer.id === detail.bestOfferId) ??
+    detail.offers.find((offer) => !offer.suspect) ??
+    null;
   const image = detail.gallery[0]?.url;
   const savedItem: SavedProduct = {
     id: detail.product.id,

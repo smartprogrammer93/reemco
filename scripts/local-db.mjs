@@ -89,11 +89,12 @@ const reset = has("--reset");
 const FIXTURE = path.join(ROOT, "scripts", "fixtures", "gate-catalog.sql.gz");
 const MIGRATIONS = path.join(ROOT, "db", "migrations");
 
-const [{ createPgliteCatalogDb }, { applyMigrations }, { refreshAllProductStats }, { PGLiteSocketServer }] =
+const [{ createPgliteCatalogDb }, { applyMigrations }, { refreshAllProductStats }, { rebuildSuspectOffers }, { PGLiteSocketServer }] =
   await Promise.all([
     import("../src/lib/catalog/pglite.ts"),
     import("../src/lib/catalog/migrate.ts"),
     import("../src/lib/catalog/product-stats.ts"),
+    import("../src/lib/catalog/suspect.ts"),
     import("@electric-sql/pglite-socket"),
   ]);
 
@@ -329,10 +330,23 @@ async function loadSnapshot(db, count) {
   await identityInserter.flush();
 
   const offerInserter = makeInserter(db, "offers", { nullify: ["run_id"] });
+  // The store's own item (title, identities) is what the best-price guard reads,
+  // so the loaded sample must carry it too; without it every offer is
+  // "unknown" and the guard correctly declines to judge.
+  const offerKeys = new Set();
   for await (const row of rowsOf(snapshotFile("offers"))) {
-    if (selected.has(row.product_id)) await offerInserter.push(row);
+    if (selected.has(row.product_id)) {
+      await offerInserter.push(row);
+      offerKeys.add(row.retailer_id + "|" + row.external_id);
+    }
   }
   await offerInserter.flush();
+
+  const rawInserter = makeInserter(db, "raw_offers", { nullify: ["run_id"] });
+  for await (const row of rowsOf(snapshotFile("raw_offers"))) {
+    if (offerKeys.has(row.retailer_id + "|" + row.external_id)) await rawInserter.push(row);
+  }
+  await rawInserter.flush();
 
   const aliasInserter = makeInserter(db, "aliases");
   for await (const row of rowsOf(snapshotFile("aliases"))) {
@@ -341,7 +355,9 @@ async function loadSnapshot(db, count) {
   await aliasInserter.flush();
 
   // The snapshot has no product_stats and no materialised coverage views.
-  // Rebuild both from the offers just loaded, exactly as the ingest path does.
+  // Rebuild both from the offers just loaded, exactly as the ingest path does,
+  // and score the best-price guard first (the deploy migration does the same).
+  await rebuildSuspectOffers(db);
   await refreshAllProductStats(db);
   await db.exec("refresh materialized view retailer_in_stock_catalog");
   await db.exec("refresh materialized view department_store_offers");

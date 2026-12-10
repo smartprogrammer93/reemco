@@ -18,6 +18,7 @@ import { imageCoverage, loadIngestSnapshot, matchRate, percent } from "@/lib/adm
 import { integrityViolations, matcherState, restampState } from "@/lib/match/rematch";
 import { familyRepairState, repairState } from "@/lib/match/repair";
 import { getCachedCatalogStats } from "@/lib/catalog/stats-cache";
+import { suspectOffersByStore } from "@/lib/catalog/suspect";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -400,6 +401,10 @@ async function computeCatalogStats() {
       payment: offers > 0 ? Number(((catalogRow.offers_with_payment || 0) / offers).toFixed(4)) : 0,
       warranty: offers > 0 ? Number(((catalogRow.offers_with_warranty || 0) / offers).toFixed(4)) : 0,
     };
+    // The best-price guard's worklist: how many offers per store look like
+    // another product. The matcher work (T2) reads this instead of re-deriving
+    // it, and the count is the same column the shopper surfaces filter.
+    const suspectByStore = await suspectOffersByStore(db);
     return {
       ok: true,
       catalog: {
@@ -408,6 +413,8 @@ async function computeCatalogStats() {
         images_failed_by_error: imageFailures.rows,
         images_retry_by_error: imageRetries.rows,
         commercial_coverage: commercialCoverage,
+        suspect_offers: suspectByStore.reduce((sum, row) => sum + row.count, 0),
+        suspect_by_store: suspectByStore,
       },
       retailers,
       recent_runs: runs.rows,

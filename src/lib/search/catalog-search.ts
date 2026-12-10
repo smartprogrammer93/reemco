@@ -339,6 +339,7 @@ async function offerRows(
       where o.product_id = any($1::uuid[])
         and o.in_stock
         and o.price_available
+        and not o.suspect
         and ($3::uuid is null or r.id = $3::uuid)
         and o.fetched_at > $2::timestamptz - interval '${SEARCH_OFFER_MAX_AGE_HOURS} hours'
       order by o.price_kwd asc`,
