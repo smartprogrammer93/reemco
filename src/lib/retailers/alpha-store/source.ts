@@ -50,10 +50,10 @@ export const alphaStoreSource: RetailerSource = {
     minGapMs: 6000,
     // The origin answers 502 in bursts of minutes (the storefront's homepage
     // stays 200 while the Store API fails). Retrying inside the burst is
-    // wasted: six attempts over 20 s, 40 s, 80 s, 160 s and 300 s ride it out.
-    maxAttempts: 6,
+    // wasted: ten attempts over 20 s to 10 min ride a longer burst out.
+    maxAttempts: 10,
     backoffBaseMs: 20_000,
-    backoffMaxMs: 300_000,
+    backoffMaxMs: 600_000,
     // The storefront WAF answers HTTP 403 to the bare `ReemcoBot/1.0` token
     // but serves the same crawler in the conventional browser-compatible
     // shape (the form Home Centre already uses). It still names Reemco and
