@@ -135,9 +135,22 @@ export interface CategoryParams {
   sort: CategorySort;
   /** "Loaded through" N, matching the results URL contract. */
   page: number;
-  /** Legacy `?all=1`: paint every batch at once. */
+  /** Legacy `?all=1`: paint every batch at once (up to the replay cap). */
   showAll: boolean;
 }
+
+/**
+ * The deepest replay a browse address may ask for.
+ *
+ * `page=N` means "loaded through N", so the document grows by a batch per
+ * step: Phones page 10 was 538 KB, its last page (1,017) would be about 44 MB,
+ * and a crawler following every "Show more products" link on Phones pulled
+ * roughly 22 GB. Capping the replay at 20 batches (240 cards, about 90 KB)
+ * bounds both. The client pager is unaffected: it appends past the cap from
+ * /api/listing, which is not crawlable, and the load-more anchor is
+ * `rel="nofollow"`, so a crawler stops at page 1 of every browse surface.
+ */
+export const BROWSE_PAGE_CAP = 20;
 
 /**
  * Cards per batch: 12, for the measured link budget (12 divides by 2 at
@@ -227,8 +240,15 @@ function readList(raw: string | string[] | undefined): string[] {
   return [...new Set(list.flatMap((entry) => entry.split(",")).map((v) => v.trim()).filter(Boolean))];
 }
 
+/**
+ * Parse a browse address. `pageCap` bounds the server replay (BROWSE_PAGE_CAP
+ * for a page render). The /api/listing batch reader passes Infinity: a
+ * shopper's pager may legitimately be past the replay cap, and one extra batch
+ * costs the same as the cap's own page.
+ */
 export function parseCategoryParams(
   raw: Record<string, string | string[] | undefined>,
+  pageCap: number = BROWSE_PAGE_CAP,
 ): CategoryParams {
   const sortRaw = typeof raw.sort === "string" ? raw.sort : "";
   const sort: CategorySort =
@@ -236,7 +256,7 @@ export function parseCategoryParams(
       ? sortRaw
       : "relevance";
   const pageRaw = typeof raw.page === "string" ? Number(raw.page) : 1;
-  const page = Number.isInteger(pageRaw) && pageRaw > 0 ? pageRaw : 1;
+  const page = Number.isInteger(pageRaw) && pageRaw > 0 ? Math.min(pageRaw, pageCap) : 1;
   const filters: Record<string, string[]> = {};
   for (const id of FACET_IDS) filters[id] = readList(raw[id]);
   return {
@@ -245,6 +265,19 @@ export function parseCategoryParams(
     page,
     showAll: raw.all === "1" || raw.all === "true",
   };
+}
+
+/**
+ * A browse address past its first batch (or the legacy `?all=1`) renders a
+ * slice of the same listing as page 1, which is the canonical. It is
+ * `noindex` so a crawler that does reach it — a shared link, a sitemap entry,
+ * or a load-more href it chose to follow — does not index a duplicate.
+ */
+export function isDeepBrowsePage(
+  raw: Record<string, string | string[] | undefined>,
+): boolean {
+  const page = typeof raw.page === "string" ? Number(raw.page) : 1;
+  return (Number.isInteger(page) && page > 1) || raw.all === "1" || raw.all === "true";
 }
 
 export function categoryViewHref(input: {
@@ -608,9 +641,11 @@ export function buildCategoryView(
   const pageCount = Math.max(1, Math.ceil(filtered.length / CATEGORY_PAGE_SIZE));
   // `page` means "loaded through N", so a shared link reproduces the whole
   // visible list and the client appends the next batch in place.
-  const loadedThrough = params.showAll
-    ? pageCount
-    : Math.min(Math.max(1, params.page), pageCount);
+  // `parseCategoryParams` has already bounded `page` to BROWSE_PAGE_CAP for a
+  // page render; the batch reader passes an unbounded page on purpose.
+  // `?all=1` is bounded here because only a page render can see it.
+  const replayThrough = params.showAll ? Math.min(pageCount, BROWSE_PAGE_CAP) : params.page;
+  const loadedThrough = Math.min(Math.max(1, replayThrough), pageCount);
   const displayRows = filtered.slice(0, loadedThrough * CATEGORY_PAGE_SIZE);
   const byId = new Map(read.products.map((product) => [product.id, product]));
   const display: CategoryCard[] = [];

@@ -1,21 +1,23 @@
 import { stripLocalePrefix } from "./locale-url";
 
 /**
- * REEA-1843 — the addresses whose server render runs a live retailer fan-out.
+ * REEA-1843 — the addresses whose server render is the expensive one.
  *
- * These are the expensive routes: one document GET for them can hold the
- * render (and therefore the response stream) open for tens of seconds while
- * the collector runs. They are also the addresses the page-level rate gate
- * budgets (src/proxy.ts, REEA-1133/1295/1647), because that render is the
- * thing worth protecting.
+ * One document GET for them can hold the render (and therefore the response
+ * stream) open for seconds: a store or category render scans its whole
+ * listing, and a cold `/store/boutiqaat` measured 14.8 s. They are also the
+ * addresses the page-level rate gate budgets (src/proxy.ts,
+ * REEA-1133/1295/1647), because that render is the thing worth protecting.
  *
  * Kept in one place so the rate gate and the client-side prefetch policy can
- * never disagree about which routes are "live".
+ * never disagree about which routes are budgeted.
  */
 export const LIVE_FANOUT_EXACT = ["/results", "/search", "/product", "/price-drops"] as const;
 // Departments plan D5: the browse pages live under /d/ now; /c/ is kept in
 // the list so an old address is still budgeted if it ever reaches the gate.
-export const LIVE_FANOUT_PREFIXES = ["/product/", "/c/", "/d/"] as const;
+// `/store/` is the same whole-listing render as a category and was outside the
+// budget: a crawler could drive unbounded store scans past it.
+export const LIVE_FANOUT_PREFIXES = ["/product/", "/c/", "/d/", "/store/"] as const;
 
 /** True for a pathname that renders the live fan-out, in either locale. */
 export function isLiveFanoutRoute(pathname: string): boolean {

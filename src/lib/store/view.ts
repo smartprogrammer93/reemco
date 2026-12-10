@@ -7,6 +7,7 @@
  * the page are the rows it can actually show.
  */
 import {
+  BROWSE_PAGE_CAP,
   CATEGORY_PAGE_SIZE,
   applyFilters,
   buildFacets,
@@ -126,9 +127,13 @@ export function buildStoreView(
     : null;
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / CATEGORY_PAGE_SIZE));
-  const loadedThrough = params.showAll
-    ? pageCount
-    : Math.min(Math.max(1, params.page), pageCount);
+  // Same replay bound as a category page: `page=N` paints batches 1..N, and a
+  // store with 51K rows would otherwise paint all 4,284 of them on the last
+  // followable page. parseCategoryParams bounds `page` for a page render; the
+  // batch reader passes an unbounded page on purpose. `?all=1` is bounded here
+  // because only a page render can see it.
+  const replayThrough = params.showAll ? Math.min(pageCount, BROWSE_PAGE_CAP) : params.page;
+  const loadedThrough = Math.min(Math.max(1, replayThrough), pageCount);
   const displayRows = filtered.slice(0, loadedThrough * CATEGORY_PAGE_SIZE);
   const byId = new Map(read.products.map((product) => [product.id, product]));
   const cards: CategoryCard[] = [];
