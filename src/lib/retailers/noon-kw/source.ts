@@ -62,6 +62,9 @@ export const noonKuwaitSource: RetailerSource = {
   sourceKind: "headless",
   // Akamai drops the box's own address; only the Kuwait egress serves noon.
   egress: "kw",
+  // The CDN answers a plain fetch through the proxy slowly; eight photos in
+  // flight drain the sweep that put ~5.5k offers in the queue.
+  imageConcurrency: 8,
   politeness: POLITENESS,
   policy: {
     // The storefront publishes a KW delivery service ("Domestic delivery
