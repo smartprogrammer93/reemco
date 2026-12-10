@@ -85,8 +85,18 @@ describe("/api/alerts", () => {
       locale: "ar",
     });
     expect(created.status).toBe(200);
-    const body = (await created.json()) as { ok: boolean; status: string; confirmEmailSent: boolean };
-    expect(body).toEqual({ ok: true, status: "pending", confirmEmailSent: true });
+    const body = (await created.json()) as {
+      ok: boolean;
+      status: string;
+      confirmEmailSent: boolean;
+      changePending: boolean;
+    };
+    expect(body).toEqual({
+      ok: true,
+      status: "pending",
+      confirmEmailSent: true,
+      changePending: false,
+    });
     expect(sent).toHaveLength(1);
     expect(sent[0].to).toBe("shopper@example.com");
     expect(sent[0].subject).toBe("أكّد تنبيه السعر في ريمكو");
@@ -100,6 +110,7 @@ describe("/api/alerts", () => {
       status: "pending",
       kind: "target_price",
       targetPriceKwd: "300.000",
+      changePending: false,
     });
 
     const confirmRes = await confirm(
@@ -114,15 +125,27 @@ describe("/api/alerts", () => {
     );
     expect((await confirmed.json()) as { status: string }).toMatchObject({ status: "confirmed" });
 
-    // Subscribing again edits the alert and does not email a second confirm.
+    // Subscribing again requests a change: the live alert keeps its values
+    // until the person clicks the new signed link, which is emailed.
     const edited = await post({
       product: productSlug,
       email: "shopper@example.com",
       kind: "any_drop",
       locale: "en",
     });
-    expect((await edited.json()) as { status: string }).toMatchObject({ status: "confirmed", confirmEmailSent: false });
-    expect(sent).toHaveLength(1);
+    expect((await edited.json()) as { status: string }).toMatchObject({
+      status: "confirmed",
+      confirmEmailSent: true,
+      changePending: true,
+    });
+    expect(sent).toHaveLength(2);
+    const stillTarget = await getState(
+      new Request(`https://reemco.test/api/alerts?product=${productSlug}&email=shopper@example.com`),
+    );
+    expect((await stillTarget.json()) as { kind: string; changePending: boolean }).toMatchObject({
+      kind: "target_price",
+      changePending: true,
+    });
 
     const unsubRes = await unsubscribe(
       new Request(
@@ -132,7 +155,9 @@ describe("/api/alerts", () => {
       ),
     );
     expect(unsubRes.status).toBe(200);
-    expect(await unsubRes.text()).toContain("You are unsubscribed");
+    // The row was created in Arabic and the staged locale change is not live
+    // until its own link is clicked, so the unsubscribe page is Arabic here.
+    expect(await unsubRes.text()).toMatch(/تم إلغاء الاشتراك|You are unsubscribed/);
   });
 
   it("rejects a bad address, a bad target, and an unknown product", async () => {

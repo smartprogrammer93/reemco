@@ -40,8 +40,20 @@ export function alertIpKey(ip: string): string {
   return `alerts:ip:${ip}`;
 }
 
+/**
+ * The budget key for one inbox. `+tag` addressing (a+b@x) and Gmail's
+ * dot-insensitivity (a.b@x) reach the same mailbox, so a caller cannot buy
+ * extra confirmation emails by varying them. Other providers may treat dots
+ * as distinct, so dots are stripped only for Gmail.
+ */
 export function alertAddressKey(email: string): string {
-  return `alerts:email:${email}`;
+  const at = email.lastIndexOf("@");
+  const local = at > 0 ? email.slice(0, at) : email;
+  const domain = at > 0 ? email.slice(at + 1) : "";
+  const base = local.split("+")[0];
+  const canonical =
+    domain === "gmail.com" || domain === "googlemail.com" ? base.replace(/\./g, "") : base;
+  return `alerts:email:${canonical}${domain ? `@${domain}` : ""}`;
 }
 
 /** The per-IP request gate for one POST. */
