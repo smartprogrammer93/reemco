@@ -86,7 +86,7 @@ const TITLE_RULES: readonly TitleRule[] = [
     exclude: /\b(notebook (?:a[45]|ruled|lined|grid|hardcover|softcover|wirebound|spiral)|notebook paper|pages?|backpacks?|stream decks?|webcams?)\b/i,
   },
   { slug: "headphones", pattern: /\b(headphones?|earbuds?|earphones?|airpods?|headsets?|soundcore|neckband)\b|سماع(?:ة|ات)/i, exclude: /\b(speakers?|sound ?bars?)\b/i },
-  { slug: "audio", pattern: /\b(speakers?|speaker cables?|loudspeakers?|sound\s?bars?|soundbar|microphones?|home audio|hi fi|hifi|cajons?|percussion|drums?|dj controllers?)\b|مكبر|صوتيات/i },
+  { slug: "audio", pattern: /\b(speakers?|speaker cables?|loudspeakers?|sound\s?bars?|soundbar|microphones?|home audio|hi fi|hifi|cajons?|percussion|drums?|dj controllers?|turntables?|record players?)\b|مكبر|صوتيات/i },
   { slug: "watches", pattern: /\b(watch|watches|smartwatch|smart ?bands?|wrist straps?|wrist bands?)\b|ساعة/i, exclude: /\b(swim rings?|pool rings?|swim ring|inflatable rings?|gymnastic rings?|ring binders?|binders?)\b/i },
   {
     slug: "watches",
@@ -109,7 +109,7 @@ const TITLE_RULES: readonly TitleRule[] = [
   },
   {
     slug: "appliances",
-    pattern: /\b(microwave|oven|dishwasher|vacuum|pressure washers?|power washers?|blender|juicers?|juice extractors?|extractors?|kettle(?!\s*cooked)|toaster|coffee machine|coffee makers?|coffee brewers?|brewers?|espresso machine|air conditioner|air conditioning|electric fan|fans?|air purifier|heater|humidifier|water dispenser|water cooler|stove|cooker|range hood|iron|food processor|grinder|grinders|mincers?|meat grinders?|choppers?|slicers?|ice makers?|ice machines?|air filters?|air pumps?|electric air pumps?|hepa|hair dryers?|hair stylers?|hair straighteners?|straightners?|robovac|robot vacuums?|sewing machine)\b|مكنسة|خلاط|فرن|ميكروويف|مكواة|صحون/i,
+    pattern: /\b(microwave|oven|dishwasher|vacuum|pressure washers?|power washers?|blender|juicers?|juice extractors?|extractors?|kettle(?!\s*cooked)|toaster|coffee machine|coffee makers?|coffee brewers?|brewers?|espresso machine|air conditioner|air conditioning|electric fan|fans?|air purifier|heater|humidifier|water dispenser|water cooler|stove|cooker|hobs?|cooktops?|stove tops?|range hood|iron|food processor|grinder|grinders|mincers?|meat grinders?|choppers?|slicers?|ice makers?|ice machines?|air filters?|air pumps?|electric air pumps?|hepa|hair dryers?|hair stylers?|hair straighteners?|straightners?|robovac|robot vacuums?|sewing machine|bbq grills?|barbecues?)\b|مكنسة|خلاط|فرن|ميكروويف|مكواة|صحون/i,
     exclude: /\b(gummies?|tablets?|capsules?|softgels?|supplements?|oven (?:dish|dishes|tray|trays|pan|pans|glove|gloves|mitt|mitts)|spices?|spice blend|seasoning|salt|chips?|crisps?|containers?|lids?|microwave safe|cheese slicers?|case fans?|pc fans?|cpu fans?|cooling fans?|rgb fans?|chassis fans?|\d+\s?mm fans?)\b/i,
   },
   {
@@ -119,7 +119,7 @@ const TITLE_RULES: readonly TitleRule[] = [
   {
     // Spices are food even when the pack is a box.
     slug: "grocery",
-    pattern: /\b(saffron|spices?|spice|herbs?|seasoning|masala|turmeric|paprika|cumin|cardamom|cinnamon|sumac|zaatar|barberry|zereshk|pesto|relish)\b/i,
+    pattern: /\b(saffron|spices?|spice|herbs?|seasoning|masala|turmeric|paprika|cumin|cardamom|cinnamon|sumac|zaatar|barberry|zereshk|pesto|pickles?|relish)\b/i,
   },
   {
     slug: "cameras",
@@ -137,7 +137,7 @@ const TITLE_RULES: readonly TitleRule[] = [
     // because the word "women" is in the title, and a backpack is a bag even
     // when its licensed name says "PJ Masks".
     slug: "fashion",
-    pattern: /\b(clothing|clothes|apparel|garments?|dress(?:es)?|skirts?|blouses?|abayas?|jalabiyas?|thobes?|dishdashas?|kaftans?|shirts?|t-shirts?|tshirts?|tops?|pants?|trousers?|jeans|shorts?|jackets?|coats?|sweaters?|knitwear|hoodies?|sweatshirts?|cardigans?|leggings?|socks?|tights?|hosiery|underwear|boxers?|briefs?|lingerie|swimwear|sportswear|bras?|sports bras?|jerseys?|polo shirts?|shoes?|sneakers?|trainers?|heels?|flats?|loafers?|boots?|sandals?|slippers?|flip flops?|espadrilles?|pumps?|mules?|wedges?|ballerinas?|brogues?|oxfords?|handbags?|purses?|clutches?|totes?|backpacks?|rucksacks?|duffels?|messenger bags?|luggage|suitcases?|hard trolleys?|trollys?|trollies?|wallets?|jewellery|jewelry|earrings?|necklaces?|bracelets?|rings?)\b|حقيبة|حذاء/i,
+    pattern: /\b(clothing|clothes|apparel|garments?|dress(?:es)?|skirts?|blouses?|abayas?|jalabiyas?|thobes?|dishdashas?|kaftans?|scarves?|hijabs?|shawls?|shirts?|t-shirts?|tshirts?|tops?|pants?|trousers?|jeans|shorts?|jackets?|coats?|sweaters?|knitwear|hoodies?|sweatshirts?|cardigans?|leggings?|socks?|tights?|hosiery|underwear|boxers?|briefs?|lingerie|swimwear|sportswear|bras?|sports bras?|jerseys?|polo shirts?|shoes?|sneakers?|trainers?|heels?|flats?|loafers?|boots?|sandals?|slippers?|flip flops?|espadrilles?|pumps?|mules?|wedges?|ballerinas?|brogues?|oxfords?|handbags?|purses?|clutches?|totes?|backpacks?|rucksacks?|duffels?|messenger bags?|luggage|suitcases?|hard trolleys?|trollys?|trollies?|wallets?|jewellery|jewelry|earrings?|necklaces?|bracelets?|rings?)\b|حقيبة|حذاء/i,
     exclude: /\b(table ?tops?|table top|cook ?tops?|cooktop|desktop|mountains?|ring ?lights?|boxing ring|pump sprays?|water pumps?|air pumps?|fuel pumps?|baby pants?|diaper pants?|nappy pants?|instant dry pants?|dry pants?|training pants?|baby wipes|diapers?|nappies|shampoos?|detergents?|laundry|fabric conditioners?)\b/i,
   },
   {
@@ -150,12 +150,12 @@ const TITLE_RULES: readonly TitleRule[] = [
   { slug: "toys-games", pattern: /\b(lego|nerf|dolls?|puzzles?|board games?|action figures?|figures?|plush|soft toys?|toys?|barbie|funko|playmobil|hot wheels|blasters?|building blocks?|play sets?|guns?|soft bullets?|dart guns?|balloons?|ride ?on|ride-on|role ?play|melissa (&|and) doug|pretend play|wooden toys?|toy kitchen|make-a-cake)\b/i },
   { slug: "baby-gear", pattern: /\b(strollers?|pushchairs?|car seats?|high chairs?|baby monitors?|baby gear|nursery|playpens?|baby carriers?)\b/i },
   { slug: "sports", pattern: /\b(dumbbells?|yoga mats?|treadmills?|exercise bikes?|bikes?|bicycles?|elliptical|fitness|gym|footballs?|basketballs?|volleyballs?|rackets?|swimming goggles?|sports?)\b/i, exclude: /\b(sport caps?|sports? ?caps?|sport ?bottles?|sports? ?drinks?|chocolate|chocolates?|snacks?|detergents?|washing powders?|fabric softeners?|laundry|dish soap|dishwashing)\b/i },
-  { slug: "stationery-books", pattern: /\b(stationery|pens?|pencils?|notebooks?|notepads?|journals?|markers?|crayons?|erasers?|sharpeners?|rulers?|sticky notes?|calculators?|papers?|binders?|ring binders?|books?|magazines?)\b/i, exclude: /\b(toilet paper|kitchen roll|tissue paper|paper towels?|wrapping paper|brow pencils?|lip pencils?|lip liners?|eye pencils?|eyeliner pencils?|pencil liners?|pencil brushes?)\b/i },
+  { slug: "stationery-books", pattern: /\b(stationery|pens?|pencils?|notebooks?|notepads?|journals?|planners?|markers?|crayons?|erasers?|sharpeners?|rulers?|sticky notes?|calculators?|papers?|sheet protectors?|binders?|ring binders?|books?|magazines?)\b/i, exclude: /\b(toilet paper|kitchen roll|tissue paper|paper towels?|wrapping paper|brow pencils?|lip pencils?|lip liners?|eye pencils?|eyeliner pencils?|pencil liners?|pencil brushes?)\b/i },
   { slug: "furniture", pattern: /\b(sofas?|couch|armchairs?|chairs?|beds?|bed frames?|mattress(?:es)?|tables?|desks?|wardrobes?|shelv(?:es|ing)?|bookcases?|dressers?|cabinets?|furniture|stools?|benches?)\b|كنبة|سرير|طاولة|كرسي|خزانة/i, exclude: /\b(table ?tops?|tableware|bed ?sheets?|bedding|bedside|trundle)\b/i },
   { slug: "bedding-bath", pattern: /\b(bedding|bed linen|sheets?|pillows?|duvets?|quilts?|blankets?|throws?|towels?|bath mats?|bathrobes?|mattress protectors?)\b|منشفة|بطانية|وسادة/i },
   { slug: "kitchen-dining", pattern: /\b(plates?|mugs?|cutlery|spoons?|forks?|knives|glassware|tableware|serveware|cookware|dinnerware|frypans?|pans?|pots?|dish(?:es)?|tumblers?|jugs?|thermos|flasks?|tablecloths?|placemats?)\b|صحن|أطباق|كوب|أكواب|فنجان|فناجين|ملعقة|ملاعق|شوكة|سكين|قدر/i },
   { slug: "storage", pattern: /\b(storage|organis(?:er|ers|ation)|box(?:es)?|baskets?|hangers?|storage jars?)\b/i, exclude: /\b(chocolate|cereal|tea|dates?|cookies?|biscuits?|candy|sweets?)\b/i },
-  { slug: "lighting", pattern: /\b(lightings?|lamps?|bulbs?|light switch(?:es)?|switch(?:es)?|sockets?|led strips?|light strips?|string lights?|nightlights?|flashlights?|torches?|work lights?|camping lights?|outdoor lights?)\b|مصباح/i, exclude: /\b(ambient lighting|lighting edit|lighting palette)\b/i },
+  { slug: "lighting", pattern: /\b(lightings?|lamps?|bulbs?|flood ?lights?|led ?lights?|light bulbs?|light switch(?:es)?|switch(?:es)?|sockets?|led strips?|light strips?|string lights?|nightlights?|flashlights?|torches?|work lights?|camping lights?|outdoor lights?)\b|مصباح/i, exclude: /\b(ambient lighting|lighting edit|lighting palette)\b/i },
   { slug: "tools-diy", pattern: /\b(tools?|tool kits?|drills?|screwdrivers?|hammers?|wrenches?|pliers?|tape measures?|ladders?|saws?|multimeters?|voltage testers?|scales?|weighing scales?|luggage scales?)\b/i },
   { slug: "home-decor", pattern: /\b(decor|decoration|rugs?|carpets?|candles?|vases?|mirrors?|frames?|curtains?|blinds?|wall ?art|art prints?|wallpaper|air fresheners?|diffusers?|essential oils?|fragrance oils?|incense)\b|سجادة|ستائر/i, exclude: /\b(baby oils?|massage oils?)\b/i },
   { slug: "household", pattern: /\b(detergents?|washing powder|laundry (?:liquid|powder|care)|fabric (?:softener|conditioner)|dishwashing|washing up|dish soap|bleach|disinfectants?|cleaners?|surface cleaner|glass cleaner|mops?|brooms?|tissues?|toilet paper|kitchen roll|foil|cling film|wraps?|bin bags?|garbage bags?|insect killers?|floor wax|floor polish|floor cleaner|cleaning wipes?|surface wipes?|wipes?|car care)\b|منظف/i, exclude: /\b(tea bags?|tea|coffee|chocolate|cereal|snack|biscuits?|multigrain|tortilla|bread|baby wipes|make-?up removers?|makeup removers?|sunglasses?|sunglass|wrap round)\b/i },
@@ -165,7 +165,7 @@ const TITLE_RULES: readonly TitleRule[] = [
   },
   {
     slug: "beauty",
-    pattern: /\b(nivea|skincare|skin care|serum|lip liners?|lip pencils?|lip oils?|lip serums?|eyeshadow|eye shadows?|eyeshadow palettes?|brows?|eyebrows?|primers?|face primers?|skin tint|setting spray|lipstick|makeup|mascara|perfume|fragrance|fragrances|colognes?|shampoo|lotion|sunscreen|sun cream|spf ?\d*\+?|moisturizer|moisturiser|cleanser|foundation|eyeliner|deodorant|conditioner|conditioning|conditioning colou?r|clear pads?|toner pads?|calming pads?|peel pads?|hair colou?r|hair dye|face wash|aftershave|balm|masks?|sunglasses?|sunglass|screenglass|reading glasses|hair brush(?:es)?|hairbrush|detangling|combs?|toothpaste|toothbrush|mouthwash|interdental|dental brush(?:es)?|floss|shaving|razor|gillette|gillete|body wash|hand wash|handwash|hand soap|soaps?|scrubs?|body scrubs?|sugar scrubs?|aftersun|after sun|lip colou?r|lipcolor|hand cream|bb cream|cc cream|face cream|facecream|body cream|eye cream|night cream|day cream|bronzing|self tan|tanning|body oil|makeup remover|toner|contact lens(?:es)?|lens(?:es)?|shimmer|nail polish|nail enamel|nail varnish|pressed powder|eau de parfum|edp|make-up|makeup remover|grooming|trimmers?|geranium water|floral water|rose water|micellar|hair cream|hair oil|bond oil|hair mist|hair mists|body mist|body mists|concealer|concealers|lip gloss|lipgloss|lip glosses|blush|blushes|highlighter|highlighters|contour|bronzer|sanitary pads?|sanitary towels?|panty liners?|baby powder|face powder|loose powder|compact powder|palettes?|lighting edit|ambient lighting|anti-wrinkle|anti wrinkle|chest pads?|silicone pads?|waterpik|flosser|jet tips?|hair colou?r kits?|colou?r kits?|mens|men|womens|women|beauty)\b|كريم|مكياج|عطر|شامبو|مرطب|واقي شمس/i,
+    pattern: /\b(nivea|vaseline|lip therapy|petroleum jelly|skincare|skin care|serum|lip liners?|lip pencils?|lip oils?|lip serums?|eyeshadow|eye shadows?|eyeshadow palettes?|brows?|eyebrows?|primers?|face primers?|skin tint|setting spray|lipstick|makeup|mascara|perfume|fragrance|fragrances|colognes?|shampoo|lotion|sunscreen|sun cream|spf ?\d*\+?|moisturizer|moisturiser|cleanser|foundation|eyeliner|deodorant|conditioner|conditioning|conditioning colou?r|clear pads?|toner pads?|calming pads?|peel pads?|hair colou?r|hair dye|face wash|aftershave|balm|masks?|sunglasses?|sunglass|screenglass|reading glasses|hair brush(?:es)?|hairbrush|detangling|combs?|toothpaste|toothbrush|mouthwash|interdental|dental brush(?:es)?|floss|shaving|razor|gillette|gillete|body wash|hand wash|handwash|hand soap|soaps?|scrubs?|body scrubs?|sugar scrubs?|aftersun|after sun|lip colou?r|lipcolor|hand cream|bb cream|cc cream|face cream|facecream|body cream|eye cream|night cream|day cream|bronzing|self tan|tanning|body oil|makeup remover|toner|contact lens(?:es)?|lens(?:es)?|shimmer|nail polish|nail enamel|nail varnish|pressed powder|eau de parfum|edp|make-up|makeup remover|grooming|trimmers?|geranium water|floral water|rose water|micellar|hair cream|hair oil|bond oil|hair mist|hair mists|body mist|body mists|concealer|concealers|lip gloss|lipgloss|lip glosses|blush|blushes|highlighter|highlighters|contour|bronzer|sanitary pads?|sanitary towels?|panty liners?|baby powder|face powder|loose powder|compact powder|palettes?|lighting edit|ambient lighting|anti-wrinkle|anti wrinkle|chest pads?|silicone pads?|waterpik|flosser|jet tips?|hair colou?r kits?|colou?r kits?|mens|men|womens|women|beauty)\b|كريم|مكياج|عطر|شامبو|مرطب|واقي شمس/i,
     // A camera lens is glass, not make-up; a fabric conditioner is laundry;
     // a swim mask is pool gear; air conditioning is an appliance.
     exclude: /\bcamera lens(es)?\b|\blens (?:protector|cap|hood)\b|\blens mods?\b|\bmacro lens\b|\bnikkor\b|\bzoom lens\b|\btelephoto\b|\bprime lens\b|\bwide angle lens\b|\blaundry\b|\bdetergent\b|\bfabric conditioner\b|\bfabric conditioning\b|\bair conditioning\b|\bswim (?:masks?|goggles?|caps?)\b|\bcartridges?\b|\blaserjet\b|\binkjet\b|\bprinters?\b|\btoner cartridges?\b|\bdish soap\b|\bdishwashing\b|\bsoap dispensers?\b|\bscrub brush(?:es)?\b|\bpaint primers?\b|\bwall primers?\b|\bwood primers?\b|\bmetal primers?\b|\bchisel tip\b|\btextliner\b|\bhighlighter pens?\b|\bpj masks?\b|\b(honey ?comb|with comb)\b/i,
@@ -179,7 +179,7 @@ const TITLE_RULES: readonly TitleRule[] = [
   },
   {
     slug: "personal-care",
-    pattern: /\b(massagers?|massage guns?|shoulder (?:and|&) neck massagers?)\b/i,
+    pattern: /\b(massagers?|massage guns?|shoulder (?:and|&) neck massagers?|sleep masks?)\b/i,
   },
   {
     slug: "stationery-books",
@@ -794,17 +794,26 @@ export function enrichItem(input: EnrichmentInput): EnrichmentResult {
   let category: CategoryDecision = "other";
   let categorySource: EnrichmentResult["categorySource"] = "other";
 
-  // Classification v2: a strong class in the title overrules a store
-  // department that disagrees with it (review findings 1-3: an ink cartridge
-  // in Jarir's office-supplies aisle, a heat-pump dryer in Xcite's Fashion
-  // default, a mouse in Taw9eel's storage-accessories bucket). The class is
-  // checked before the path so the wrong aisle cannot win.
+  // Classification v3: a strong class in the title may overrule a store
+  // department that disagrees with it only when the store path is a bucket, a
+  // tree default or missing (review findings 1-3: an ink cartridge in Jarir's
+  // broad office-supplies aisle, a heat-pump dryer in Xcite's Fashion
+  // default, a mouse in Taw9eel's storage-accessories bucket).
+  //
+  // A specific leaf decides the department, as the ticket's signal order
+  // says. The board's 2026-12-10 spot check found bare title words ("butter",
+  // "oil", "honey", "fresh", "zinc") vetoing a correct specific leaf: a hand
+  // cream in Boutiqaat's face-serums aisle became Grocery, a motor oil in
+  // ACE's hardware tree became Pantry, and a chocolate biscuit in Taw9eel's
+  // chocolate-candy leaf became Fashion. Inside a specific leaf the title
+  // still picks the subcategory, so a case in a phones leaf stays Phones.
   const strong = strongClassFromTitle(input.title);
   const strongDepartment = strong ? departmentOf(strong.slug) : null;
+  const pathDecides = !!store && !store.broad && !store.fromDefault;
 
   // A pet aisle is specific: a cheese treat or a pet shampoo is not food/hair.
   const storeIsPet = store?.category === "pets";
-  if (strong && strongDepartment && (!store || store.department !== strongDepartment) && !storeIsPet) {
+  if (strong && strongDepartment && !pathDecides && (!store || store.department !== strongDepartment) && !storeIsPet) {
     category = refine(strong.slug);
     categorySource = "title_rule";
   } else if (store && !store.broad && !store.fromDefault) {
