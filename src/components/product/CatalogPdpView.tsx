@@ -1,5 +1,11 @@
-"use client";
-
+/**
+ * The product page body. A SERVER component: it has no hooks and no handlers,
+ * and every interactive control it renders (ShareMenu, PdpActions,
+ * AlertButton, VariantPicker, the gallery and the chart) is its own client
+ * component. Marking it `"use client"` shipped the page's server-side imports
+ * — the retailer marks from results/view among them — to the browser for
+ * nothing.
+ */
 import { AlertButton, EmptyState, OfferRow, PriceHistoryChart, VariantPicker, type HistorySeries, type VariantGroup } from "@/components/ds";
 import { formatKwd, type Locale } from "@/components/ds/format";
 import { paymentMarks, type WarrantyKind } from "@/components/ds/OfferRow";

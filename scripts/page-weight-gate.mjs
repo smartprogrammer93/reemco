@@ -50,6 +50,7 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
+import { gzipSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -81,6 +82,16 @@ const RESULT_FILE = process.env.PAGE_WEIGHT_RESULT_FILE ?? path.join(REPO_ROOT, 
  * carries its own budget with ~10 % headroom over that measurement, so a
  * regression fails the build instead of riding a stale ceiling.
  *
+ * The gate also measures the client JavaScript a served document loads
+ * (same-origin chunks, raw and gzip) against a per-surface budget. The
+ * document bytes cannot see a component that drags a server module into the
+ * browser graph: the product page carried zod through `product/error.tsx` and
+ * `results/view` through `CatalogPdpView`'s `"use client"`, and the category
+ * and store pages carried the whole category view module through two URL
+ * helpers. Removing those cut the product page from 319,131 to 226,998 B gzip
+ * (raw 1,021,796 → 731,139) and the category page from 265,554 to 224,329 B
+ * gzip (raw 846,135 → 724,236); the budgets below hold those cuts.
+ *
  * This gate measures deterministic fixture routes, NOT the live shopper
  * document; state the route when reporting a pass so it is never implied to be
  * the live page.
@@ -97,11 +108,11 @@ export const SURFACES = [
   // gate had no DATABASE_URL); the real home renders 32 catalog cards and
   // measured 221 KB, so it was never a real budget. See README > Deploy gate —
   // page-weight budget.
-  { name: "home", path: "/", budgetBytes: Number(process.env.PAGE_WEIGHT_HOME_BYTES ?? 244_000) },
-  { name: "department", path: "/d/electronics", budgetBytes: Number(process.env.PAGE_WEIGHT_DEPARTMENT_BYTES ?? 106_000) },
-  { name: "category", path: "/d/electronics/phones", budgetBytes: Number(process.env.PAGE_WEIGHT_CATEGORY_BYTES ?? 116_000) },
-  { name: "results", path: RESULTS_PATH, budgetBytes: Number(process.env.PAGE_WEIGHT_RESULTS_BYTES ?? 176_000) },
-  { name: "product", path: "/product/iphone-17-pro-256gb", budgetBytes: Number(process.env.PAGE_WEIGHT_PRODUCT_BYTES ?? 115_000) },
+  { name: "home", path: "/", budgetBytes: Number(process.env.PAGE_WEIGHT_HOME_BYTES ?? 244_000), jsBudgetBytes: Number(process.env.PAGE_WEIGHT_HOME_JS_BYTES ?? 238_000) },
+  { name: "department", path: "/d/electronics", budgetBytes: Number(process.env.PAGE_WEIGHT_DEPARTMENT_BYTES ?? 106_000), jsBudgetBytes: Number(process.env.PAGE_WEIGHT_DEPARTMENT_JS_BYTES ?? 238_000) },
+  { name: "category", path: "/d/electronics/phones", budgetBytes: Number(process.env.PAGE_WEIGHT_CATEGORY_BYTES ?? 116_000), jsBudgetBytes: Number(process.env.PAGE_WEIGHT_CATEGORY_JS_BYTES ?? 252_000) },
+  { name: "results", path: RESULTS_PATH, budgetBytes: Number(process.env.PAGE_WEIGHT_RESULTS_BYTES ?? 176_000), jsBudgetBytes: Number(process.env.PAGE_WEIGHT_RESULTS_JS_BYTES ?? 278_000) },
+  { name: "product", path: "/product/iphone-17-pro-256gb", budgetBytes: Number(process.env.PAGE_WEIGHT_PRODUCT_BYTES ?? 115_000), jsBudgetBytes: Number(process.env.PAGE_WEIGHT_PRODUCT_JS_BYTES ?? 256_000) },
 ];
 /** The surface used by --document/--simulate-dup audits and the legacy env. */
 const DEFAULT_SURFACE = SURFACES.find((surface) => surface.name === "results");
@@ -314,6 +325,39 @@ function stylesheetLinksOf(html) {
   return refs;
 }
 
+/** The same-origin client chunks a served document loads. */
+function scriptSourcesOf(html) {
+  const refs = new Set();
+  const re = /<script\b[^>]*\bsrc\s*=\s*["']([^"']+)["'][^>]*>/gi;
+  let match;
+  while ((match = re.exec(html))) {
+    const src = match[1];
+    if (src.startsWith("/_next/")) refs.add(src);
+  }
+  return [...refs];
+}
+
+/**
+ * The page's client JavaScript, measured the way a browser loads it: every
+ * same-origin chunk the served document references, summed raw and gzip. The
+ * document budget cannot see a component that drags a server module (zod via
+ * metrics-events, results/view via the store marks) into the client graph;
+ * this can.
+ */
+async function jsWeightOf(base, html) {
+  const srcs = scriptSourcesOf(html);
+  let raw = 0;
+  let gzip = 0;
+  for (const src of srcs) {
+    const res = await fetch(`${base}${src}`, { signal: AbortSignal.timeout(30_000) });
+    if (!res.ok) continue;
+    const buf = Buffer.from(await res.arrayBuffer());
+    raw += buf.length;
+    gzip += gzipSync(buf, { level: 9 }).length;
+  }
+  return { chunks: srcs.length, raw, gzip };
+}
+
 /**
  * A fingerprint that survives the RSC text-chunk JSON escaping: take the first
  * slice of the app sheet that contains no character JSON escaping rewrites.
@@ -368,11 +412,16 @@ function analyse(html, { simulateDup = false } = {}) {
   };
 }
 
-function verdict(result, budgetBytes = DEFAULT_SURFACE.budgetBytes) {
+function verdict(result, budgetBytes = DEFAULT_SURFACE.budgetBytes, js = null, jsBudgetBytes = 0) {
   const problems = [];
   if (result.bytes > budgetBytes) {
     problems.push(
       `served document ${result.bytes} B exceeds the ${budgetBytes} B budget by ${result.bytes - budgetBytes} B`,
+    );
+  }
+  if (js && jsBudgetBytes > 0 && js.gzip > jsBudgetBytes) {
+    problems.push(
+      `page JS ${js.gzip} B gzip (${js.raw} B raw, ${js.chunks} chunks) exceeds the ${jsBudgetBytes} B budget by ${js.gzip - jsBudgetBytes} B`,
     );
   }
   if (result.delivery === "none") {
@@ -394,9 +443,10 @@ function verdict(result, budgetBytes = DEFAULT_SURFACE.budgetBytes) {
   return problems;
 }
 
-function record(result, problems, source, surface = DEFAULT_SURFACE) {
+function record(result, problems, source, surface = DEFAULT_SURFACE, js = null) {
   log(
     `PAGE_WEIGHT: surface=${surface.name} path=${surface.path} bytes=${result.bytes} budget=${surface.budgetBytes} ` +
+      `js_gzip_bytes=${js ? js.gzip : "n/a"} js_raw_bytes=${js ? js.raw : "n/a"} js_chunks=${js ? js.chunks : "n/a"} ` +
       `style_tags=${result.styleTags} ` +
       `app_sheet_bytes=${result.inlineSheetBytes} app_copies=${result.appCopies} delivery=${result.delivery} ` +
       `sheet_links=${result.sheetLinks} cards=${result.cards} ` +
@@ -417,6 +467,9 @@ function record(result, problems, source, surface = DEFAULT_SURFACE) {
           path: surface.path,
           bytes: result.bytes,
           budget: surface.budgetBytes,
+          js_gzip_bytes: js ? js.gzip : null,
+          js_raw_bytes: js ? js.raw : null,
+          js_chunks: js ? js.chunks : null,
           delivery: result.delivery,
           sheet_links: result.sheetLinks,
           inline_sheet_bytes: result.inlineSheetBytes,
@@ -439,8 +492,9 @@ function record(result, problems, source, surface = DEFAULT_SURFACE) {
 async function auditSurface(base, surface, simulateDup) {
   const html = await fetchDocument(base, surface.path);
   const result = analyse(html, { simulateDup });
-  const problems = verdict(result, surface.budgetBytes);
-  record(result, problems, base, surface);
+  const js = await jsWeightOf(base, html);
+  const problems = verdict(result, surface.budgetBytes, js, surface.jsBudgetBytes);
+  record(result, problems, base, surface, js);
   return { surface: surface.name, problems };
 }
 
