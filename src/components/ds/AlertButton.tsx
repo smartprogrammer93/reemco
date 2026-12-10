@@ -86,6 +86,7 @@ export function AlertButton({
             status?: string;
             kind?: string;
             targetPriceKwd?: string | null;
+            changePending?: boolean;
           } | null,
         ) => {
           if (cancelled) return;
@@ -93,7 +94,13 @@ export function AlertButton({
           if (!data?.ok) return;
           if (data.status === "confirmed" || data.status === "pending") {
             setState("created");
-            setNotice(data.status === "confirmed" ? t.alertConfirmed : t.alertPending);
+            setNotice(
+              data.changePending
+                ? t.alertPending
+                : data.status === "confirmed"
+                  ? t.alertConfirmed
+                  : t.alertPending,
+            );
             if (data.kind === "target_price") {
               setKind("target_price");
               if (data.targetPriceKwd) setTarget(String(data.targetPriceKwd));
@@ -157,7 +164,7 @@ export function AlertButton({
         }),
       });
       const data = (await res.json().catch(() => null)) as
-        | { ok?: boolean; status?: string; code?: string }
+        | { ok?: boolean; status?: string; code?: string; changePending?: boolean }
         | null;
       if (res.ok && data?.ok) {
         try {
@@ -166,7 +173,13 @@ export function AlertButton({
           // Not fatal: the alert exists on the server either way.
         }
         setState("created");
-        setNotice(data.status === "confirmed" ? t.alertConfirmed : t.alertPending);
+        setNotice(
+          data.changePending
+            ? t.alertPending
+            : data.status === "confirmed"
+              ? t.alertConfirmed
+              : t.alertPending,
+        );
         setOpen(false);
       } else if (res.status === 503) {
         setError(t.alertUnavailable);

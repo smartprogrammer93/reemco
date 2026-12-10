@@ -1,10 +1,12 @@
 /**
  * Alert subscriptions (plan §5.4).
  *
- * `POST` creates or edits the alert for one product and address and emails the
- * confirmation link. `GET` returns the state the product page's alert button
- * shows. Email is the only identity: no account, no signup flow beyond the
- * confirm link.
+ * `POST` creates an alert for one product and address and emails the
+ * confirmation link. It also requests a change: a pending row is edited
+ * directly, but a confirmed or unsubscribed row's live values are only staged
+ * and take effect when the person clicks the signed link. `GET` returns the
+ * state the product page's alert button shows. Email is the only identity: no
+ * account, no signup flow beyond the confirm link.
  *
  * `503` means this host cannot run alerts yet (no catalog database, no signing
  * secret, or no SMTP configuration); nothing is stored in that case.
@@ -94,6 +96,7 @@ export async function POST(request: Request) {
       ok: true,
       status: outcome.status,
       confirmEmailSent: outcome.confirmEmailSent,
+      changePending: outcome.changePending,
     });
   } catch (error) {
     return serverError(error);
