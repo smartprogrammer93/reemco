@@ -754,6 +754,8 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     baby: "broad",
     "supplements nutrition bars": "broad",
     "outdoor camping": "broad",
+    "first aid kit wound care": "medical-devices",
+    "hygiene essentials": "broad",
     pharmacy: "broad",
   },
   lulu: {
@@ -763,6 +765,7 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "dental health care": "personal-care",
     "vacuum cleaners": "vacuums-cleaning",
     "pc accessories": "electronics-accessories",
+    "health personal care": "broad",
     household: "broad",
   },
   boutiqaat: {
@@ -790,7 +793,7 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     sets: "broad",
     "gift sets": "broad",
     cufflinks: "watches-jewellery",
-    "fitness gear accessories": "sports",
+    "fitness gear accessories": "broad",
     clocks: "home-decor",
     kaftans: "fashion-women",
     "slides flip flops": "shoes",
@@ -800,6 +803,8 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     adapters: "electronics-accessories",
     chargers: "phones",
     robes: "fashion-women",
+    "hair straighteners flat irons": "hair",
+    "small appliances": "appliances",
     swimwear: "fashion-women",
   },
   "sultan-center": {
@@ -889,6 +894,11 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   blink: {
     "office supplies": "broad",
     "accessories chairs gaming zone": "furniture",
+  },
+  aivi: {
+    travel: "broad",
+    accessories: "broad",
+    nails: "makeup",
   },
 };
 

@@ -609,7 +609,7 @@ describe("live-sample regressions", () => {
     ["Pampers Ultimate Comfort Taped Diapers, Size 4, Mega Pack", "mother-baby"],
     ["Porodo LifeStyle Neck and Back Massager - Dark Grey", "personal-care"],
     ["سكرية مع ملعقة - أخضر", "kitchen-dining"],
-    ["Skid Fusion School Bus Play Tent, 668-75", "home"],
+    ["Skid Fusion School Bus Play Tent, 668-75", "toys-games"],
     ["Slim Fit Suspender Set With girls' Shorts 3-4", "fashion-kids"],
     ["Terminator 2 Way 3 m Universal Power Extension – White", "home"],
     ["Xiaomi Air Fryer 6.5L BHR084KGB White", "air-fryers"],
@@ -641,7 +641,7 @@ describe("reviewer sample classes", () => {
 
   it("keeps household linen, mops and remote-control toys in Home", () => {
     expect(categoryFromTitle("Smart Klean Pva Mop AD1000")).toBe("household");
-    expect(categoryFromTitle("Homewell Napkin Set, 4 PC, 40 x 40 cm, Olive Green")).toBe("home");
+    expect(categoryFromTitle("Homewell Napkin Set, 4 PC, 40 x 40 cm, Olive Green")).toBe("kitchen-dining");
     expect(categoryFromTitle("Somer Field King Fitted Sheet, 200 x 200+30 cm")).toBe("bedding-bath");
     expect(categoryFromTitle("Skid Fusion Remote Controlled 1:12 5512-13")).toBe("home");
     expect(categoryFromTitle("Passage Vi Room & linen Spray 400 ML")).toBe("home");
@@ -1612,6 +1612,36 @@ describe("Classification v7 — the CEO's live v56 review (2026-12-10)", () => {
       // The electronics-accessories fallback: bags and art supplies.
       ["Naturehike Camping Equipment Storage Bag 19.3L", "taw9eel", "outdoor-camping", "fashion"],
       ["Roco Acrylic Colour", "jarir-kw", "arts-crafts", "toys"],
+    ];
+    for (const [title, retailer, path, expected] of cases) {
+      expect(`${title} -> ${decide(title, retailer, path)}`).toBe(`${title} -> ${expected}`);
+    }
+  });
+});
+
+describe("Classification v8 — the fresh v57 read's store-leaf misses (2026-12-10)", () => {
+  const decide = (title: string, retailer: string | null, sourceCategory: string | null) => {
+    const result = enrich({ title, retailerSlug: retailer, retailerName: retailer, sourceCategory, brandField: null, gtin: null });
+    return departmentOf(result.category);
+  };
+
+  it("keeps a store leaf that names a different department out of its department", () => {
+    const cases: [string, string | null, string | null, string][] = [
+      ["Hair Straightener - Black", "boutiqaat", "hair-straighteners-flat-irons", "beauty-care"],
+      ["Yaz Contraceptives Tablets 28 Pieces", "taw9eel", "pharmacy", "pharmacy-health"],
+      ["Skid Fusion Girls Kids Play Tent 995-5020C", "lulu", "dolls-accessories", "toys"],
+      ["Danchetz Bottle - Pink", "aivi", "travel", "home-furniture"],
+      ["Gel Effect Top Coat 17", "aivi", "nails", "beauty-care"],
+      ["Bestway Queen Built-in Rechargeable Pump Tritech Air Mattress", "taw9eel", null, "home-furniture"],
+      ["Naturehike TB03-shimmer-TPU Wet And Dry Separation Waterproof Bag - 30L", "wibi", "outdoor-travel-bags", "fashion"],
+      ["Tang Orange Flavoured Drinking Powder Reduced Sugar 300 g", "lulu", null, "groceries"],
+      ["Frostlite Cooling Mini Makeup Fridge with LED Mirror - Pink", "boutiqaat", "small-appliances", "electronics"],
+      ["Silicone Sport Nike+ Band for Google Fitbit Air (Pack of 3)", "blink", "bands", "electronics"],
+      ["Black & Brown Steri-Strip 8 Pieces", "taw9eel", "first-aid-kit-wound-care", "pharmacy-health"],
+      ["Johnson & Johnson 24Hour Moisture Soft Cream 200 ml + 100 ml", "lulu", "grocery", "beauty-care"],
+      ["Chicco Sensitive Softener Sweet Talcum 1.5LT (0M+)", "taw9eel", "hygiene-essentials", "beauty-care"],
+      ["Slim Meal Prep Bag - Dark Grey", "boutiqaat", "fitness-gear-accessories", "fashion"],
+      ["Lux Perfumed Hand Wash Magical orchid 500 ml", "lulu", "health-personal-care", "beauty-care"],
     ];
     for (const [title, retailer, path, expected] of cases) {
       expect(`${title} -> ${decide(title, retailer, path)}`).toBe(`${title} -> ${expected}`);
