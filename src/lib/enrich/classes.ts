@@ -28,7 +28,7 @@ export interface ClassRule {
 export const WASHER_RE =
   /\b(washing\s?machine|washer|laundry machine|tumble dryers?|condenser dryers?|heat pump dryers?|heat-pump dryers?|dryers?)\b|غسالة/i;
 export const WASHER_EXCLUDE =
-  /\b(dishwashers?|pressure washers?|power washers?|window washers?|car washers?|bottle washers?|glass washers?|fruit washers?|vegetable washers?|washer fluids?|washer jets?|robot|washing powders?|washing liquids?|washing up|detergents?|fabric softeners?|dryer sheets?|dryer balls?|hair dryers?|hair stylers?|hand dryers?)\b|صحون/i;
+  /\b(dishwashers?|pressure washers?|power washers?|window washers?|car washers?|car wash(?:es|ing)?|car care|bottle washers?|glass washers?|fruit washers?|vegetable washers?|washer fluids?|washer jets?|robot|washing powders?|washing liquids?|washing up|detergents?|fabric softeners?|dryer sheets?|dryer balls?|hair dryers?|hair stylers?|hand dryers?)\b|صحون/i;
 
 /**
  * The strong classes, ordered from the most specific device to the most
@@ -64,8 +64,8 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
   },
   {
     slug: "laptops",
-    pattern: /\b(laptops?|note ?books?|notebooks?|macbooks?|chromebooks?|computers?|desktops?|all in ones?|imacs?|mac mini|mac studio|mac pro|monitors?|printers?|scanners?)\b|لابتوب|حاسوب/i,
-    exclude: /\b(notebook (?:a[45]|ruled|lined|grid|hardcover|softcover|wirebound|spiral)|notebook paper|composition notebook|exercise book|backpacks?|laptop bags?|laptop sleeves?|webcams?|ink|toner)\b/i,
+    pattern: /\b(laptops?|note ?books?|notebooks?|macbooks?|chromebooks?|computers?|desktops?|all in one (?:pcs?|computers?|desktops?)|imacs?|mac mini|mac studio|mac pro|monitors?|printers?|scanners?)\b|لابتوب|حاسوب/i,
+    exclude: /\b(notebook (?:a[45]|ruled|lined|grid|hardcover|softcover|wirebound|spiral)|notebook paper|composition notebook|exercise book|backpacks?|laptop bags?|laptop sleeves?|webcams?|ink|toner|seasonings?|soup|sauce|mixes?|spices?)\b/i,
   },
   {
     slug: "tablets",
@@ -75,7 +75,7 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
   {
     slug: "electronics-accessories",
     pattern: /\b(toner cartridges?|ink cartridges?|ink bottles?|ink|printers?|print supplies?|laserjet|deskjet|mice|mouse|keyboards?|mouse pads?|webcams?|routers?|mesh|modems?|switches?|network switches?|hubs?|card readers?|flash drives?|memory cards?|sd cards?|external ssds?|ssds?|hard drives?|power stations?|solar panels?|power strips?|extension leads?|surge protectors?|shredders?|cables?|charging cables?|sync cables?|usb cables?|mounts?|car mounts?|phone holders?|airtags?|air tags?|multi ?adaptors?|adaptors?|adapters?|batter(?:y|ies))\b/i,
-    exclude: /\b(mickey|minnie|swim|pool|character|plush|gaming chairs?|gaming desks?|switches? (?:for|cover)|light switches?|battery operated|battery-powered|batteries included|cable ties?|cable clips?|cable organizers?|zip ties?|cable locks?|bike locks?|padlocks?|locks?)\b/i,
+    exclude: /\b(mickey|minnie|swim|pool|character|plush|gaming chairs?|gaming desks?|switches? (?:for|cover)|light switches?|battery operated|battery-powered|batteries included|cable ties?|cable clips?|cable organizers?|zip ties?|cable locks?|bike locks?|padlocks?|locks?|ink colou?rs?|ballpoint|pens?|pencils?)\b/i,
   },
   {
     slug: "headphones",
@@ -192,7 +192,7 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
   {
     slug: "grocery",
     pattern: /\b(chips?|crisps?|potato chips?|chocolate|chocolates?|biscuits?|cookies?|candy|candies?|jelly|jellies|wafer|wafers|noodles?|ramen|pasta|instant noodles?|rice|flour|sugar|sweeteners?|stevia|tea|coffee|juice|cheese|yogurt|yoghurt|labneh|kefir|laban|bread|bakery|buns?|croissants?|dates?|nuts?|honey|jam|sauce|ketchup|mayonnaise|dressing|relish|oil|vinegar|cereal|cereals?|snacks?|frozen|fresh|meat|chicken|beef|lamb|mutton|fish|seafood|shrimp|prawns|eggs?|butter|milk powder|coconut milk|flat white)\b|رز|أرز|زيت|حليب|ماء|طحين|سكر|شاي|قهوة|تمر|فواكه|خضار/i,
-    exclude: /\b(tea tree|tea bags? (?:holder|box)|coffee table|coffee maker|coffee machine|milk frother|milk chocolate bar|gift cards?|vouchers?|cat food|dog food|pet food|kitten|puppy|pets?|stickers?|epoxy|decal|oud|attar|perfume oil|fragrance oil|essential oil|mct oil)\b/i,
+    exclude: /\b(tea tree|tea bags? (?:holder|box)|coffee table|coffee maker|coffee machine|milk frother|milk chocolate bar|gift cards?|vouchers?|cat food|dog food|pet food|kitten|puppy|pets?|stickers?|epoxy|decal|oud|attar|perfume oil|fragrance oil|essential oil|mct oil|lip therapy|petroleum jelly|vaseline)\b/i,
   },
 ];
 

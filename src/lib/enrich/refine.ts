@@ -44,7 +44,7 @@ const ELECTRONICS: readonly RefineRule[] = [
   rule("audio", /\b(speakers?|sound\s?bars?|loudspeakers?|microphones?|mics?|home audio|hi fi|hifi)\b|مكبر|صوتيات/i),
   rule("watches", /\b(watch(?:es)?|smartwatch(?:es)?|smart ?bands?|wearables?)\b|ساعة/i, /\b(watch bands?|watch straps?|bands? for|straps? for)\b/i),
   rule("appliances", /\b(dishwashers?|irons?|heaters?|humidifiers?|air purifiers?|water dispensers?|water coolers?|electric fans?|fans?|sewing machines?|hair dryers?|hair stylers?|hair straighteners?|straightners?|ice makers?|air filters?|hepa|range hoods?|hoods?|appliances?)\b|مكنسة|مكواة|صحون/i),
-  rule("electronics-accessories", /\b(cases?|covers?|screen protectors?|tempered glass|chargers?|charging cables?|usb cables?|cables?|power adapters?|adapters?|power ?banks?|hubs?|docks?|docking stations?|flash drives?|memory cards?|sd cards?|external ssds?|ssds?|hard drives?|keyboards?|mouse ?pads?|stands?|holders?|mounts?|selfie sticks?|stylus|tripods?|printers?|ink|toner|routers?|modems?|webcams?)\b|كفر|جراب|شاحن|كابل|وصلة|حامل/i),
+  rule("electronics-accessories", /\b(cases?|covers?|screen protectors?|tempered glass|chargers?|charging cables?|usb cables?|cables?|power adapters?|adapters?|power ?banks?|hubs?|docks?|docking stations?|flash drives?|memory cards?|sd cards?|external ssds?|ssds?|hard drives?|keyboards?|mouse ?pads?|stands?|holders?|mounts?|selfie sticks?|stylus|tripods?|printers?|ink|toner|routers?|modems?|webcams?)\b|كفر|جراب|شاحن|كابل|وصلة|حامل/i, /\b(ink colou?rs?|ballpoint|pens?|pencils?)\b/i),
 ];
 
 const HOME: readonly RefineRule[] = [

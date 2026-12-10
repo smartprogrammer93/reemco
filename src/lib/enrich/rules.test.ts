@@ -1403,3 +1403,60 @@ describe("Classification v2 — the review corpus (2026-12-09)", () => {
     }
   });
 });
+
+describe("Classification v3 — a specific store leaf beats a bare title word (2026-12-10)", () => {
+  const decide = (title: string, retailer: string | null, sourceCategory: string | null) => {
+    const result = enrich({ title, retailerSlug: retailer, retailerName: retailer, sourceCategory, brandField: null, gtin: null });
+    return departmentOf(result.category);
+  };
+
+  it("keeps a specific beauty, home or electronics leaf over a food/beauty homonym", () => {
+    const cases: [string, string | null, string | null, string][] = [
+      // The v51 stratified read's misses: bare title words vetoing a correct
+      // specific leaf. Each is a fixture so a fix for one homonym cannot move
+      // another.
+      ["Madagascar Centella Poremizing Fresh Ampoule - 50ml", "boutiqaat", "face-serums-treatments", "beauty-care"],
+      ["OSiS Curl Jam Curl Defining Gel - 300ml", "boutiqaat", "hair-styling", "beauty-care"],
+      ["Dear Me Body oil - 200ml", "boutiqaat", "body-oils", "beauty-care"],
+      ["NAJ.OLEARI Pink Butter Nourishing Hand & Nail Cream", "lulu", "hand-nail-cream", "beauty-care"],
+      ["Eva Collagen Deep Lines Filler For Mature Skin 50 ml", "lulu", "face-body-skincare", "beauty-care"],
+      ["Vaseline Lip Therapy Aloe Vera Petroleum Jelly 20 g", "lulu", null, "beauty-care"],
+      ["Murphy Fresh Scent Oil Soap Liquid 32 Oz", "ace-hardware", "floor-cleaners", "groceries"],
+      ["Honey-Can-Do Double Floating Wall Shelf, Black/Natural", "ace-hardware", "shelving-and-cabinets", "home-furniture"],
+      ["WATCO Gloss Clear Oil-Based Alkyd Wood Finish Lacquer Spray 11.25 oz", "ace-hardware", "general-purpose-spray-paints", "home-furniture"],
+      ["Ace Fixed Staple Hasp 1 3/4In (4.45Cm) Zinc", "ace-hardware", "hardware", "home-furniture"],
+      ["Maggi Magic Sarap All In One Seasoning 55 g", "lulu", "world-foods", "groceries"],
+      ["Casio Ergonomic Desktop Calculator", "taw9eel", "calculators-dictionaries", "toys"],
+      ["Gullon Zero Sugar Choco Ring Biscuit 128g", "taw9eel", "chocolate-candy", "groceries"],
+      ["Tea Set 12 Pieces", "taw9eel", "kitchen-dining", "home-furniture"],
+      ["Ezy Set of 6 Mesh File", "taw9eel", "writing-drawing", "toys"],
+      ["Al Muharraq Dates Lemon Pickle 750 g", "taw9eel", "groceries", "groceries"],
+      ["HP Toner 126A Toner Yellow", "xcite", "toner-cartridges", "electronics"],
+      ["Fender Debut Series Precision Bass Guitar, 037-9700-554 - Dakota Red", "xcite", "musical-instruments", "electronics"],
+      ["Pioneer Turntable PLX-500 Classic DJ - Black", "xcite", "dj-mixer-turntables", "electronics"],
+      ["Campingaz Party Grill 400 BBQ Grills, 2000035499 - Grey", "xcite", "bbq-grills", "home-furniture"],
+      ["Lofra Venere 90cm Ceramic Electric Hob", "xcite", "electric-stove-tops", "electronics"],
+      ["Waterman Perspective Executive Pen, Black/Blue Ink Color, Medium, Ballpoint", "jarir-kw", "office-supplies", "toys"],
+      ["Cozy Planner (Cozy Colouring) - Undated Monthly & Weekly Planner", "jarir-kw", "default-category", "toys"],
+      ["Florence Indoor Slippers - L-XL", "home-centre", "household-bathandlaundry-bathlinen-bathrobesandslippers-slippers", "fashion"],
+      ["Avalon High Heel Sandals - Blush", "aivi", "sandals", "fashion"],
+      ["Planet School Patches Set - 3 pcs", "boutiqaat", "fashion-accessories", "fashion"],
+      ["Beifa PP A4 Sheet Protectors, 25 pcs", "lulu", null, "toys"],
+      ["Philips Avent Breast Pump", "wibi", "baby-mommy-health-care", "pharmacy-health"],
+      ["Car Shampoo", "lulu", "car-care/car-washing", "home-furniture"],
+      ["NAN Infant Formula Stage 1", "lulu", "baby-food-drinks", "pharmacy-health"],
+      ["Kiddicare Size 4 Toddler Ultra Dry 16 Nappies 10 - 14 kg", "taw9eel", "diapers-wipes-potty", "pharmacy-health"],
+      ["BabyJoy Compressed Diamond Medium Size 3 Diapers 6-12 kg 68 Pcs", "taw9eel", "diapers-and-wipes", "pharmacy-health"],
+      ["Bestway13'1\" X 6'11\" X 32\"/4.00M X 2.11M X 81Cm Pool Set", "ace-hardware", "swimming-pools", "toys"],
+      ["Kdd Good For Me No Added Sugar Vanilla Ice Cream Cup", "sultan-center", "cups", "groceries"],
+      // The Arabic titles from the same read (Nest's own tree).
+      ["طقم ملاعق شاي نحل 6 قطع باللون الذهبي اللامع", "nest", "utensils", "home-furniture"],
+      ["جنطة باليد مصنوعة من الجلد باللون اوف وايت", "nest", "bags", "fashion"],
+      ["طقم فناجين قهوة عربية - رمادي", "nest", "istikana-finjan", "home-furniture"],
+      ["طقم كراكيش بوهو شاي وقهوة", "nest", "thermos-tassels", "home-furniture"],
+    ];
+    for (const [title, retailer, path, expected] of cases) {
+      expect(`${title} -> ${decide(title, retailer, path)}`).toBe(`${title} -> ${expected}`);
+    }
+  });
+});
