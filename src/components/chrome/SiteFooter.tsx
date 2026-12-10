@@ -32,7 +32,7 @@ export default function SiteFooter({
   const shop = shopperCopy(locale);
   const links = [
     { heading: t.colophonShop, items: [
-      { href: "/#categories", label: t.navCategories },
+      { href: "/#departments", label: t.navCategories },
       { href: "/deals", label: t.navDeals },
       { href: "/price-drops", label: t.footerPriceDrops },
       { href: "/wishlist", label: shop.navWishlist },

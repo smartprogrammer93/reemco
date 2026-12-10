@@ -111,6 +111,14 @@ jobs:
               DATABASE_URL="$GATE_DATABASE_URL" node scripts/gate-catalog.mjs
               DATABASE_URL="$GATE_DATABASE_URL" npm run migrate
               DATABASE_URL="$GATE_DATABASE_URL" npm run lcp
+          # Plan D3.3 — the phone chrome is a layout contract: a fixed tab bar
+          # with 44 px targets, a slim header and reserved bottom space at 360
+          # and 390 px, EN and AR. Reuses the build the LCP step just made.
+          - name: mobile-audit
+            run: |
+              DATABASE_URL="$GATE_DATABASE_URL" node scripts/gate-catalog.mjs
+              DATABASE_URL="$GATE_DATABASE_URL" npm run migrate
+              DATABASE_URL="$GATE_DATABASE_URL" npm run mobile-audit -- --skip-build
           # Boot the ingest worker the way production runs it: plain `node`
           # with type stripping, no bundler. With DATABASE_URL unset it must
           # reach the "DATABASE_URL is not set" fatal — that only happens after

@@ -588,3 +588,160 @@ html[lang="ar"] .sc-scope-pill {
     display: block;
   }
 }
+
+/* --------------------------------------------------- phone shopping chrome */
+/*
+ * Plan D3.3 — the phone layout is a shopping app, not a document: a slim
+ * sticky header (mark + search) and a fixed bottom tab bar, both mirroring
+ * from the document `dir` and padded for the device safe areas.
+ *
+ * The tab bar is 56 px of content above `env(safe-area-inset-bottom)`. It is
+ * hidden while a modal (filter sheet / menu dialog) is open and while the
+ * on-screen keyboard is up, and the page reserves its height so the footer
+ * and the last cards are never covered.
+ */
+.rc-tabbar {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  :root {
+    --rc-tabbar-block: 56px;
+  }
+
+  .rc-tabbar {
+    position: fixed;
+    inset-inline: 0;
+    inset-block-end: 0;
+    z-index: 45;
+    display: flex;
+    align-items: stretch;
+    background: var(--color-surface);
+    border-block-start: 1px solid var(--color-line);
+    padding-block-end: env(safe-area-inset-bottom);
+    box-shadow: 0 -2px 10px rgb(26 23 20 / 0.06);
+  }
+  .rc-tabbar[data-hidden="true"] {
+    display: none;
+  }
+  /* A modal owns the whole screen; the bar would sit under its scrim. */
+  body:has(dialog[open]) .rc-tabbar,
+  body:has(div[role="dialog"][aria-modal="true"]) .rc-tabbar {
+    display: none;
+  }
+
+  .rc-tabbar-item {
+    position: relative;
+    flex: 1 1 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-block-size: var(--rc-tabbar-block);
+    min-inline-size: 44px;
+    padding: 5px 4px;
+    color: var(--color-ink-muted);
+    font-family: var(--font-sans);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.2;
+    text-decoration: none;
+  }
+  .rc-tabbar-item svg {
+    inline-size: 22px;
+    block-size: 22px;
+    flex: none;
+  }
+  .rc-tabbar-item:hover {
+    color: var(--color-ink);
+  }
+  .rc-tabbar-item[aria-current="page"] {
+    color: var(--color-primary);
+  }
+  .rc-tabbar-item[aria-current="page"]::before {
+    content: "";
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline: 18px;
+    block-size: 2px;
+    border-radius: var(--radius-pill);
+    background: var(--color-primary);
+  }
+  .rc-tabbar-item[aria-current="page"] svg {
+    stroke-width: 2.1;
+  }
+  html[lang="ar"] .rc-tabbar-item {
+    font-family: var(--font-arabic);
+    font-size: 12px;
+  }
+
+  /* The page reserves the bar's height: the footer and the last cards stay
+   * reachable instead of ending under the fixed bar. */
+  main#main {
+    padding-block-end: calc(var(--rc-tabbar-block) + env(safe-area-inset-bottom));
+  }
+  .sc-footer {
+    margin-block-end: calc(var(--rc-tabbar-block) + env(safe-area-inset-bottom));
+  }
+
+  /* Slim header: one row, mark + search field, on every page that carries the
+   * header search. The wordmark moves out of the way so the field keeps the
+   * width a shopper needs to type; the mark alone is the lockup. */
+  .sc-header-inner,
+  .sc-header[data-search="false"] .sc-header-inner {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-block-size: 0;
+    max-inline-size: none;
+    padding-block: calc(6px + env(safe-area-inset-top));
+    padding-inline: var(--gutter-mobile);
+  }
+  .sc-brand {
+    gap: 0;
+  }
+  .sc-brand .sc-wordmark {
+    display: none;
+  }
+  .sc-mark {
+    inline-size: 30px;
+    block-size: 30px;
+  }
+  .sc-search {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+    max-inline-size: none;
+    margin-inline-start: 0;
+    block-size: 40px;
+    padding-inline: 10px;
+    gap: 6px;
+  }
+  /* 16 px stops iOS Safari zooming the page when the field takes focus. */
+  .sc-search input,
+  .sc-search input[type="search"] {
+    font-size: 16px;
+  }
+  .sc-search svg,
+  .sc-search-submit {
+    inline-size: 17px;
+    block-size: 17px;
+  }
+  .sc-scope-pill {
+    max-inline-size: 92px;
+    min-block-size: 26px;
+    padding-inline: 7px;
+    font-size: 11px;
+  }
+  html[lang="ar"] .sc-scope-pill {
+    font-size: 11.5px;
+  }
+  .sc-utils {
+    margin-inline-start: auto;
+  }
+  .sc-menu-btn {
+    display: grid;
+    inline-size: 40px;
+    block-size: 40px;
+  }
+}

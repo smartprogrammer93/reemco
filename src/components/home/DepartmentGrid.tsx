@@ -32,7 +32,11 @@ export async function DepartmentGrid({ locale }: { locale: Locale }) {
   ]);
   const storesBySlug = new Map(summaries.map((summary) => [summary.slug, summary.storeCount]));
   return (
-    <section aria-labelledby="home-departments-title" className="mt-5 pb-6 md:mt-6 md:pb-8">
+    <section
+      id="departments"
+      aria-labelledby="home-departments-title"
+      className="mt-5 scroll-mt-16 pb-6 md:mt-6 md:pb-8"
+    >
       <DepartmentArtSprite />
       <div className="flex flex-wrap items-end justify-between gap-2">
         <h2
