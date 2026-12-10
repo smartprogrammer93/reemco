@@ -205,7 +205,7 @@ const IMAGE_BATCH = 200;
 /** Downloads in flight. Each store's own cap still keeps its CDN polite; the
  *  pool covers the declared slots of every browser-only store at once, so the
  *  batch is not the barrier the browser rows used to be. */
-const IMAGE_CONCURRENCY = 28;
+const IMAGE_CONCURRENCY = 40;
 /** How often the transient (5xx/429/timeout) requeue runs. Blocked hosts and
  *  structural rows wait for the daily backfill instead of an hourly retry. */
 const IMAGE_REQUEUE_EVERY_MS = 15 * 60 * 1000;
