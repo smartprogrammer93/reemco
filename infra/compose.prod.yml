@@ -421,6 +421,14 @@ services:
     # caddy@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     # (caddy 2-alpine). Bump deliberately and record the new digest.
     image: caddy@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    # REEA-1919 — `--resume` boots the LAST RELOADED config on a restart or
+    # reboot: Caddy autosaves every `caddy reload` (the switch that deploy.sh
+    # performs) on the caddy-config volume, so the proxy comes back on the slot
+    # that is actually serving instead of this container's creation-time env,
+    # which goes stale as soon as the first deploy switches slots. With no
+    # autosave (a fresh host) Caddy logs it and falls back to the Caddyfile,
+    # whose {$REEMCO_APP_UPSTREAM} default is the cold-start `app:3000`.
+    command: ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile", "--resume"]
     environment:
       # Set in /etc/reemco/release.env. During standup use the box's public IP
       # (plain HTTP); at cutover switch to the real hostname (automatic TLS).
@@ -430,6 +438,8 @@ services:
       # running config on error) instead of a proxy restart. It comes from
       # /etc/reemco/image-tag.env, kept current by deploy.sh/rollback.sh; the
       # fallback keeps a plain `compose up` on an un-migrated host working.
+      # REEA-1919 — this env is only the cold-start fallback; after the first
+      # switch the persisted upstream is Caddy's autosave, loaded by --resume.
       REEMCO_APP_UPSTREAM: ${REEMCO_APP_UPSTREAM:-app:3000}
     # The official caddy:2-alpine image has no non-root user, but /usr/bin/caddy
     # carries cap_net_bind_service and a plain numeric uid works with

@@ -480,22 +480,36 @@ reconcile_stack() {
   reconcile_ingest "$(slot_tag "$slot")" || log "warning: ingest worker did not stay up"
 }
 
-# ensure_proxy_mounts — P1.1: a `caddy reload` cannot add a mount, so the proxy
-# must be recreated ONCE to attach the catalog image volume. Check the running
-# container's mounts rather than the rendered compose config: the upstream env
-# legitimately changes on every switch, and a full `compose up` would therefore
-# restart the edge on every deploy (a real serving gap).
-ensure_proxy_mounts() {
-  local proxy_cid dests
+# ensure_proxy_definition — P1.1 / REEA-1919: a `caddy reload` cannot add a
+# mount or change the container's command, so either one needs a recreate ONCE.
+# Check the RUNNING container against the declared compose definition rather
+# than running `compose up` on every deploy: the upstream env legitimately
+# changes on every switch, so a full `compose up` would restart the edge on
+# every deploy (a real serving gap).
+ensure_proxy_definition() {
+  local proxy_cid dests declared running
   proxy_cid=$(compose ps -q proxy 2>/dev/null | head -1)
   [ -n "$proxy_cid" ] || proxy_cid=$(docker ps -q --filter "label=com.docker.compose.service=proxy" | head -1)
   [ -n "$proxy_cid" ] || return 0
   dests=$(docker inspect --format '{{range .Mounts}}{{.Destination}} {{end}}' "$proxy_cid" 2>/dev/null || true)
   case " $dests " in
-    *" /srv/img "*) return 0 ;;
+    *" /srv/img "*) : ;;
+    *)
+      log "proxy has no /srv/img mount — recreating it to attach the catalog image volume"
+      compose up -d --no-deps proxy >>"$LOG" 2>&1 || log "warning: proxy did not converge"
+      return 0
+      ;;
   esac
-  log "proxy has no /srv/img mount — recreating it to attach the catalog image volume"
-  compose up -d --no-deps proxy >>"$LOG" 2>&1 || log "warning: proxy did not converge"
+  # REEA-1919 — the proxy must run with --resume (compose.prod.yml), so a
+  # restart or reboot resumes the last reloaded (active) upstream instead of
+  # the stale creation-time env. A command change needs a recreate, so converge
+  # it once here rather than restarting the edge on every deploy.
+  declared=$(compose config --format json 2>/dev/null | jq -c '.services.proxy.command // empty' 2>/dev/null || true)
+  running=$(docker inspect --format '{{json .Config.Cmd}}' "$proxy_cid" 2>/dev/null || true)
+  if [ -n "$declared" ] && [ "$declared" != "$running" ]; then
+    log "proxy command drifted from compose (running ${running:-none}, declared $declared) — recreating it once"
+    compose up -d --no-deps proxy >>"$LOG" 2>&1 || log "warning: proxy did not converge"
+  fi
 }
 
 # run_long <label> <command...> — run a slow compose step in the background and
@@ -791,10 +805,11 @@ fi
 write_state "$NEW_BLUE" "$NEW_GREEN" "$ACTIVE"
 
 ensure_volume_ownership
-# P1.1 — the proxy gains the catalog image volume; a mount needs a container
-# recreate, not a reload, so converge it before the slot switch. Caddy is back in
-# about a second, and the switch below still waits for the new slot to answer.
-ensure_proxy_mounts
+# P1.1 / REEA-1919 — the proxy gains the catalog image volume and runs with
+# --resume; a mount or command needs a container recreate, not a reload, so
+# converge it before the slot switch. Caddy is back in about a second, and the
+# switch below still waits for the new slot to answer.
+ensure_proxy_definition
 # P1.1 — the catalog database and image store converge before the app slot, so
 # an app that starts using DATABASE_URL never finds an empty address. Both are
 # idempotent and not shopper-facing: a failure logs instead of failing the
