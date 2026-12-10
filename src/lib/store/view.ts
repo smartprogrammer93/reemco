@@ -17,39 +17,73 @@ import {
   type CategoryView,
 } from "@/lib/category/view";
 import { localizedUpdatedFor } from "@/lib/relative-time";
-import { productCountPhrase, kuwaitStoreCountPhrase } from "@/lib/count-nouns";
+import { productCountPhrase } from "@/lib/count-nouns";
 import type { StoreListing } from "@/lib/catalog/store-read";
 import { departmentLabel } from "@/lib/department-copy";
 import type { Locale } from "@/lib/i18n";
 
 const copy = {
   en: {
-    countLine: (products: string, stores: string, freshness: string) =>
-      `${products} · ${stores} · ${freshness}`,
+    countLine: (products: string, freshness: string) => `${products} · ${freshness}`,
     hero: (name: string) => `Every product ${name} sells, compared at its own price.`,
     scoped: (name: string, department: string) => `${name} · ${department}`,
     cheapestTitle: (name: string) => `Cheapest at ${name}`,
     departmentsTitle: (name: string) => `Departments ${name} sells in`,
     delivery: (fee: string) => `Delivery from KD ${fee}`,
+    deliveryFree: "Free delivery on some offers",
     deliveryUnknown: "Delivery fee stated at checkout",
     payments: (list: string) => `Pays with ${list}`,
     official: "Official-agent warranty on some offers",
     noDepartments: "This store does not yet meet the 50-product department rule.",
   },
   ar: {
-    countLine: (products: string, stores: string, freshness: string) =>
-      `${products} · ${stores} · ${freshness}`,
+    countLine: (products: string, freshness: string) => `${products} · ${freshness}`,
     hero: (name: string) => `كل منتجات ${name} بأسعارها لدى المتجر.`,
     scoped: (name: string, department: string) => `${name} · ${department}`,
     cheapestTitle: (name: string) => `الأرخص لدى ${name}`,
     departmentsTitle: (name: string) => `الأقسام التي يبيعها ${name}`,
     delivery: (fee: string) => `التوصيل من ${fee} د.ك`,
+    deliveryFree: "توصيل مجاني على بعض العروض",
     deliveryUnknown: "رسوم التوصيل تظهر عند الدفع",
     payments: (list: string) => `الدفع عبر ${list}`,
     official: "ضمان الوكيل الرسمي على بعض العروض",
     noDepartments: "لم يستوفِ هذا المتجر قاعدة الـ 50 منتجًا لكل قسم بعد.",
   },
 } as const;
+
+const PAYMENT_LABELS: Record<string, string> = {
+  knet: "KNET",
+  apple_pay: "Apple Pay",
+  applepay: "Apple Pay",
+  google_pay: "Google Pay",
+  card: "Card",
+  credit_card: "Credit card",
+  visa: "Visa",
+  mastercard: "Mastercard",
+  mada: "mada",
+  tabby: "Tabby",
+  tamara: "Tamara",
+  taly: "Taly",
+  deema: "Deema",
+  cod: "Cash on delivery",
+  cash: "Cash",
+  bank_transfer: "Bank transfer",
+  stc_pay: "STC Pay",
+};
+
+/** "apple_pay" → "Apple Pay"; a value the source already spells ("Apple Pay")
+ *  is kept, and an unknown slug is title-cased, never raw. */
+function paymentLabel(value: string): string {
+  const raw = value.trim();
+  const key = raw.toLowerCase();
+  if (PAYMENT_LABELS[key]) return PAYMENT_LABELS[key];
+  if (/\s/.test(raw) || /[A-Z]/.test(raw)) return raw;
+  return key
+    .split(/[_-]+/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
+}
 
 export interface StoreView extends CategoryView {
   /** The store's own header facts, for the page header. */
@@ -117,12 +151,16 @@ export function buildStoreView(
   const name = departmentName
     ? t.scoped(read.profile.name, departmentName)
     : read.profile.name;
-  const storeLabel = kuwaitStoreCountPhrase(stores.size, locale);
   const deliveryLine =
-    read.profile.deliveryFromKwd !== null
-      ? t.delivery(Number(read.profile.deliveryFromKwd).toFixed(3))
-      : t.deliveryUnknown;
-  const paymentsLine = read.profile.payments.length > 0 ? t.payments(read.profile.payments.join(" · ")) : null;
+    read.profile.deliveryFromKwd === null
+      ? t.deliveryUnknown
+      : Number(read.profile.deliveryFromKwd) === 0
+        ? t.deliveryFree
+        : t.delivery(Number(read.profile.deliveryFromKwd).toFixed(3));
+  const paymentsLine =
+    read.profile.payments.length > 0
+      ? t.payments(read.profile.payments.map(paymentLabel).join(" · "))
+      : null;
 
   return {
     slug: read.profile.slug,
@@ -153,7 +191,6 @@ export function buildStoreView(
           : read.total,
         locale,
       ),
-      storeLabel,
       freshnessLabel ?? (locale === "ar" ? "الآن" : "just now"),
     ),
     freshnessLabel,
