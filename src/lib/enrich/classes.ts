@@ -75,7 +75,7 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
   {
     slug: "tablets",
     pattern: /\b(ipads?|tablets?|galaxy tabs?|matepads?|tab [a-z]?\d+|tab|pencil tips?|apple pencil|stylus|styluses?)\b|تابلت/i,
-    exclude: /\b(medicine tablets?|vitamin tablets?|tablet cases?|tablet covers?|tablet holders?|\d+\s?mg\b|\d+\s?tablets?\b|\btab\b)\b/i,
+    exclude: /\b(medicine tablets?|vitamin tablets?|contraceptives?|tablet cases?|tablet covers?|tablet holders?|\d+\s?mg\b|\d+\s?tablets?\b|\btab\b)\b/i,
   },
   {
     slug: "electronics-accessories",
@@ -117,7 +117,7 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
   },
   {
     slug: "bags",
-    pattern: /\b(backpacks?|school bags?|laptop bags?|laptop sleeves?|laptop cases?|laptop briefcases?|handbags?|purses?|clutch(?:es)?|totes?|duffels?|luggage|suitcases?|trolleys?|trollys?|trollies?|wallets?|sleeves?|storage bags?|camping bags?|equipment bags?)\b/i,
+    pattern: /\b(backpacks?|school bags?|laptop bags?|laptop sleeves?|laptop cases?|laptop briefcases?|handbags?|purses?|clutch(?:es)?|totes?|duffels?|luggage|suitcases?|trolleys?|trollys?|trollies?|wallets?|sleeves?|storage bags?|camping bags?|equipment bags?|waterproof bags?|meal prep bags?|toiletry bags?)\b/i,
     exclude: /\b(camera bags?|golf bags?|sleeping bags?|luggage scales?|weighing scales?|ride ?on|ride-on)\b/i,
   },
   {
@@ -143,7 +143,7 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
   {
     slug: "makeup",
     pattern: /\b(lipsticks?|lip gloss|lip glazes?|lip glaze oil|lip oils?|lip balms?|lip colou?rs?|powder|compact powder|loose powder|pressed powder|nail polish|nail polish removers?|bronzers?|kajal|lip liners?|lip pencils?|mascara|foundation|eyeshadow|eye shadows?|eyeliner|kohl|blush|concealer|highlighter|makeup|make-up|palettes?)\b|مكياج/i,
-    exclude: /\b(highlighter pens?|stick pens?|pen highlighters?|nail polish removers? spray|washing powders?|powder detergents?|protein powders?|baking powders?|cocoa powders?|chilli powders?|milk powders?|curry powders?|spice powders?)\b/i,
+    exclude: /\b(highlighter pens?|stick pens?|pen highlighters?|nail polish removers? spray|washing powders?|powder detergents?|protein powders?|baking powders?|cocoa powders?|chilli powders?|milk powders?|curry powders?|spice powders?|drinking powders?|drink powders?)\b/i,
   },
   {
     slug: "personal-care",
