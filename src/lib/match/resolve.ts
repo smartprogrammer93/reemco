@@ -350,12 +350,34 @@ export function statesSizeOrPackAxis(attrs: MatchAttributes): boolean {
 }
 
 /**
+ * True when the item states a MODEL code that disagrees with the product's.
+ * `identityConflict` deliberately leaves model codes out (the tuple compares
+ * them), but a model code that came from the source's own field names the
+ * product: SDCZ74 (USB 3.1) is not SDCZ75 (USB Type-C). The containment rule
+ * still reconciles a regional suffix, so only a real code difference blocks.
+ */
+function modelCodeConflict(
+  incoming: MatchIdentity[],
+  existing: { kind: string; normalized: string }[],
+): boolean {
+  const inValues = incoming
+    .filter((identity) => identity.scope === "global" && identity.kind === "model")
+    .map((identity) => identity.normalized);
+  if (inValues.length === 0) return false;
+  const exValues = existing.filter((row) => row.kind === "model").map((row) => row.normalized);
+  if (exValues.length === 0) return false;
+  return !inValues.some((value) => exValues.some((other) => codesAgree(value, other)));
+}
+
+/**
  * The conflict gate for a title-agreement join. A GTIN conflict always blocks:
  * one GTIN is one exact trade item, pack size included, and the title parser
- * can only refuse a join on an axis it reads. An MPN or part-number conflict
- * is relaxed only when the titles agree AND both state a size or pack axis —
- * the sizes are known and equal, so the code difference is a regional or
- * retailer suffix, not a different sellable unit.
+ * can only refuse a join on an axis it reads. A MODEL code conflict is
+ * decisive too: the code names the product (SDCZ74 USB 3.1 is not SDCZ75
+ * USB-C), and the regional-suffix case already agrees through `codesAgree`.
+ * An MPN or part-number conflict is relaxed only when the titles agree AND
+ * both state a size or pack axis — the sizes are known and equal, so the code
+ * difference is a regional or retailer suffix, not a different sellable unit.
  */
 export function identityConflictBlocks(
   incoming: MatchIdentity[],
@@ -364,7 +386,11 @@ export function identityConflictBlocks(
   b: MatchAttributes,
 ): boolean {
   if (identityConflict(incoming.filter((identity) => identity.kind === "gtin"), existing)) return true;
-  if (!identityConflict(incoming.filter((identity) => identity.kind !== "gtin"), existing)) return false;
+  if (modelCodeConflict(incoming, existing)) return true;
+  const suffixKinds = incoming.filter(
+    (identity) => identity.kind !== "gtin" && identity.kind !== "model",
+  );
+  if (!identityConflict(suffixKinds, existing)) return false;
   return !(sameSkuForCatalog(a, b) && statesSizeOrPackAxis(a) && statesSizeOrPackAxis(b));
 }
 

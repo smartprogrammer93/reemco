@@ -30,7 +30,7 @@ import {
   sameSkuCompatible,
 } from "@/lib/collect/canonical-product";
 import { categoryGuardAllows, deviceCategoryOf } from "@/lib/collect/category-guard";
-import { productJobOf } from "@/lib/match/variant";
+import { familyKeyOf, productJobOf, variantAxesOf } from "@/lib/match/variant";
 import { matchableTitle } from "@/lib/match/normalize";
 import { isAccessoryTitle } from "@/lib/relevance";
 
@@ -225,7 +225,13 @@ function modelFamilyConflict(aTitle: string, bTitle: string): boolean {
       if (aBare || bBare) return true;
     }
   } else if (a.modelLine !== "" && b.modelLine !== "" && !lineCompatible(a.modelLine, b.modelLine)) {
-    return true;
+    // REEA-1889 — a descriptive model line ("Ultra Portable" vs "Wireless
+    // Portable") is not a model difference when both titles share the series
+    // family their own code names ("go4"). A colour sibling with a live offer
+    // must still reach its family card. Two real model heads still differ.
+    const aFamily = familyKeyOf(variantAxesOf(aTitle));
+    const bFamily = familyKeyOf(variantAxesOf(bTitle));
+    if (aFamily === "" || aFamily !== bFamily) return true;
   }
   const aFamily = familyTokens(aTitle);
   const bFamily = familyTokens(bTitle);

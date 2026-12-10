@@ -88,10 +88,15 @@ async function familyOf(productId: string): Promise<string | null> {
 }
 
 describe("a family needs a model head", () => {
-  it("has no family key when the model line is only a colour", () => {
-    expect(familyKeyOf(variantAxesOf("UGREEN HITUNE MAX5 HP202 WHITE"))).toBe("");
-    expect(familyKeyOf(variantAxesOf("Motorola G47 Pink"))).toBe("");
+  it("keys a descriptive-only model line on its series code, or gives no family", () => {
+    // "… White" is a colour, not a model; the title still prints a real series
+    // code, which is what the family can be keyed on.
+    expect(familyHeadOf(variantAxesOf("UGREEN HITUNE MAX5 HP202 WHITE"))).toBe("");
+    expect(familyKeyOf(variantAxesOf("UGREEN HITUNE MAX5 HP202 WHITE"))).toBe("hp|max5");
+    expect(familyKeyOf(variantAxesOf("Motorola G47 Pink"))).toBe("motorola|g47");
+    // No model head and no series code: no family at all.
     expect(familyHeadOf(variantAxesOf("Tangle Teezer BS-HP-010316 - White"))).toBe("");
+    expect(familyKeyOf(variantAxesOf("Tangle Teezer BS-HP-010316 - White"))).toBe("");
   });
 
   it("keeps a real model head", () => {
@@ -167,8 +172,9 @@ describe("repairFamilies", () => {
   });
 
   it("dissolves a family whose head has no model evidence", async () => {
-    const head = await store(blinkId, raw("UGREEN HITUNE MAX5 HP202 WHITE"));
-    const variant = await store(quadraId, raw("UGREEN HITUNE MAX5 HP202 BLACK"));
+    // No model head and no series code: this title has no family to offer.
+    const head = await store(blinkId, raw("Tangle Teezer BS-HP-010316 - White"));
+    const variant = await store(quadraId, raw("Tangle Teezer BS-HP-010316 - Black"));
     // Two colourways of a title with no model head were linked by the old gate.
     await db.query("update products set family_id = $1 where id = $2", [head.productId, variant.productId]);
     await repairFamilies(db, {});

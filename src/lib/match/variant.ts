@@ -77,6 +77,9 @@ export interface VariantAxes {
   set: boolean;
   /** The currency denomination the title states ("50sar"), or "". */
   denomination: string;
+  /** The first letters+digits model code the title prints ("go4", "a17"),
+   *  used as the family head when the model line is descriptive only. */
+  series: string;
 }
 
 /** Colour words retailers use as a standalone colourway name. The canonical
@@ -574,25 +577,39 @@ export function variantAxesOf(title: string, sourceBrand?: string): VariantAxes 
     generation: generationOf(folded),
     set: setOf(folded),
     denomination: denominationOf(folded),
+    series: seriesOf(folded),
   };
 }
 
-/** Words that name a shelf or a listing tail, not a model: a family keyed on
- *  one of them groups unrelated products ("… White", "… 3 pcs"). */
+/** The first letters+digits model code a title prints ("go4", "a17"), or "". */
+const SERIES_RE = /^[a-z]{1,8}\d+[a-z0-9]*$/;
+
+function seriesOf(title: string): string {
+  for (const token of canonicalTokens(title)) {
+    if (token.length < 3) continue;
+    if (!SERIES_RE.test(token)) continue;
+    return token;
+  }
+  return "";
+}
+
+/** Words that name a shelf, a listing tail or a descriptive adjective, not a
+ *  model: a family keyed on one of them groups unrelated products
+ *  ("… White", "… 3 pcs", "… Ultra Portable"). */
 const GENERIC_HEADS = new Set([
   "set", "pack", "pcs", "piece", "pieces", "new", "edition", "bundle", "combo",
   "original", "genuine", "imported", "offer", "value", "size", "inch", "mm",
+  "ultra", "portable", "wireless", "bluetooth", "smart", "digital",
 ]);
 
 /** The model head a family can be keyed on, or "": the first model token that
  *  is not the brand, a colour, a unit or a generic word. A title whose model
- *  line is only a colour ("… White") has no family. */
+ *  line is only a colour ("… White") has no head. */
 export function familyHeadOf(axes: VariantAxes): string {
   const tokens = axes.modelLine
     .split(" ")
     .filter((token) => token !== "" && token !== axes.colour && !isColourToken(token));
-  const head = tokens[0] ?? "";
-  if (head.length < 2 || GENERIC_HEADS.has(head)) return "";
+  const head = tokens.find((token) => token.length >= 2 && !GENERIC_HEADS.has(token)) ?? "";
   return head;
 }
 
@@ -600,11 +617,21 @@ export function familyHeadOf(axes: VariantAxes): string {
  *  deliberately absent, so its colourways share the family.
  *
  *  REEA-1890 — a title with no model head (the model line is only a colour or
- *  a unit, "… White") has NO family. Keying it on the brand alone grouped a
- *  Motorola, a Samsung and a hair dryer under one "pink" family. */
+ *  a descriptive adjective, "… White", "… Ultra Portable") falls back to the
+ *  letters+digits series code the title prints ("JBL Go 4" → "go4"): the
+ *  "Wireless Portable – White" sibling shares that code with the "Ultra
+ *  Portable" one, so a colour variant with a live offer is reachable from its
+ *  family's card. A title with neither has NO family; keying it on the brand
+ *  alone grouped a Motorola, a Samsung and a hair dryer under one "pink". */
 export function familyKeyOf(axes: VariantAxes): string {
-  if (familyHeadOf(axes) === "") return "";
-  return [axes.brand, axes.modelLine, axes.platform].filter((value) => value !== "").join("|");
+  const head = familyHeadOf(axes);
+  if (head !== "") {
+    return [axes.brand, axes.modelLine, axes.platform].filter((value) => value !== "").join("|");
+  }
+  if (axes.series !== "") {
+    return [axes.brand, axes.series, axes.platform].filter((value) => value !== "").join("|");
+  }
+  return "";
 }
 
 /** The sellable variant inside that family. */
