@@ -10,6 +10,7 @@ import { AlertButton, EmptyState, OfferRow, PriceHistoryChart, VariantPicker, ty
 import { formatKwd, type Locale } from "@/components/ds/format";
 import { paymentMarks, type WarrantyKind } from "@/components/ds/OfferRow";
 import PdpActions from "@/components/product/PdpActions";
+import { PdpStickyBar } from "@/components/product/PdpStickyBar";
 import { CatalogGallery, type GalleryShot } from "@/components/product/CatalogGallery";
 import ShareMenu from "@/components/ShareMenu";
 import { categoryArtOf } from "@/lib/category-art";
@@ -141,7 +142,7 @@ function Buybox({
           ? copy.warrantyGrey
           : copy.warrantyUnknown;
   return (
-    <section className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-3 shadow-e1 md:gap-3 md:p-4" aria-labelledby="pdp-buybox">
+    <section id="pdp-buybox-card" className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-3 shadow-e1 md:gap-3 md:p-4" aria-labelledby="pdp-buybox">
       <h2 id="pdp-buybox" className="text-[12.5px] font-semibold text-ink-subtle">
         {best.inStock ? copy.bestTotal : copy.bestTotalLastSeen}
       </h2>
@@ -635,6 +636,15 @@ export function CatalogPdpView({
       ) : (
         <Offers detail={selected.detail} locale={locale} nowMs={nowMs} copy={copy} probe={probe} />
       )}
+
+      {best ? (
+        <PdpStickyBar
+          targetId="pdp-buybox-card"
+          price={formatKwd(Number(best.totalKwd), locale)}
+          href={offerHref(best, probe)}
+          label={copy.goToStore}
+        />
+      ) : null}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.45fr_.55fr] lg:items-start">
         <History history={selected.history} locale={locale} copy={copy} />

@@ -111,75 +111,6 @@ export default async function DepartmentPage({ params }: { params: DepartmentPar
         </p>
       </header>
 
-      <form
-        action={localeHref(locale, "/results")}
-        method="get"
-        role="search"
-        className="mt-4 flex w-full max-w-[560px] items-center gap-2"
-      >
-        <input type="hidden" name="dept" value={slug} />
-        <input
-          type="search"
-          name="q"
-          placeholder={departmentText(copy.searchIn, { name })}
-          aria-label={departmentText(copy.searchIn, { name })}
-          className="min-w-0 flex-1 rounded-full border border-line bg-surface px-4 py-2.5 text-[14px] text-ink outline-none focus:border-brand-600"
-        />
-        <button
-          type="submit"
-          className="rounded-full bg-brand-700 px-4 py-2.5 text-[14px] font-medium text-white"
-        >
-          {locale === "ar" ? "ابحث" : "Search"}
-        </button>
-      </form>
-
-      {read.subcategories.length > 0 ? (
-        <section className="mt-8" aria-labelledby="department-categories">
-          <h2 id="department-categories" className="text-[18px] font-semibold text-ink md:text-[20px]">
-            {copy.subcategories}
-          </h2>
-          <ul className="mt-3 grid list-none grid-cols-2 gap-3 p-0 md:grid-cols-4">
-            {read.subcategories.map((category) => (
-              <li key={category.slug}>
-                <LocaleLink
-                  href={departmentCategoryHref(slug, category.slug)}
-                  className="flex min-h-[72px] flex-col justify-between rounded-xl border border-line bg-surface p-3 hover:border-brand-600"
-                >
-                  <span className="text-[14px] font-medium text-ink">
-                    {locale === "ar" ? (category.nameAr ?? category.nameEn) : category.nameEn}
-                  </span>
-                  <span className="text-[12px] text-ink-subtle">{count(category.count)}</span>
-                </LocaleLink>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-
-      {read.majorStores.length > 0 ? (
-        <section className="mt-8" aria-labelledby="department-stores">
-          <h2 id="department-stores" className="text-[18px] font-semibold text-ink md:text-[20px]">
-            {departmentText(copy.majorStores, { name })}
-          </h2>
-          <ul className="mt-3 flex list-none flex-wrap gap-2 p-0">
-            {read.majorStores.map((store) => (
-              <li key={store.slug}>
-                <LocaleLink
-                  href={`${localeHref(locale, `/store/${encodeURIComponent(store.slug)}`)}?dept=${slug}`}
-                  className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1.5 text-[13px] text-ink hover:border-brand-600"
-                >
-                  <span>{store.name}</span>
-                  {/* The catalog's product count in this department. The chip
-                      opens the store page scoped to this department, which
-                      states the same number. */}
-                  <span className="numeric text-ink-subtle">{count(store.productCount)}</span>
-                </LocaleLink>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-
       {read.deals.length > 0 ? (
         <section className="mt-8" aria-labelledby="department-deals">
           <h2 id="department-deals" className="text-[18px] font-semibold text-ink md:text-[20px]">
@@ -254,6 +185,55 @@ export default async function DepartmentPage({ params }: { params: DepartmentPar
           </SwipeRow>
         </section>
       ) : null}
+
+
+      {read.subcategories.length > 0 ? (
+        <section className="mt-8" aria-labelledby="department-categories">
+          <h2 id="department-categories" className="text-[18px] font-semibold text-ink md:text-[20px]">
+            {copy.subcategories}
+          </h2>
+          <ul className="mt-3 grid list-none grid-cols-2 gap-3 p-0 md:grid-cols-4">
+            {read.subcategories.map((category) => (
+              <li key={category.slug}>
+                <LocaleLink
+                  href={departmentCategoryHref(slug, category.slug)}
+                  className="flex min-h-[72px] flex-col justify-between rounded-xl border border-line bg-surface p-3 hover:border-brand-600"
+                >
+                  <span className="text-[14px] font-medium text-ink">
+                    {locale === "ar" ? (category.nameAr ?? category.nameEn) : category.nameEn}
+                  </span>
+                  <span className="text-[12px] text-ink-subtle">{count(category.count)}</span>
+                </LocaleLink>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {read.majorStores.length > 0 ? (
+        <section className="mt-8" aria-labelledby="department-stores">
+          <h2 id="department-stores" className="text-[18px] font-semibold text-ink md:text-[20px]">
+            {departmentText(copy.majorStores, { name })}
+          </h2>
+          <ul className="mt-3 flex list-none flex-wrap gap-2 p-0">
+            {read.majorStores.map((store) => (
+              <li key={store.slug}>
+                <LocaleLink
+                  href={`${localeHref(locale, `/store/${encodeURIComponent(store.slug)}`)}?dept=${slug}`}
+                  className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1.5 text-[13px] text-ink hover:border-brand-600"
+                >
+                  <span>{store.name}</span>
+                  {/* The catalog's product count in this department. The chip
+                      opens the store page scoped to this department, which
+                      states the same number. */}
+                  <span className="numeric text-ink-subtle">{count(store.productCount)}</span>
+                </LocaleLink>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
 
       <nav aria-label={copy.allDepartments} className="mt-10 text-[13px]">
         <LocaleLink href="/" className="text-brand-700 hover:underline dark:text-brand-300">
