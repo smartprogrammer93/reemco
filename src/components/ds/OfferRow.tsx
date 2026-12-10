@@ -79,11 +79,19 @@ export interface OfferPromotionNote {
 
 /**
  * OfferRow — PDP offers table, sorted by total = price + delivery.
+ *
+ * Desktop: the design spec's four columns, with the total, its breakdown,
+ * warranty, payment marks and a store CTA on every row.
+ *
+ * Phone (plan D3.3 item 3): a compact 80 px row — tile, store, warranty and
+ * stock badges, delivery · ETA, then the total and a chevron — and the whole
+ * row opens the store. Payment marks, "Checked …", card/coupon terms and the
+ * unit price move into a per-row disclosure, so twelve offers stop costing
+ * ~3,300 px. Only the best offer keeps the full-width green CTA.
+ *
  * The total is always shown with its breakdown: a delivery fee is never hidden
  * and "free" is a value, not an empty cell. Warranty stays visible even on the
- * cheapest row, with a one-sentence explanation on the badge. An unknown
- * delivery fee is stated as "at checkout" rather than shown as zero. Card and
- * coupon savings appear on the row they apply to, linked to their source.
+ * cheapest row. Kuwait only, KWD only.
  */
 export function OfferRow({
   locale,
@@ -104,7 +112,7 @@ export function OfferRow({
   unitPrice,
 }: {
   locale: Locale;
-  store: { name: string; markSrc?: string };
+  store: { name: string; markSrc?: string; tileSrc?: string };
   total: number;
   price: number;
   /** null means the store does not state a delivery fee. */
@@ -158,34 +166,183 @@ export function OfferRow({
   const stockCopy = stock === "out" ? t.out : stock === "low" ? t.low : t.in;
   const cta = ctaLabel ?? t.cta;
   const warrantyNote = locale === "ar" ? w.noteAr : w.noteEn;
+  const warrantyLabel = locale === "ar" ? w.ar : w.en;
+  const rowLabel = `${store.name} — ${formatKwd(total, locale)}`;
+  const deliveryLine =
+    delivery === null ? (
+      t.feeAtCheckout
+    ) : delivery > 0 ? (
+      <>
+        <bdi dir="ltr">{deliveryFee}</bdi> {t.delivery}
+      </>
+    ) : (
+      t.free
+    );
+  const hasDetail =
+    payments.length > 0 || Boolean(checkedLabel) || promotions.length > 0 || Boolean(unitPrice);
 
   return (
     <article
-      className={`grid gap-3 rounded-lg border bg-surface p-3.5 md:grid-cols-[1.05fr_.6fr_.95fr_auto] md:items-center ${
-        best ? "border-brand-500 ring-1 ring-brand-100" : "border-line"
+      className={`relative border-b border-line bg-surface md:grid md:grid-cols-[1.05fr_.6fr_.95fr_auto] md:items-center md:gap-3 md:rounded-lg md:border md:p-3.5 ${
+        best ? "md:border-brand-500 md:ring-1 md:ring-brand-100" : ""
       }`}
       data-offer-warranty={warranty}
+      data-offer-total={formatKwd(total, locale)}
       data-offer-stale={stale || undefined}
     >
-      <div className="flex min-w-0 flex-col gap-1.5">
+      {/* ------------------------------------------------ phone compact row */}
+      <div className="md:hidden">
+        <a
+          href={href}
+          className="flex min-h-[80px] items-center gap-2.5 px-3 py-2"
+          aria-label={rowLabel}
+        >
+          <StoreBadge
+            name={store.name}
+            markSrc={store.markSrc}
+            tileSrc={store.tileSrc}
+            locale={locale}
+            size="tile"
+            showName={false}
+          />
+          <span className="min-w-0 flex-1">
+            <span className="flex min-w-0 items-center gap-1.5">
+              <bdi className="truncate text-[13px] font-semibold text-ink">{store.name}</bdi>
+              {best ? (
+                <span className="shrink-0 rounded-xs bg-deal-50 px-1.5 py-0.5 text-[10px] font-semibold text-deal-700 dark:text-deal-600">
+                  {t.best}
+                </span>
+              ) : (
+                <span
+                  className={`shrink-0 truncate rounded-xs px-1 py-0.5 text-[10px] font-semibold ${w.cls}`}
+                  title={warrantyNote}
+                >
+                  {warrantyLabel}
+                </span>
+              )}
+            </span>
+            <span className="mt-0.5 flex min-w-0 items-center gap-1 text-[11px] text-ink-subtle">
+              <span className="truncate">
+                {deliveryLine} · <bdi>{etaText}</bdi>
+              </span>
+            </span>
+          </span>
+          <span className="flex flex-none items-center gap-1">
+            <bdi dir="ltr" className="numeric text-[17px] font-bold leading-tight text-ink">
+              {formatKwd(total, locale)}
+            </bdi>
+            <svg
+              viewBox="0 0 20 20"
+              width={16}
+              height={16}
+              aria-hidden
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={1.8}
+              strokeLinecap="round"
+              className="text-ink-subtle rtl:-scale-x-100"
+            >
+              <path d="m7 4 6 6-6 6" />
+            </svg>
+          </span>
+        </a>
+        {best ? (
+          <a
+            href={href}
+            className="mx-3 mb-2 flex h-11 items-center justify-center rounded-md bg-primary text-[14px] font-semibold text-on-primary"
+            aria-label={rowLabel}
+          >
+            {cta}
+          </a>
+        ) : null}
+        {hasDetail ? (
+          <details className="border-t border-line/60 px-3">
+            <summary className="flex min-h-6 cursor-pointer items-center gap-1 text-[11px] font-semibold text-ink-subtle">
+              {t.payment}
+              {checkedLabel ? (
+                <span className="font-normal">
+                  · {checkedLabel}
+                  {stale ? ` · ${t.stale}` : ""}
+                </span>
+              ) : null}
+              <svg
+                viewBox="0 0 16 16"
+                width={12}
+                height={12}
+                aria-hidden
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.8}
+                strokeLinecap="round"
+                className="ms-auto"
+              >
+                <path d="m4 6 4 4 4-4" />
+              </svg>
+            </summary>
+            <div className="flex flex-col gap-1.5 pb-2.5">
+              <span className="text-[11px] text-ink-subtle">
+                {deliveryLine} · <bdi>{etaText}</bdi>
+                {" · "}
+                <span className="font-semibold">{stockCopy}</span>
+                {" · "}
+                <span className="font-semibold">{warrantyLabel}</span>
+              </span>
+              {payments.length > 0 ? (
+                <span className="inline-flex flex-wrap items-center gap-1" aria-label={t.payment}>
+                  {payments.map((p) => (
+                    <span
+                      key={p}
+                      className="rounded-xs border border-line px-1 py-0.5 text-[10px] font-semibold text-ink-muted"
+                    >
+                      {p}
+                    </span>
+                  ))}
+                </span>
+              ) : null}
+              {promotions.length > 0 ? (
+                <ul className="flex flex-col gap-0.5" aria-label={t.promotions}>
+                  {promotions.map((promotion) => (
+                    <li key={promotion.id} className="flex flex-col">
+                      <a
+                        href={promotion.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="w-fit max-w-full text-[12px] font-semibold text-brand-700 underline underline-offset-2 dark:text-brand-200"
+                      >
+                        <bdi>{promotion.line}</bdi>
+                      </a>
+                      {promotion.checkedLabel ? (
+                        <span className="text-[10.5px] text-ink-subtle">{promotion.checkedLabel}</span>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {unitPrice ? (
+                <span className="text-[11px] font-medium text-ink-subtle">
+                  <bdi>{unitPriceLabel(unitPrice, locale)}</bdi>
+                </span>
+              ) : null}
+            </div>
+          </details>
+        ) : null}
+      </div>
+
+      {/* --------------------------------------------------- desktop table */}
+      <div className="hidden min-w-0 flex-col gap-1.5 md:flex">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <StoreBadge name={store.name} markSrc={store.markSrc} locale={locale} size="wordmark" />
+          <StoreBadge
+            name={store.name}
+            markSrc={store.markSrc}
+            tileSrc={store.tileSrc}
+            locale={locale}
+            size="wordmark"
+          />
           {best && (
             <span className="rounded-xs bg-deal-50 px-1.5 py-0.5 text-[10.5px] font-semibold text-deal-700 dark:text-deal-600">
               {t.best}
             </span>
           )}
-        </div>
-        <div className="flex flex-wrap items-center gap-1.5 md:hidden">
-          <span
-            className={`rounded-xs px-1.5 py-0.5 text-[10.5px] font-semibold ${w.cls}`}
-            title={warrantyNote}
-          >
-            {locale === "ar" ? w.ar : w.en}
-          </span>
-          <span className="rounded-xs bg-surface-sunken px-1.5 py-0.5 text-[10.5px] font-semibold text-ink-muted">
-            {stockCopy}
-          </span>
         </div>
         {checkedLabel ? (
           <span className="text-[10.5px] text-ink-subtle">
@@ -214,17 +371,12 @@ export function OfferRow({
         ) : null}
       </div>
 
-      <div className="flex flex-col gap-0.5 md:text-end">
-        <bdi dir="ltr" className="numeric text-[20px] font-bold leading-tight text-ink">{formatKwd(total, locale)}</bdi>
+      <div className="hidden flex-col gap-0.5 md:flex md:text-end">
+        <bdi dir="ltr" className="numeric text-[20px] font-bold leading-tight text-ink">
+          {formatKwd(total, locale)}
+        </bdi>
         <span dir="ltr" className="numeric text-[11.5px] text-ink-subtle">
-          <bdi>{formatKwd(price, locale)}</bdi> +{" "}
-          {delivery === null
-            ? t.feeAtCheckout
-            : delivery > 0
-              ? <>
-                  <bdi dir="ltr">{deliveryFee}</bdi> {t.delivery}
-                </>
-              : t.free}
+          <bdi>{formatKwd(price, locale)}</bdi> + {deliveryLine}
           {" · "}
           <bdi>{etaText}</bdi>
         </span>
@@ -235,33 +387,36 @@ export function OfferRow({
         ) : null}
       </div>
 
-      <div className="flex flex-col gap-1.5">
+      <div className="hidden flex-col gap-1.5 md:flex">
         <span
-          className={`hidden w-fit rounded-xs px-1.5 py-0.5 text-[10.5px] font-semibold md:inline ${w.cls}`}
+          className={`w-fit rounded-xs px-1.5 py-0.5 text-[10.5px] font-semibold ${w.cls}`}
           title={warrantyNote}
         >
-          {locale === "ar" ? w.ar : w.en}
+          {warrantyLabel}
         </span>
         <span className="inline-flex flex-wrap items-center gap-1" aria-label={t.payment}>
           {payments.map((p) => (
-            <span key={p} className="rounded-xs border border-line px-1 py-0.5 text-[10px] font-semibold text-ink-muted">
+            <span
+              key={p}
+              className="rounded-xs border border-line px-1 py-0.5 text-[10px] font-semibold text-ink-muted"
+            >
               {p}
             </span>
           ))}
         </span>
-        <span className="hidden w-fit rounded-xs bg-surface-sunken px-1.5 py-0.5 text-[10.5px] font-semibold text-ink-muted md:inline">
+        <span className="w-fit rounded-xs bg-surface-sunken px-1.5 py-0.5 text-[10.5px] font-semibold text-ink-muted">
           {stockCopy}
         </span>
       </div>
 
       <a
         href={href}
-        className={`flex h-9 min-h-11 items-center justify-center rounded-md px-4 text-[13px] font-semibold ${
+        className={`hidden h-9 min-h-11 items-center justify-center rounded-md px-4 text-[13px] font-semibold md:flex ${
           best
             ? "bg-primary text-on-primary hover:bg-primary-hover"
             : "border border-line-strong bg-surface text-ink hover:border-primary hover:text-primary"
         }`}
-        aria-label={`${store.name} — ${formatKwd(total, locale)}`}
+        aria-label={rowLabel}
       >
         {cta}
       </a>

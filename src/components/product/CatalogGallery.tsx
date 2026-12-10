@@ -117,13 +117,27 @@ export function CatalogGallery({
               }}
               className="relative h-full w-full shrink-0 snap-center"
             >
+              {/* The category illustration paints under the photo, so a photo
+                  that 404s (or is still in flight) never leaves an empty box
+                  and the first screen has a contentful paint from the start. */}
+              {index === 0 ? (
+                <img
+                  src={fallback}
+                  alt=""
+                  aria-hidden
+                  fetchPriority="high"
+                  className="absolute inset-0 h-full w-full object-contain p-4"
+                />
+              ) : null}
               <img
                 ref={(el) => checkFailed(el, index)}
-                src={broken[index] ? fallback : shot.src}
+                src={broken[index] && index > 0 ? fallback : shot.src}
                 alt={`${title} — product image ${index + 1}`}
                 fetchPriority={index === 0 ? "high" : "auto"}
                 loading={index === 0 ? "eager" : "lazy"}
-                className="absolute inset-0 h-full w-full object-contain p-4"
+                className={`absolute inset-0 h-full w-full object-contain p-4 ${
+                  broken[index] && index === 0 ? "opacity-0" : ""
+                }`}
                 onError={() => setBroken((prev) => ({ ...prev, [index]: true }))}
               />
             </div>

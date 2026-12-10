@@ -16,6 +16,7 @@ import { proxiedImageSrc } from "@/lib/image-proxy";
 import { localeHref } from "@/lib/locale-url";
 import { localizedAgeFromStamp } from "@/lib/relative-time";
 import { retailerMarkSrc } from "@/lib/results/view";
+import { retailerTileSrc } from "@/lib/stores/tiles";
 import { withProbe } from "@/lib/probe-carry";
 import type { CatalogVariantSummary } from "@/lib/product/read-pdp";
 import type { SavedProduct } from "@/lib/shopper-list";
@@ -259,7 +260,11 @@ function Offers({
       <OfferRow
         key={offer.id}
         locale={locale}
-        store={{ name: offer.retailer.name, markSrc: retailerMarkSrc(offer.retailer.name) }}
+        store={{
+          name: offer.retailer.name,
+          markSrc: retailerMarkSrc(offer.retailer.name),
+          tileSrc: retailerTileSrc(offer.retailer),
+        }}
         total={Number(offer.totalKwd)}
         price={Number(offer.priceKwd)}
         delivery={offer.deliveryFeeKwd == null ? null : Number(offer.deliveryFeeKwd)}
@@ -505,7 +510,9 @@ export function CatalogPdpView({
   const category = selected.detail.product.category;
   const similarHref = localeHref(locale, category ? categoryHref(category.slug) : "/");
   const noOffers = selected.detail.offers.length === 0;
-  const shots: GalleryShot[] = selected.detail.gallery.map((image) => ({
+  // A phone gallery is a swipe strip, not the whole image archive: six
+  // photos cover the product without shipping 40+ <img> tags in the document.
+  const shots: GalleryShot[] = selected.detail.gallery.slice(0, 6).map((image) => ({
     src: proxiedImageSrc(image.url) ?? image.url,
     retailer:
       selected.detail.offers.find((offer) => offer.retailer.slug === image.retailerSlug)?.retailer.name ??
@@ -521,6 +528,13 @@ export function CatalogPdpView({
 
   return (
     <>
+      {/* The first stored photo is the phone LCP element. Hoist its request
+          into the head so it starts with the sheet instead of after the
+          streamed body (the results page does the same). */}
+      {shots[0]?.src.startsWith("/img/") ? (
+        <link rel="preload" as="image" href={shots[0].src} fetchPriority="high" />
+      ) : null}
+      <link rel="preload" as="image" href={categoryArtOf(selected.title)} />
       <div
         data-pdp-layout="1"
         className="flex flex-col gap-4 lg:grid lg:grid-cols-[1.15fr_.85fr] lg:items-start lg:gap-6"

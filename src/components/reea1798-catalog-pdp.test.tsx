@@ -216,7 +216,9 @@ describe("catalog product page", () => {
     const rows = [...container.querySelectorAll("article[data-offer-warranty]")];
     expect(rows.length).toBe(3);
     const totals = rows.map((row) => {
-      const match = (row.textContent ?? "").match(/KD ([\d,]+\.\d{3})/);
+      // The compact phone row prints the delivery fee before the total, so the
+      // row carries its total explicitly rather than by first-match.
+      const match = (row.getAttribute("data-offer-total") ?? "").match(/KD ([\d,]+\.\d{3})/);
       return Number((match?.[1] ?? "0").replace(/,/g, ""));
     });
     expect(totals).toEqual([431.4, 434.9, 435.9]);

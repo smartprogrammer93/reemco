@@ -1,6 +1,6 @@
 import { monogram, type Locale } from "./format";
 
-export type StoreBadgeSize = "compact" | "wordmark";
+export type StoreBadgeSize = "compact" | "tile" | "wordmark";
 
 /**
  * StoreBadge — Kuwaiti retailer identity.
@@ -10,16 +10,22 @@ export type StoreBadgeSize = "compact" | "wordmark";
 export function StoreBadge({
   name,
   markSrc,
+  tileSrc,
   rating,
   locale,
   size = "compact",
+  showName = true,
   href,
 }: {
   name: string;
   markSrc?: string;
+  /** The committed 128 px square tile (REEA T6); used for the small slots. */
+  tileSrc?: string;
   rating?: number;
   locale: Locale;
   size?: StoreBadgeSize;
+  /** False renders the mark alone (a compact offer row already names the store). */
+  showName?: boolean;
   href?: string;
 }) {
   const starLabel = rating !== undefined ? `${rating.toFixed(1)} / 5` : null;
@@ -36,20 +42,35 @@ export function StoreBadge({
         )}
       </span>
     ) : (
-      // Compact 24 px tile: the committed marks are 132x36 wordmarks, which are
-      // illegible at 16 px, so compact uses the neutral monogram (never blank).
+      // Small slots take the committed square tile (REEA T6). A store with no
+      // tile keeps the neutral monogram tile, never a blank space. The
+      // wordmark files are 132x36 and illegible below ~24 px, so they are not
+      // used here.
       <span
         aria-hidden
-        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-sm bg-sand-100 text-[10px] font-semibold text-ink-muted dark:bg-surface-sunken"
+        className={`flex shrink-0 items-center justify-center overflow-hidden rounded-sm bg-sand-100 dark:bg-surface-sunken ${
+          size === "tile" ? "h-8 w-8" : "h-6 w-6"
+        }`}
       >
-        {monogram(name)}
+        {tileSrc ? (
+          <img
+            src={tileSrc}
+            alt=""
+            loading="lazy"
+            className="h-full w-full object-contain"
+          />
+        ) : (
+          <span className={`numeric font-semibold text-ink-muted ${size === "tile" ? "text-[13px]" : "text-[10px]"}`}>
+            {monogram(name)}
+          </span>
+        )}
       </span>
     );
 
   const body = (
     <span className="inline-flex min-w-0 items-center gap-2">
       {mark}
-      <span className="truncate text-[12px] font-semibold text-ink">{name}</span>
+      {showName ? <span className="truncate text-[12px] font-semibold text-ink">{name}</span> : null}
       {starLabel && (
         <span className="inline-flex shrink-0 items-center gap-0.5 text-[10.5px] text-ink-muted">
           <span aria-hidden className="text-accent-500">

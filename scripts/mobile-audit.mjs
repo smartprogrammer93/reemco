@@ -171,11 +171,13 @@ async function productPathFromCatalog() {
   await client.connect();
   try {
     const { rows } = await client.query(
+      // The product with the most distinct retailers exercises the compact
+      // offer list (several rows), not just a single-offer page.
       `select p.slug from public.products p
          join public.offers o on o.product_id = p.id
         where p.status = 'active'
         group by p.slug, p.popularity
-        order by count(o.id) desc, p.popularity desc nulls last
+        order by count(distinct o.retailer_id) desc, count(o.id) desc, p.popularity desc nulls last
         limit 1`,
     );
     return rows[0]?.slug ? `/product/${encodeURIComponent(rows[0].slug)}` : "";
@@ -219,10 +221,13 @@ async function auditPage(page, url, label, expectedActive) {
         if (!first) return null;
         const img = first.querySelector("img");
         const buybox = document.querySelector('section[aria-labelledby="pdp-buybox"]');
+        const offers = [...document.querySelectorAll("article[data-offer-warranty]")];
         return {
           hasHeading: Boolean(first.querySelector("h1")),
           img: rect(img),
           cta: rect(buybox?.querySelector("a") ?? null),
+          offerRows: offers.map((row) => rect(row.querySelector("a"))),
+          offers: offers.length,
         };
       })(),
     };
@@ -287,6 +292,15 @@ async function auditPage(page, url, label, expectedActive) {
     if (!cta) fail(`${label}: the best-price box has no store CTA`);
     else if (cta.bottom > measured.innerHeight - TAB_BLOCK) {
       fail(`${label}: the store CTA ends at y=${Math.round(cta.bottom)}, under the tab bar`);
+    }
+    // Plan D3.3 item 3: every offer is a compact row, each row one tap target.
+    const { offerRows } = measured.pdpFirst;
+    for (const [index, row] of offerRows.entries()) {
+      if (!row) {
+        fail(`${label}: offer row ${index + 1} has no tappable link`);
+      } else if (row.height < 72 || row.height > 88) {
+        fail(`${label}: offer row ${index + 1} is ${Math.round(row.height)} px, outside 72-88 px`);
+      }
     }
   }
   return measured;
