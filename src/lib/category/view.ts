@@ -23,7 +23,7 @@ import { proxiedImageSrc } from "@/lib/image-proxy";
 import { categoryBySlug } from "@/lib/categories";
 import { retailerMarkSrc } from "@/lib/results/view";
 import { storeArtOf } from "@/lib/stores/tiles";
-import { colourLabel } from "@/lib/catalog/variant-labels";
+import { colourLabel, isColour } from "@/lib/catalog/variant-labels";
 import { isAccessoryProduct } from "@/lib/search/ranking";
 import { listingKindOf } from "@/lib/search/head-noun";
 import { adaptivePriceBuckets, parsePriceBucket, priceInBucket } from "@/lib/search/price-buckets";
@@ -482,11 +482,12 @@ export function buildFacets(
         .map(([value, count]) => ({ value, label: value.toUpperCase(), count })),
     });
   }
-  if (colors.size > 1) {
+  const colourValues = [...colors.entries()].filter(([value]) => isColour(value));
+  if (colourValues.length > 1) {
     facets.push({
       id: "color",
       label: copy.facet.color,
-      options: [...colors.entries()]
+      options: colourValues
         .sort((a, b) => b[1] - a[1])
         .map(([value, count]) => ({
           value,
