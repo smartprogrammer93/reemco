@@ -87,15 +87,24 @@ function refreshSql(scoped: boolean): string {
            excluded.lowest_total_kwd, excluded.lowest_total_at)`;
 }
 
-/** Drop stats for products that no longer have any offer. */
+/** Drop stats for products that no longer have a priceable Kuwait offer.
+ *  A placeholder price (`price_available = false`) or a disabled store is not
+ *  a sellable offer: the row must go, or the listing ranks by a price the
+ *  product page cannot show. */
 const DELETE_EMPTY_SCOPED = `
   delete from product_stats ps
    where ps.product_id = any($1::uuid[])
-     and not exists (select 1 from offers o where o.product_id = ps.product_id)`;
+     and not exists (
+       select 1 from offers o
+         join retailers r on r.id = o.retailer_id and ${KUWAIT_RETAILER}
+        where o.product_id = ps.product_id and o.price_available)`;
 
 const DELETE_EMPTY_ALL = `
   delete from product_stats ps
-   where not exists (select 1 from offers o where o.product_id = ps.product_id)`;
+   where not exists (
+     select 1 from offers o
+       join retailers r on r.id = o.retailer_id and ${KUWAIT_RETAILER}
+      where o.product_id = ps.product_id and o.price_available)`;
 
 /**
  * Refresh the aggregates for the products an ingest write touched. Called

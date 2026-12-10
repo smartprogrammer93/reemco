@@ -358,7 +358,10 @@ async function loadCategory(
   for (const drop of drops) wasByProduct.set(drop.productId, drop.wasPriceKwd);
 
 
-  const served: CategoryProduct[] = products.rows.map((row) => {
+  // A row whose stats outlived its sellable offer (a placeholder price, a
+  // disabled store) must not paint: the facts read answers only products with
+  // a priceable Kuwait offer, so a row without facts has nothing to show.
+  const served: CategoryProduct[] = products.rows.filter((row) => factsByProduct.has(row.id)).map((row) => {
     const fact = factsByProduct.get(row.id);
     return {
       id: row.id,

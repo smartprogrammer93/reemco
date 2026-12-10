@@ -234,7 +234,9 @@ async function loadStore(db: CatalogDb, slug: string, options: StoreOptions): Pr
   const wasByProduct = new Map<string, string>();
   for (const drop of drops) wasByProduct.set(drop.productId, drop.wasPriceKwd);
 
-  const products: CategoryProduct[] = rows.rows.map((row) => {
+  // Only rows the facts read could price: a stats row can outlive its
+  // sellable offer, and the store page must not paint a card without one.
+  const products: CategoryProduct[] = rows.rows.filter((row) => factsByProduct.has(row.id)).map((row) => {
     const fact = factsByProduct.get(row.id);
     return {
       id: row.id,
@@ -242,7 +244,7 @@ async function loadStore(db: CatalogDb, slug: string, options: StoreOptions): Pr
       titleEn: row.title_en,
       titleAr: row.title_ar,
       brand: row.brand,
-      storeCount: row.store_count,
+      storeCount: fact ? fact.stores.length : 0,
       offerCount: row.offer_count,
       lowestTotalKwd: row.lowest_total_kwd,
       imageUrl: row.image_url,

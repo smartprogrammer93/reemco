@@ -107,7 +107,8 @@ export function ProductCard({
   const t = copy[locale];
   const [imgSrc, setImgSrc] = useState(imageSrc ?? fallbackSrc);
   const pct = was !== undefined ? discountPercent(price, was) : null;
-  const storesLabel = storeCountLabel(storeCount ?? stores.length, locale);
+  const storeTotal = storeCount ?? stores.length;
+  const storesLabel = storeCountLabel(storeTotal, locale);
   // Store names, not two-letter monograms: a card must name the Kuwaiti stores
   // AT the price it shows. The data layer hands the cheapest stores first, so
   // the first name is the store the "from" price belongs to; the rest of the
@@ -124,7 +125,7 @@ export function ProductCard({
     title,
     `${t.from} ${formatKwd(price, locale)}`,
     unitPrice ? unitPriceLabel(unitPrice, locale) : null,
-    storesLabel,
+    storeTotal > 0 ? storesLabel : null,
     pct !== null ? (locale === "ar" ? `خصم ${pct}٪` : `${pct} % off`) : null,
   ]
     .filter(Boolean)
