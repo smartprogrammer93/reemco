@@ -55,10 +55,19 @@ import { rankComparison } from "./comparison";
 import type { QueryConstraints } from "./constraints";
 import { facetsOf, type CatalogSearchFacets } from "./facets";
 import { applyClassGuard, applyConstraints } from "./guards";
+import {
+  departmentForHeadNoun,
+  headNounRelation,
+  listingKindOf,
+  listingRankOf,
+  queryHeadNoun,
+  type ListingKind,
+} from "./head-noun";
 import { buildSearchQuery, normalizeQueryText, type SearchIntent, type SearchQuery } from "./query";
 import {
   brandMatchOf,
   exactModelMatch,
+  headNounRankOf,
   isAccessoryProduct,
   isGameProduct,
   modelBrandMatchOf,
@@ -80,6 +89,23 @@ export type { CatalogSearchFacetOption, CatalogSearchFacets } from "./facets";
 
 /** Cards the search returns (the page paginates inside this). */
 export const SEARCH_RESULT_LIMIT = 200;
+
+/**
+ * The score floor the no-results state reads. Calibrated on 30 real and 10
+ * nonsense queries (see catalog-search.floor.test.ts): a real product the
+ * shopper named scores well above it, while a trigram-only coincidence or a
+ * browse fallback stays below it. It is published on the answer so the frontend
+ * does not have to restate the number.
+ */
+export const RELEVANCE_FLOOR = 3;
+
+/**
+ * A query the head-noun vocabulary does not know ("sony", "bravia") can still
+ * be real; it must clear a higher full-text score before the no-results state
+ * accepts it. This is what keeps a trigram coincidence ("asdf" matching a rope
+ * brand at 4.1) below a real unknown-type query.
+ */
+export const RELEVANCE_STRONG_FLOOR = 5;
 
 /** How many progressively broader readings one zero-result query may try. */
 const MAX_RELAXATIONS = 5;
@@ -132,6 +158,14 @@ export interface CatalogSearchProduct {
   dropPercent: number;
   /** True when the title is an accessory OF a device, not the device. */
   isAccessory: boolean;
+  /** What the title is relative to the query's head noun. */
+  headNoun: "same" | "modifier" | "none";
+  /** 2 = the title IS the queried product type, 1 = unknown, 0 = modifier. */
+  headNounRank: number;
+  /** The listing's own condition: new single, used, refurbished or bundle. */
+  listingKind: ListingKind;
+  /** 0 = new single, 1 = used/refurbished, 2 = bundle (the shelf order). */
+  listingRank: number;
   scope: ProductScope;
   matchReason: MatchReason;
   exactModel: boolean;
@@ -160,6 +194,10 @@ export interface CatalogSearchOptions {
   /** A store scope (`?store=<slug>`): the retailer's own catalogue in scope,
    *  resolved to its identity, never matched by display name. */
   store?: string | null;
+  /** A chip count only needs the card population, not the images, all-store
+   *  counts or validated drops; skipping that enrichment keeps the chip fold
+   *  off the page's critical path. */
+  countOnly?: boolean;
 }
 
 /** One department chip under All: the department and how many matches it holds. */
@@ -194,6 +232,14 @@ export interface CatalogSearchResult {
   expansions: string[];
   /** The broader reading that answered the query, or null for an exact answer. */
   relaxed: SearchRelaxation | null;
+  /** The query's product type ("rice", "coffee", "phone"), or null. */
+  headNoun: string | null;
+  /** The relevance floor the no-results state reads (REEA-1881). */
+  relevanceFloor: number;
+  /** The best card's relevance, 0 when the shelf is empty. */
+  topRelevance: number;
+  /** False when the shelf holds no card above the floor (nonsense query). */
+  hasRelevantResults: boolean;
   total: number;
   products: CatalogSearchProduct[];
   facets: CatalogSearchFacets;
@@ -448,7 +494,11 @@ function buildAttempts(
     return [{ query, retailerId: retailer.id, shelf: null, storeShelf: true, label: null, department }];
   }
   const scoped = retailer?.id ?? null;
-  const relaxations = relaxedQueries(base, query);
+  // An Arabic query's curated Latin form is the spelling the catalog carries:
+  // relaxing the Arabic words themselves cannot drop a token ("زيت" is one
+  // word), so "cooking oil" must relax to "oil" or the shelf falls back to a
+  // popularity browse.
+  const relaxations = relaxedQueries(query.resolved ?? base, query);
   const attempts: SearchAttempt[] = [
     { query, retailerId: scoped, shelf: null, storeShelf: false, label: null, department },
   ];
@@ -583,6 +633,8 @@ async function rankAttempt(
   clock: SearchClock,
   /** The department the query most likely wants (All only); its cards lead. */
   predictedDepartment: string | null,
+  /** True for the chip fold: the card population is all it needs. */
+  countOnly = false,
 ): Promise<{ products: CatalogSearchProduct[]; applied: QueryConstraints | null }> {
   const ids = candidates.rows.map((row) => row.id);
   const offers = await clock.run("offers", () => offerRows(db, ids, now, attempt.retailerId));
@@ -626,6 +678,12 @@ async function rankAttempt(
     const dropPercent = mappedOffers.reduce((best, offer) => Math.max(best, offer.dropPercent ?? 0), 0);
     const scope: ProductScope = accessory ? "accessory" : "primary";
     const matchReason: MatchReason = exactModel || brandMatch ? "brand_family" : "query_token";
+    // The query's own product type against the title's rightmost product noun.
+    // This is what keeps "coffee" on coffee rather than a coffee maker and
+    // "rice" on rice rather than rice cakes, independent of the stored
+    // category that classification is still correcting.
+    const headNoun = headNounRelation(attempt.query, row.display_title, row.title_ar);
+    const listingKind = listingKindOf(row.title_en, row.title_ar, row.bundle);
     const relevance = relevanceOf({
       ftsRank: asNumber(row.fts_rank),
       trgmSim: asNumber(row.trgm_sim),
@@ -639,6 +697,8 @@ async function rankAttempt(
       offerCount: mappedOffers.length,
       popularity: asNumber(row.popularity),
       phraseHit: phraseMatch(attempt.query, row.title_en),
+      headNoun,
+      listingKind,
     }) + (consoleQuery && /\bconsole\b/i.test(row.title_en) ? 4 : 0);
     products.push({
       id: row.id,
@@ -662,6 +722,10 @@ async function rankAttempt(
       lowestTotalKwd: lowest.totalKwd,
       dropPercent,
       isAccessory: accessory,
+      headNoun,
+      headNounRank: headNounRankOf(headNoun),
+      listingKind,
+      listingRank: listingRankOf(listingKind),
       scope,
       matchReason,
       exactModel,
@@ -696,7 +760,7 @@ async function rankAttempt(
     return { ranked: ranked.slice(0, limit), applied: constrained.applied };
   });
 
-  await enrichServed(db, served.ranked, now, sort, dropByOffer, clock);
+  if (!countOnly) await enrichServed(db, served.ranked, now, sort, dropByOffer, clock);
   return { products: served.ranked, applied: served.applied };
 }
 
@@ -798,6 +862,13 @@ function predictDepartmentFromBestMatches(
   query: SearchQuery,
   counts: readonly { department: string; count: number }[],
 ): string | null {
+  // The product TYPE the query names is the strongest department signal: the
+  // catalog's best FTS matches for "coffee" are coffee makers (Electronics),
+  // but the shopper asked for coffee (Groceries). Ranking on the title head
+  // noun keeps the department answer stable while classification catches up.
+  const headDepartment = departmentForHeadNoun(queryHeadNoun(query)?.type);
+  if (headDepartment && isDepartmentSlug(headDepartment)) return headDepartment;
+
   const tally = new Map<string, number>();
   for (const row of rows.slice(0, 12)) {
     const department = departmentOf(row.category_slug);
@@ -899,6 +970,7 @@ async function departmentServedCounts(
           now,
           dept: entry.department,
           limit: SEARCH_RESULT_LIMIT,
+          countOnly: true,
         });
         const count = servedCardCount(catalogSnapshot(result), rawQuery, false, now.getTime());
         return { department: entry.department, count };
@@ -996,6 +1068,7 @@ export async function searchCatalog(
       limit,
       clock,
       predictedDepartment,
+      options.countOnly === true,
     );
     const answer: ServedShelf = { attempt, products: ranked.products, applied: ranked.applied };
     if (!firstAnswer) firstAnswer = answer;
@@ -1037,6 +1110,18 @@ export async function searchCatalog(
     );
   }
 
+  const headNoun = queryHeadNoun(resultQuery)?.type ?? null;
+  const topRelevance = products.reduce((best, product) => Math.max(best, product.relevance), 0);
+  // A nonsense query answers zero; a typo may answer a trigram neighbour whose
+  // relevance sits below the floor. The frontend's no-results state reads this
+  // rather than re-deriving a threshold from card titles.
+  const hasRelevantResults =
+    products.length > 0 &&
+    topRelevance >= RELEVANCE_FLOOR &&
+    (headNoun !== null || topRelevance >= RELEVANCE_STRONG_FLOOR);
+  const facetDepartment =
+    dept ?? (predictedDepartment && isDepartmentSlug(predictedDepartment) ? predictedDepartment : null);
+
   return {
     query: options.query,
     normalized: resultQuery.normalized,
@@ -1053,9 +1138,13 @@ export async function searchCatalog(
     constraints: chosen?.applied ?? null,
     expansions: resultQuery.expansions,
     relaxed: chosen?.attempt.label ?? null,
+    headNoun,
+    relevanceFloor: RELEVANCE_FLOOR,
+    topRelevance,
+    hasRelevantResults,
     total: products.length,
     products,
-    facets: facetsOf(products, dept),
+    facets: facetsOf(products, facetDepartment),
     sorts: ["relevance", "price", "drop", "stores"],
     timings: clock.finish(),
   };

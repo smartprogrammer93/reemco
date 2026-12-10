@@ -469,11 +469,18 @@ export default async function ResultsPage({
   // REEA-1275 — and they are BOUNDED: a slow store used to delay both the
   // shell and the fan-out by its whole latency, which is exactly the
   // first-card budget this ticket spends. Fail-open as before.
-  const retirement = await boundedRead(
-    readLaneRetirement(),
-    { retired: [], readmitted: [], evidence: {} },
-    LANE_READ_BUDGET_MS,
-  );
+  // A catalog serve has no retailer lanes in its answer: the retirement and
+  // lane-health reads only describe the live fan-out. Skipping the serialized
+  // store read keeps the catalog search on its own budget (the read was up to
+  // a few hundred milliseconds before the query even started).
+  const catalogHost = Boolean(process.env.DATABASE_URL);
+  const retirement = catalogHost
+    ? { retired: [] as string[], readmitted: [] as string[], evidence: {} }
+    : await boundedRead(
+        readLaneRetirement(),
+        { retired: [], readmitted: [], evidence: {} },
+        LANE_READ_BUDGET_MS,
+      );
   const { retired: retiredLanes, readmitted: readmittedLanes } = retirement;
   // REEA-1312 — the lane-health quarantine (PM §6.3: a lane below 50% weekly
   // success is named, excluded from the comparison population, and given an
@@ -496,7 +503,7 @@ export default async function ResultsPage({
   // card reads "Needs verification" and never claims this run's cross-check.
   // Null for category/brand-only/model-only queries and when no fresh stored
   // observation exists — then the live fan-out's answer stands untouched.
-  const exactSeedPromise = query
+  const exactSeedPromise = query && !catalogHost
     ? exactModelShelfSeed(query, renderStartMs)
     : Promise.resolve(null);
   // REEA-1133 — the page-path fan-out goes through the process-wide admission

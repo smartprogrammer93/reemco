@@ -22,6 +22,9 @@ import { displayCardTitle } from "@/lib/display-title";
 import { proxiedImageSrc } from "@/lib/image-proxy";
 import { categoryBySlug } from "@/lib/categories";
 import { retailerMarkSrc } from "@/lib/results/view";
+import { isAccessoryProduct } from "@/lib/search/ranking";
+import { listingKindOf } from "@/lib/search/head-noun";
+import { adaptivePriceBuckets, parsePriceBucket, priceInBucket } from "@/lib/search/price-buckets";
 import { localizedUpdatedFor } from "@/lib/relative-time";
 import { categoryCopy, fillCategoryCopy, guideFor, kuwaitStorePhrase, productCountLabel, storeCountLabel } from "@/lib/category/copy";
 import type { Locale } from "@/lib/i18n";
@@ -58,6 +61,11 @@ export interface CategoryCard {
   storage?: string;
   color?: string;
   brand: string;
+  /** An accessory of the category's device (a phone case on the phones
+   *  shelf): labelled and ranked below the devices. */
+  accessory?: boolean;
+  /** A used, refurbished or bundle listing; labelled on the card. */
+  condition?: "pre-owned" | "refurbished" | "bundle";
 }
 
 export interface CategoryFacetOption {
@@ -150,13 +158,8 @@ const FACET_IDS = [
   "delivery",
 ] as const;
 
-const PRICE_BUCKETS = [
-  { value: "0-50", min: 0, max: 50, en: "Under KD 50", ar: "أقل من 50 د.ك" },
-  { value: "50-100", min: 50, max: 100, en: "KD 50 – 100", ar: "50 – 100 د.ك" },
-  { value: "100-250", min: 100, max: 250, en: "KD 100 – 250", ar: "100 – 250 د.ك" },
-  { value: "250-500", min: 250, max: 500, en: "KD 250 – 500", ar: "250 – 500 د.ك" },
-  { value: "500-99999", min: 500, max: Infinity, en: "Over KD 500", ar: "أكثر من 500 د.ك" },
-] as const;
+/* Price facets follow the shelf's own prices (lib/search/price-buckets), so a
+ * grocery category is not left with one "Under KD 50" row. */
 
 /** Committed category art, with the closest committed illustration for the
  *  slugs the design pack has not drawn yet (never a stock photo, never a
@@ -336,6 +339,10 @@ export function toCard(product: CategoryProduct, locale: Locale): CategoryCard {
     storage: fields.storage || undefined,
     color: fields.color || undefined,
     brand: product.brand?.trim() || fields.brand || "",
+    ...(isAccessoryProduct(product.titleEn) ? { accessory: true } : {}),
+    ...(listingKindOf(product.titleEn, product.titleAr) !== "new"
+      ? { condition: listingKindOf(product.titleEn, product.titleAr) as CategoryCard["condition"] }
+      : {}),
   };
 }
 
@@ -356,9 +363,9 @@ function matchesFacet(row: CategoryFilterRow, id: string, value: string): boolea
     case "delivery":
       return value === "today" ? row.deliveryToday : true;
     case "price": {
-      const bucket = PRICE_BUCKETS.find((b) => b.value === value);
+      const bucket = parsePriceBucket(value);
       if (!bucket) return true;
-      return row.price >= bucket.min && row.price < bucket.max;
+      return priceInBucket(row.price, bucket);
     }
     default:
       return true;
@@ -395,8 +402,19 @@ export function sortRows(rows: readonly CategoryFilterRow[], sort: CategorySort)
     case "stores":
       return sorted.sort((a, b) => b.storeCount - a.storeCount || a.price - b.price || tie(a, b));
     default:
-      // "relevance" is the catalog read's own comparison-usefulness order.
-      return sorted;
+      // "relevance" is the catalog read's own comparison-usefulness order. A
+      // title-classified accessory that the backfill has not reached must not
+      // lead a device shelf, and a used/refurbished or bundle listing follows
+      // the new single items.
+      return sorted
+        .map((row, index) => ({ row, index }))
+        .sort(
+          (a, b) =>
+            Number(a.row.accessory) - Number(b.row.accessory) ||
+            Number(a.row.condition !== undefined) - Number(b.row.condition !== undefined) ||
+            a.index - b.index,
+        )
+        .map((entry) => entry.row);
   }
 }
 
@@ -432,10 +450,11 @@ export function buildFacets(
     });
   }
 
-  const priceOptions = PRICE_BUCKETS.map((bucket) => ({
+  const priceCards = others("price");
+  const priceOptions = adaptivePriceBuckets(priceCards.map((card) => card.price)).map((bucket) => ({
     value: bucket.value,
-    label: locale === "ar" ? bucket.ar : bucket.en,
-    count: countFacet(others("price"), "price", bucket.value),
+    label: locale === "ar" ? bucket.label.ar : bucket.label.en,
+    count: countFacet(priceCards, "price", bucket.value),
   })).filter((option) => option.count > 0);
   if (priceOptions.length > 0) {
     facets.push({ id: "price", label: copy.facet.price, options: priceOptions });

@@ -70,6 +70,8 @@ export function CategoryGrid({
               priority={index < 4}
               official={card.official}
               deliveryToday={card.deliveryToday}
+              accessory={card.accessory}
+              condition={card.condition}
             />
           </li>
         ))}
