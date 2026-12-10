@@ -586,12 +586,68 @@ describe("ingest worker", () => {
 
     // Requeued with no delay and no lock, so the replacement worker claims it
     // on its first tick instead of waiting out a 30-minute stale lock.
-    const job = await db.query<{ status: string; due: boolean; locked_until: string | null }>(
-      "select status, run_after <= now() as due, locked_until from ingest_jobs",
-    );
+    const job = await db.query<{
+      status: string;
+      due: boolean;
+      locked_until: string | null;
+      attempts: number;
+    }>("select status, run_after <= now() as due, locked_until, attempts from ingest_jobs");
     expect(job.rows[0].status).toBe("queued");
     expect(job.rows[0].due).toBe(true);
     expect(job.rows[0].locked_until).toBeNull();
+    // The interrupted claim stays counted; it is not handed back twice.
+    expect(job.rows[0].attempts).toBe(1);
+  });
+
+  it("counts an interrupted run against the retry cap", async () => {
+    const shutdown = new AbortController();
+    const { fetchImpl } = blinkFetch();
+    let clock = 0;
+    const source: RetailerSource = {
+      ...blinkSource,
+      async *listProducts(ctx) {
+        let seen = 0;
+        for await (const raw of blinkSource.listProducts(ctx)) {
+          yield raw;
+          seen += 1;
+          if (seen === 3) shutdown.abort();
+        }
+      },
+    };
+    await enqueueDueJobs(db, { now: new Date("2026-12-06T09:00:00Z") });
+    await runDueJobs(db, [source], {
+      maxJobs: 1,
+      maxJobAttempts: 2,
+      signal: shutdown.signal,
+      fetchImpl,
+      sleep: async (ms) => {
+        clock += ms;
+      },
+      politenessNow: () => clock,
+    });
+
+    // The next claim is the job's second attempt; it fails and the cap binds.
+    const failing: RetailerSource = {
+      ...blinkSource,
+      async *listProducts() {
+        throw new Error("edge refused the catalog");
+      },
+    };
+    const second = await runDueJobs(db, [failing], {
+      maxJobs: 1,
+      maxJobAttempts: 2,
+      fetchImpl,
+      sleep: async (ms) => {
+        clock += ms;
+      },
+      politenessNow: () => clock,
+    });
+    expect(second[0]?.status).toBe("failed");
+    const job = await db.query<{ status: string; attempts: number }>(
+      "select status, attempts from ingest_jobs",
+    );
+    expect(job.rows[0].status).toBe("failed");
+    expect(job.rows[0].attempts).toBe(2);
   });
 
   it("closes the run rows a killed worker left behind", async () => {

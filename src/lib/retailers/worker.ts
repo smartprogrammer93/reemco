@@ -515,15 +515,16 @@ async function runClaimedJob(
 ): Promise<JobOutcome | null> {
   try {
     const outcome = await runIngestJob(db, source, job, { ...options, fetchers });
-    if (outcome.aborted) {
-      // Hand it back with no delay and its queue position: the replacement
-      // process claims it on its first tick instead of waiting for the lock
-      // to expire, and a resumed sweep does not fall behind fresh work.
-      await releaseJob(db, job.id);
-    } else if (outcome.status === "failed" && !outcome.blocked403 && job.attempts < maxJobAttempts) {
-      await requeueJob(db, job.id, Math.min(30 * 60 * 1000, 60_000 * 2 ** job.attempts));
-    } else {
-      await finishJob(db, job.id, outcome.status === "failed" ? "failed" : "done", `${outcome.errors} error(s)`);
+    // An aborted run already released its queue row in runIngestJob, before it
+    // wrote the run row (the container's stop grace can end between the two).
+    // Releasing again here used to hand the attempt back twice, so a lane that
+    // deploys kept interrupting never reached the retry cap.
+    if (!outcome.aborted) {
+      if (outcome.status === "failed" && !outcome.blocked403 && job.attempts < maxJobAttempts) {
+        await requeueJob(db, job.id, Math.min(30 * 60 * 1000, 60_000 * 2 ** job.attempts));
+      } else {
+        await finishJob(db, job.id, outcome.status === "failed" ? "failed" : "done", `${outcome.errors} error(s)`);
+      }
     }
     return outcome;
   } catch (error) {
