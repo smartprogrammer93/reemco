@@ -597,7 +597,10 @@ export async function runDueJobs(
   const reservedSlot = options.reserveRefreshSlot !== false && slots >= 2 ? 0 : -1;
 
   const claim = async (excludeRetailers: string[], slotIndex: number): Promise<DueJob | null> => {
-    const preferKinds = slotIndex === reservedSlot ? (["refresh", "delta"] as const) : [];
+    // REEA-1891 — the reserved slot takes REFRESH jobs only. Including delta
+    // let the long changed-only sweeps occupy it, so the refresh lane still
+    // starved behind them.
+    const preferKinds = slotIndex === reservedSlot ? (["refresh"] as const) : [];
     for (;;) {
       const job = await claimJob(
         db,
