@@ -244,6 +244,8 @@
         - { src: "scripts/pg-backup.sh", dest: "/opt/reemco/scripts/pg-backup.sh", mode: "0755" }
         # REEA-1919 — box alerts timer (ingest stall, stale store, disk, restarts).
         - { src: "scripts/alerts.sh", dest: "/opt/reemco/scripts/alerts.sh", mode: "0755" }
+        # REEA-1919 — deploy gate: is the ingest worker really alive?
+        - { src: "scripts/ingest-liveness.sh", dest: "/opt/reemco/scripts/ingest-liveness.sh", mode: "0755" }
       notify: reconcile stack
 
     # Secrets are injected by the operator (or a secrets manager) into

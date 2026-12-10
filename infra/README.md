@@ -121,6 +121,13 @@ switch, not a stop-then-start:
    the upstream back to the old slot and stop the new one.
 6. Only then stop the old slot. It is kept **stopped, not removed**, so
    `rollback.sh` is a start + switch, not a rebuild.
+7. Reconcile the ingest worker onto the served tag only when its own source
+   changed. **REEA-1919:** that step no longer trusts `State.Running` (true
+   during Docker's restart back-off): `ingest-liveness.sh` reads the worker's
+   `Health` (a healthcheck on its 15-second heartbeat, 10-minute staleness) and
+   the `RestartCount` delta against the baseline recorded in
+   `/etc/reemco/ingest-source.sha`, and a worker that is not alive is restarted
+   and re-verified — a forced crash loop fails the deploy.
 
 Both slots mount the same durable volumes (metrics/events/collect/ledger): the
 new slot must read the state the old one wrote after the switch. Writes are
