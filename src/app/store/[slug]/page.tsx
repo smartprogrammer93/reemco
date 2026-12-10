@@ -26,13 +26,20 @@ export const dynamic = "force-dynamic";
 
 type StoreParams = Promise<{ slug: string }>;
 
+/** The query without the store identity (it lives in the path, not in the
+ *  store facet, whose values are display names). */
+function storeParamsOf(searchParams: { [key: string]: string | string[] | undefined }) {
+  const { store: _store, ...rest } = searchParams;
+  return rest;
+}
+
 async function loadStoreView(slug: string, searchParams: { [key: string]: string | string[] | undefined }) {
   const deptRaw = typeof searchParams.dept === "string" ? searchParams.dept.trim().toLowerCase() : "";
   const dept = isDepartmentSlug(deptRaw) ? deptRaw : null;
   const read = await readStore(catalogDb(), slug, { now: new Date(), dept });
   if (!read) return null;
   const locale = await resolveRequestLocale();
-  const view = buildStoreView(read, parseCategoryParams(searchParams), locale, Date.now(), dept);
+  const view = buildStoreView(read, parseCategoryParams(storeParamsOf(searchParams)), locale, Date.now(), dept);
   return { view, locale };
 }
 

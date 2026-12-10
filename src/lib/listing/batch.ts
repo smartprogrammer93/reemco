@@ -143,7 +143,15 @@ async function storeBatch(sp: URLSearchParams, locale: Locale): Promise<ListingB
   const slug = (sp.get("store") ?? "").trim();
   const deptRaw = (sp.get("dept") ?? "").trim().toLowerCase();
   const dept = isDepartmentSlug(deptRaw) ? deptRaw : null;
-  const params = parseCategoryParams(rawOf(sp));
+  // The address carries the store as its identity, not as the store FACET:
+  // that facet's values are store display names, so passing the slug through
+  // as a filter matched nothing for every store whose slug differs from its
+  // name ("lulu" vs "Lulu Hypermarket").
+  const raw = rawOf(sp);
+  delete raw.store;
+  delete raw.surface;
+  delete raw.slug;
+  const params = parseCategoryParams(raw);
   const page = sanitizePage(sp.get("page"));
   if (!slug) return { ...EMPTY, page, loadedThrough: page, pageSize: 12 };
   try {
