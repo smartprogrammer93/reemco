@@ -10,6 +10,14 @@ import { describe, expect, it } from "vitest";
  */
 const worker = readFileSync(join(process.cwd(), "worker/index.mjs"), "utf8");
 
+/**
+ * Where the queue starts claiming. The old main loop anchor (`let lastSchedule`)
+ * is gone: scheduling and the heartbeat have their own timers now, and the
+ * claims run in the pool task. This is the point the startup ordering is
+ * measured against.
+ */
+const QUEUE_START = "const poolTask = (async () => {";
+
 function between(start: string, end: string): string {
   const from = worker.indexOf(start);
   const to = worker.indexOf(end);
@@ -20,7 +28,7 @@ function between(start: string, end: string): string {
 
 describe("ingest worker startup", () => {
   it("does not await the clearance solve before the queue starts", () => {
-    const startup = between("let stopping = false;", "let lastSchedule = 0;");
+    const startup = between("let stopping = false;", QUEUE_START);
     // The pre-loop `imageCookies = await imageClearanceCookies(...)` is gone:
     // the image task fetches the cookies itself before its first drain.
     expect(startup).not.toMatch(/\n  imageCookies = await imageClearanceCookies/);
@@ -28,7 +36,7 @@ describe("ingest worker startup", () => {
   });
 
   it("runs the catalog backfills and the stats rebuild beside the queue, not before it", () => {
-    const startup = between("let stopping = false;", "let lastSchedule = 0;");
+    const startup = between("let stopping = false;", QUEUE_START);
     expect(startup).toContain("const catalogTask = (async () => {");
     expect(startup).toContain("await backfillCatalog();");
     expect(startup).not.toMatch(/\n  await backfillCommercialPolicies/);
@@ -39,7 +47,7 @@ describe("ingest worker startup", () => {
   it("marks the worker ready before the main loop claims a job", () => {
     const started = worker.indexOf('log("worker-started"');
     expect(started).toBeGreaterThan(-1);
-    expect(started).toBeLessThan(worker.indexOf("let lastSchedule = 0;"));
+    expect(started).toBeLessThan(worker.indexOf(QUEUE_START));
     // The matcher and the integrity repair must not overtake the backfills.
     expect(between("const rematchTask", "const fetchers")).toContain("await catalogTask;");
   });
