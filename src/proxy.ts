@@ -14,10 +14,9 @@ import { crawlShelfCacheHeaders } from "./lib/crawl-shelf";
 import { isLiveFanoutRoute } from "./lib/live-fanout-routes";
 import { hasLocalePrefix, stripLocalePrefix } from "./lib/locale-url";
 import { decodeSegment } from "./lib/url-decode";
-import { isDepartmentSlug } from "./lib/department-copy";
 import { catalogDb } from "./lib/catalog/db";
 import { legacyCatalogSlug } from "./lib/product/legacy-slug";
-import { categoryNode, departmentOf } from "./lib/departments";
+import { categoryNode, departmentBySlug, departmentOf } from "./lib/departments";
 
 const CSP_MODE = (process.env.CSP_MODE ?? "enforce").toLowerCase(); // "enforce" | "report-only"
 
@@ -425,8 +424,8 @@ async function storeScopeRedirect(request: NextRequest): Promise<NextResponse | 
     );
     if (rows.length === 0) return null;
     const qs = new URLSearchParams();
-    const dept = (request.nextUrl.searchParams.get("dept") ?? "").trim().toLowerCase();
-    if (isDepartmentSlug(dept)) qs.set("dept", dept);
+    const department = departmentBySlug((request.nextUrl.searchParams.get("dept") ?? "").trim());
+    if (department?.tile) qs.set("dept", department.slug);
     const sort = (request.nextUrl.searchParams.get("sort") ?? "").trim();
     if (sort && sort !== "relevance") qs.set("sort", sort);
     const prefix = hasLocalePrefix(request.nextUrl.pathname) ? "/ar" : "";
