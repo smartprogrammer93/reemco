@@ -9,6 +9,10 @@
 #
 # Local loopback only: no TLS/DNS dependency, so the probe cannot fail because
 # of Caddy or the certificate. A non-2xx exits non-zero and lands in the journal.
+#
+# It calls /api/health/deep (the funnel walk) because this timer is the only
+# scheduled proof that the shopper funnel renders. The public /api/health is a
+# cheap static liveness answer and would not catch a broken results page.
 set -euo pipefail
 
 TAG_FILE=/etc/reemco/image-tag.env
@@ -25,4 +29,4 @@ esac
 
 curl -fsS -m 45 -o /dev/null \
   -w "health %{http_code} in %{time_total}s (slot ${ACTIVE} port ${PORT})\n" \
-  "http://127.0.0.1:${PORT}/api/health"
+  "http://127.0.0.1:${PORT}/api/health/deep"

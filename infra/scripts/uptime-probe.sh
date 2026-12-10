@@ -59,8 +59,9 @@ MAX_RECORD_BYTES=${UPTIME_MAX_RECORD_BYTES:-20971520}
 # measured seconds for both routes; this turns that history into a budget that
 # ALERTS on regression instead of being read by hand. /__commit.txt is the
 # host/control-plane probe (a static file served by the app process); /api/health
-# is a full funnel walk (home + staged results + product, live retailer
-# adapters) and is budgeted accordingly, not treated as a host-latency metric.
+# is now a cheap static liveness answer (build stamp only, no funnel walk), so
+# it is budgeted like a host-latency metric. The funnel walk moved to
+# /api/health/deep and is run by verify.sh and the twice-daily health timer.
 LATENCY_RECORD=${UPTIME_LATENCY_RECORD:-/var/log/reemco/latency.jsonl}
 # The deploy ledger volume is mounted read-only in the app, so writing the
 # summary here lets GET /api/deploys publish the same line QA reads on the box.

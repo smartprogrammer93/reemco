@@ -1,5 +1,9 @@
 /**
- * REEA-1266 — GET /api/health verdict stability under concurrent page load.
+ * REEA-1266 — GET /api/health/deep verdict stability under concurrent page load.
+ *
+ * The deep route is the loopback-only funnel walk behind the deploy gate; the
+ * public `/api/health` is a cheap static answer. This file pins the deep
+ * verdict contract:
  *
  * The REEA-1262 AC-1 probe measured 4 transient 503s out of 62 samples while
  * a 1 s page probe hammered `/`, `/results` and `/product`; every shopper
@@ -49,8 +53,7 @@ vi.mock("next/server", () => ({
 process.env.REEMCO_HEALTH_ORIGIN = "http://health.test";
 process.env.REEMCO_HEALTH_VERDICT_REPLAY_MS = "1000";
 
-const { GET } = await import("@/app/api/health/route");
-const { resetRateLimiter } = await import("@/lib/rate-limit");
+const { GET } = await import("@/app/api/health/deep/route");
 const {
   COLLECTION_PENDING_ATTR,
   COLLECTION_PENDING_VALUE,
@@ -94,15 +97,20 @@ const stubFetch = vi.fn(async (input: RequestInfo | URL): Promise<Response> => {
   return new Response("not found", { status: 404 });
 });
 
-/** A plain Request is enough: the handler only reads headers (REEA-782 shape). */
+/**
+ * A plain Request is enough: the handler reads the Host and forwarded-address
+ * headers for its loopback guard (REEA-782 shape). The deep route is
+ * loopback-only, so the request carries a loopback Host and the loopback
+ * forwarded address Next records for a direct connection. The `ip` is kept
+ * only as a per-case URL tag; the deep walk has no per-caller bucket.
+ */
 function healthReq(ip: string): NextRequest {
-  return new Request("http://health.test/api/health", {
-    headers: { "x-forwarded-for": `${ip}, 10.0.0.1` },
+  return new Request(`http://127.0.0.1:3000/api/health/deep?case=${ip}`, {
+    headers: { host: "127.0.0.1:3000", "x-forwarded-for": "::ffff:127.0.0.1" },
   }) as unknown as NextRequest;
 }
 
 beforeEach(() => {
-  resetRateLimiter();
   fetchCalls.length = 0;
   funnel = { home: HOME_HTML, results: PASS_RESULTS_HTML, product: PRODUCT_HTML };
   vi.restoreAllMocks();
@@ -201,6 +209,31 @@ describe("REEA-1266 GET /api/health verdict under fan-out load", () => {
     expect(res.status).toBe(503);
     expect((await verdictOf(res)).ok).toBe(false);
     expect(warn.mock.calls.some(([line]) => String(line).includes("verdict=unproven"))).toBe(true);
+  });
+
+  it("rejects a proxied public caller with 403 and no funnel walk", async () => {
+    // The deep route is loopback-only: a request that came through Caddy
+    // carries the public Host and the real client IP, so an outside caller can
+    // neither pay for the walk nor make its verdict fail a deploy.
+    const proxied = new Request("https://ns539626.ip-144-217-72.net/api/health/deep", {
+      headers: {
+        host: "ns539626.ip-144-217-72.net",
+        "x-forwarded-for": "203.0.113.90, 172.18.0.4",
+      },
+    }) as unknown as NextRequest;
+    const res = await GET(proxied);
+    expect(res.status).toBe(403);
+    expect((await res.json()).reason).toBe("loopback-only");
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(fetchCalls).toHaveLength(0);
+
+    // A forged loopback Host is not enough: the forwarded client address still
+    // marks the request as proxied.
+    const forged = new Request("http://127.0.0.1:3000/api/health/deep", {
+      headers: { host: "127.0.0.1:3000", "x-forwarded-for": "203.0.113.91" },
+    }) as unknown as NextRequest;
+    expect((await GET(forged)).status).toBe(403);
+    expect(fetchCalls).toHaveLength(0);
   });
 
   it("the pending marker matcher reads the shell and the served fallbacks", () => {
