@@ -21,8 +21,15 @@ Reemco is a Kuwait price-comparison site. It is being rebuilt catalog-first unde
 
 ## Before you push
 1. `git fetch && git rebase origin/main`
-2. `npm run lint && npx tsc --noEmit`
+2. `npm run lint`. `scripts/push-main.sh` runs the gate's type check (`npx next typegen && npx tsc --noEmit`) itself and refuses to push on an error.
 3. Tests for what you touched: `npx vitest run <paths>`. Run the full suite (`NODE_ENV=test npm run test`) only if you changed shared code.
+4. A change to a status code, redirect, header, cookie or caching: `npm run build && npx next start -p 3100`, then `curl -sI` the routes and check the status and `Location`. Each push costs a merge plus a deploy (15–25 min), so don't use production to find out.
+
+## Known pitfalls
+Each of these cost an agent a full deploy cycle to learn. Read them before you design a fix in that area, and add a new one in the same commit when you learn it.
+- **A route with `loading.tsx` has already sent `200` before the page runs.** `redirect()` or `notFound()` in the page body or in `generateMetadata` can't change the status; the client gets a 200 shell. (`src/app/results/` has one, and product pages learned the same lesson.) Make status decisions in `src/proxy.ts`, which runs before rendering. Keep the decision in a small function that takes its lookups as parameters, so it can be unit-tested without a database.
+- **`src/proxy.ts` imports must stay in its own graph.** `next typegen` failed with `Cannot find module './src/lib/departments'` when the proxy imported a module that imports through the `@/` alias (`department-copy` → `@/lib/departments`). Import from `./lib/...` modules that use relative imports, and run `npx next typegen` after changing the proxy's imports.
+- **`src/assert-containers.test.ts` times out under parallel load** (5 s limit, it spawns shells). If it is the only failure in a full run, re-run that file alone (`npx vitest run src/assert-containers.test.ts`) before suspecting your change.
 
 ## Push and deploy
 - `bash scripts/push-main.sh` is the only way to land a change: `main` is protected, and plain `git push` has no credential. Rebase on `origin/main` first. The script opens a pull request, and the deploy checks (lint, typecheck, tests, page-weight, LCP) run on it. It waits about 5–10 minutes: green → merged automatically, and the deploy follows; red → the failing checks and log lines are printed and the pull request stays open (one per ticket, `land/<issue>`), so fix, commit, rebase and run it again: it updates the same pull request, which merges itself once green. It waits up to 8 minutes; if checks are still running it exits 4, so run `bash scripts/push-main.sh --status` later to read the result. On red, read the printed failures and fix the code: never toggle auto-merge, re-run checks or merge by hand. A red change never reaches `main`. If it can't push at all (auth/network), it attaches a git bundle to your Paperclip issue (then mention the DevOps Engineer).
