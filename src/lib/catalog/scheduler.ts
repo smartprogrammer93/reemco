@@ -335,7 +335,11 @@ export async function enqueueDueJobs(db: CatalogDb, options: SchedulerOptions = 
                  and jq.kind = 'refresh'
                  and jq.status in ('queued', 'running')
             ) < $5::int
-      order by ranked.retailer_id, ranked.rn
+      -- Interleave the stores: rn first, so each tick takes the top-ranked SKU
+      -- of every store before the second-ranked one. Ordering by retailer let
+      -- one store hold the whole tick, and the pool's free slots could not help
+      -- it because a retailer runs one job at a time.
+      order by ranked.rn, ranked.retailer_id
       limit $4
      returning id`,
     [now.toISOString(), refreshIntervalHours, refreshTopPerStore, maxRefreshJobs, maxQueuedRefreshesPerRetailer],
