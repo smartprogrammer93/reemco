@@ -9,7 +9,9 @@
  * stores' published names ("Best Al-Yousifi", "noon Kuwait"), so normalising
  * away the store-type words makes both sides meet.
  */
-import manifest from "../../../public/stores/manifest.json";
+// Node's ESM loader (the ingest worker runs this module graph under plain
+// node) needs the JSON import attribute; the bundler accepts it too.
+import manifest from "../../../public/stores/manifest.json" with { type: "json" };
 
 interface StoreArtEntry {
   slug: string;
