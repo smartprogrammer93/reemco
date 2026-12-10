@@ -372,11 +372,13 @@ function setOf(title: string): boolean {
   return match ? Number(match[1]) >= 2 : false;
 }
 
-/** REEA-1890 — the currency denomination a title states. Gift cards and
- *  vouchers of 50 and 500 are different products, not one "card". */
+/** REEA-1890 — the denomination a title states. Gift cards and vouchers of 50
+ *  and 500 are different products, not one "card"; a game credit of 40,000
+ *  coins is not the 3,700,000 one. */
 const DENOMINATION_RE =
-  /(?<![\d.])(\d{1,6}(?:\.\d{1,3})?)\s*(sar|kd|kwd|usd|aed|egp|ريال|دينار|درهم)\b/i;
-const DENOMINATION_PREFIX_RE = /\b(sar|kd|kwd|usd|aed|egp)\s*(\d{1,6}(?:\.\d{1,3})?)(?![\d.])/i;
+  /(?<![\d.])(\d{1,7}(?:\.\d{1,3})?)\s*(sar|kd|kwd|usd|aed|egp|ريال|دينار|درهم)\b/i;
+const DENOMINATION_PREFIX_RE = /\b(sar|kd|kwd|usd|aed|egp)\s*(\d{1,7}(?:\.\d{1,3})?)(?![\d.])/i;
+const COIN_DENOMINATION_RE = /(?<![\d.])(\d{1,7})\s*(?:coins?|كوينز?|نقاط)\b/i;
 
 function denominationOf(title: string): string {
   const folded = matchableTitle(title);
@@ -384,6 +386,8 @@ function denominationOf(title: string): string {
   if (suffix) return `${Number(suffix[1])}${suffix[2].toLowerCase()}`;
   const prefix = DENOMINATION_PREFIX_RE.exec(folded);
   if (prefix) return `${Number(prefix[2])}${prefix[1].toLowerCase()}`;
+  const coins = COIN_DENOMINATION_RE.exec(folded);
+  if (coins) return `${Number(coins[1])}coin`;
   return "";
 }
 
