@@ -270,6 +270,18 @@ describe("catalog rebuild", () => {
       edition_mix: 0,
       shade_mix: 0,
       family_mix: 0,
+      form_mix: 0,
+      connector_mix: 0,
+      network_mix: 0,
+      os_mix: 0,
+      cpu_mix: 0,
+      generation_mix: 0,
+      set_mix: 0,
+      denomination_mix: 0,
+      pack_one_sided: 0,
+      connector_one_sided: 0,
+      generation_one_sided: 0,
+      price_spread: 0,
     });
     expect(await integrityViolations(db)).toEqual({
       capacity_mix: 0,
@@ -286,6 +298,18 @@ describe("catalog rebuild", () => {
       edition_mix: 0,
       shade_mix: 0,
       family_mix: 0,
+      form_mix: 0,
+      connector_mix: 0,
+      network_mix: 0,
+      os_mix: 0,
+      cpu_mix: 0,
+      generation_mix: 0,
+      set_mix: 0,
+      denomination_mix: 0,
+      pack_one_sided: 0,
+      connector_one_sided: 0,
+      generation_one_sided: 0,
+      price_spread: 0,
     });
     expect(report.items).toBe(2);
   });
@@ -441,16 +465,18 @@ describe("live over-merges", () => {
     const generic = await store(blinkId, raw("Heinz Tomato Ketchup"));
     const single = await store(quadraId, raw("Heinz Tomato Ketchup 1.35 kg"));
     const multipack = await store(luluId, raw("Heinz Tomato Ketchup 2 x 567 g"));
-    // The ingest gate now keeps the two stated sizes off the generic row.
-    // Simulate the old catalog that folded both onto it, so the repair lane is
-    // still proven on legacy rows.
+    // The ingest gate now keeps the stated sizes apart. Simulate the old
+    // catalog that folded them onto the generic row, so the repair lane is
+    // still proven on legacy rows (the 1.35 kg listing may already be the
+    // generic row itself).
+    const others = [...new Set([single.productId, multipack.productId])].filter(
+      (id) => id !== generic.productId,
+    );
     await db.query("update offers set product_id = $1 where product_id = any($2::uuid[])", [
       generic.productId,
-      [single.productId, multipack.productId],
+      others,
     ]);
-    await db.query("update products set status = 'archived' where id = any($1::uuid[])", [
-      [single.productId, multipack.productId],
-    ]);
+    await db.query("update products set status = 'archived' where id = any($1::uuid[])", [others]);
     expect((await integrityViolations(db)).capacity_mix).toBe(1);
     const split = await splitAxisMixes(db, {});
     expect(split.moved).toBeGreaterThan(0);
@@ -469,6 +495,18 @@ describe("live over-merges", () => {
       edition_mix: 0,
       shade_mix: 0,
       family_mix: 0,
+      form_mix: 0,
+      connector_mix: 0,
+      network_mix: 0,
+      os_mix: 0,
+      cpu_mix: 0,
+      generation_mix: 0,
+      set_mix: 0,
+      denomination_mix: 0,
+      pack_one_sided: 0,
+      connector_one_sided: 0,
+      generation_one_sided: 0,
+      price_spread: 0,
     });
   });
 
@@ -528,6 +566,18 @@ describe("live over-merges", () => {
       edition_mix: 1,
       shade_mix: 1,
       family_mix: 0,
+      form_mix: 0,
+      connector_mix: 0,
+      network_mix: 0,
+      os_mix: 0,
+      cpu_mix: 0,
+      generation_mix: 0,
+      set_mix: 0,
+      denomination_mix: 0,
+      pack_one_sided: 0,
+      connector_one_sided: 0,
+      generation_one_sided: 0,
+      price_spread: 0,
     });
     expect((await splitAxisMixes(db, {})).moved).toBeGreaterThan(0);
     expect(await integrityViolations(db)).toEqual({
@@ -545,6 +595,18 @@ describe("live over-merges", () => {
       edition_mix: 0,
       shade_mix: 0,
       family_mix: 0,
+      form_mix: 0,
+      connector_mix: 0,
+      network_mix: 0,
+      os_mix: 0,
+      cpu_mix: 0,
+      generation_mix: 0,
+      set_mix: 0,
+      denomination_mix: 0,
+      pack_one_sided: 0,
+      connector_one_sided: 0,
+      generation_one_sided: 0,
+      price_spread: 0,
     });
   });
 
@@ -599,6 +661,18 @@ describe("live over-merges", () => {
       edition_mix: 0,
       shade_mix: 0,
       family_mix: 0,
+      form_mix: 0,
+      connector_mix: 0,
+      network_mix: 0,
+      os_mix: 0,
+      cpu_mix: 0,
+      generation_mix: 0,
+      set_mix: 0,
+      denomination_mix: 0,
+      pack_one_sided: 0,
+      connector_one_sided: 0,
+      generation_one_sided: 0,
+      price_spread: 0,
     };
     expect(report.violations).toEqual(zero);
     expect(await integrityViolations(db)).toEqual(zero);

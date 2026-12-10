@@ -26,14 +26,14 @@
  */
 import type { CatalogDb } from "@/lib/catalog/db";
 import type { RawProduct } from "@/lib/retailers/types";
-import { axesOf, matchAttributes } from "./attributes";
+import { axesOf } from "./attributes";
 import { autoResolveRuleDecided } from "./review";
-import { createProduct, resolveCatalogProduct, writeAlias } from "@/lib/match/resolve";
-import { titleAliasKey } from "./normalize";
+import { resolveCatalogProduct } from "@/lib/match/resolve";
+import { repairSplitMerges, rawFromPayload } from "./repair";
+import { MATCHER_VERSION } from "./version";
 import { variantMatchTitle, variantUnconfirmedOf } from "@/lib/retailers/variants";
 
-/** Bump when the join rules change in a way that must re-resolve the catalog. */
-export const MATCHER_VERSION = 14;
+export { MATCHER_VERSION };
 
 const STATE_ID = "catalog";
 /** Small batches: the catalog database is capped at 2 CPUs, and a chunk must
@@ -84,34 +84,37 @@ interface CatalogCounts {
 }
 
 interface IntegrityCounts {
-  /** Products whose offers state more than one capacity. */
+  /** Products whose offers state more than one value of a variant axis. */
   capacity_mix: number;
-  /** Products whose offers state more than one storage. */
   storage_mix: number;
-  /** Products whose offers state more than one model number. */
   model_mix: number;
-  /** Products whose offers state more than one screen size. */
   screen_mix: number;
-  /** Products whose offers state more than one pack size. */
   pack_mix: number;
-  /** Products holding both a bundle and a single item. */
   bundle_mix: number;
-  /** Products holding offers with different product jobs (case vs protector). */
   job_mix: number;
-  /** Products holding offers with different counted features (3 vs 2 compartments). */
   count_mix: number;
-  /** Products holding accessories from different source brands. */
   vendor_mix: number;
-  /** Products holding offers of different formula/edition stages. */
   stage_mix: number;
-  /** Products holding a wired and a wireless build of one model. */
   connectivity_mix: number;
-  /** Products holding different form/flavour editions of one line. */
   edition_mix: number;
-  /** Products holding two shade/model decimals of one line. */
   shade_mix: number;
-  /** Products whose offers name different families. */
   family_mix: number;
+  form_mix: number;
+  connector_mix: number;
+  network_mix: number;
+  os_mix: number;
+  cpu_mix: number;
+  generation_mix: number;
+  set_mix: number;
+  denomination_mix: number;
+  /** Products holding a stated pack and a plain single whose prices are off. */
+  pack_one_sided: number;
+  /** Products holding a stated connector and offers that state none. */
+  connector_one_sided: number;
+  /** Products holding a stated generation and offers that state none. */
+  generation_one_sided: number;
+  /** Products whose offers are more than 2x apart with no GTIN/model identity. */
+  price_spread: number;
 }
 
 interface StateRow {
@@ -187,126 +190,55 @@ async function counts(db: CatalogDb): Promise<CatalogCounts> {
   return rows[0];
 }
 
-/** The SQL the ticket asks for: one product must not hold two capacities,
- *  storages, model numbers, screen sizes, pack sizes or bundle states. */
+/** The variant axes one product may hold only one stated value of. */
+const AXIS_KEYS = [
+  "capacity", "storage", "model", "screen", "pack", "bundle", "job", "count",
+  "vendor", "stage", "connectivity", "edition", "shade", "family", "form",
+  "connector", "network", "os", "cpu", "generation", "set", "denomination",
+] as const;
+
+/** The SQL the acceptance reads: one product must not hold two capacities,
+ *  storages, model numbers, screen sizes, pack sizes, bundle states or any
+ *  other sellable-unit axis; a stated pack against a plain single with an off
+ *  price ratio is a mix; and offers more than 2x apart with no global GTIN or
+ *  model identity to prove one trade item are a price-spread suspect. */
 export async function integrityViolations(db: CatalogDb): Promise<IntegrityCounts> {
+  const axisColumns = AXIS_KEYS.map(
+    (key) => `count(distinct nullif(axes->>'${key}', '')) as ${key}_n`,
+  ).join(",\n         ");
+  const axisMixColumns = AXIS_KEYS.map(
+    (key) => `count(*) filter (where ${key}_n > 1)::int as ${key}_mix`,
+  ).join(",\n       ");
   const { rows } = await db.query<IntegrityCounts>(
-    `select
-       (select count(*)::int from (
-          select product_id from offers
-           group by product_id
-          having count(distinct nullif(axes->>'capacity', '')) > 1
-        ) x) as capacity_mix,
-       (select count(*)::int from (
-          select product_id from offers
-           group by product_id
-          having count(distinct nullif(axes->>'storage', '')) > 1
-        ) x) as storage_mix,
-       (select count(*)::int from (
-          select product_id from offers
-           group by product_id
-          having count(distinct nullif(axes->>'model', '')) > 1
-        ) x) as model_mix,
-       (select count(*)::int from (
-          select product_id from offers
-           group by product_id
-          having count(distinct nullif(axes->>'screen', '')) > 1
-        ) x) as screen_mix,
-       (select count(*)::int from (
-          select product_id from offers
-           group by product_id
-          having count(distinct nullif(axes->>'pack', '')) > 1
-        ) x) as pack_mix,
-       (select count(*)::int from (
-          select product_id from offers
-           group by product_id
-          having count(distinct (axes->>'bundle')) > 1
-        ) x) as bundle_mix,
-       (select count(*)::int from (
-          select product_id from offers
-           group by product_id
-          having count(distinct nullif(axes->>'job', '')) > 1
-        ) x) as job_mix,
-       (select count(*)::int from (
-          select product_id from offers
-           group by product_id
-          having count(distinct nullif(axes->>'count', '')) > 1
-        ) x) as count_mix,
-       (select count(*)::int from (
-          select product_id from offers
-           group by product_id
-          having count(distinct nullif(axes->>'vendor', '')) > 1
-        ) x) as vendor_mix,
-       (select count(*)::int from (
-          select product_id from offers
-           group by product_id
-          having count(distinct nullif(axes->>'stage', '')) > 1
-        ) x) as stage_mix,
-       (select count(*)::int from (
-          select product_id from offers
-           group by product_id
-          having count(distinct nullif(axes->>'connectivity', '')) > 1
-        ) x) as connectivity_mix,
-       (select count(*)::int from (
-          select product_id from offers
-           group by product_id
-          having count(distinct nullif(axes->>'edition', '')) > 1
-        ) x) as edition_mix,
-       (select count(*)::int from (
-          select product_id from offers
-           group by product_id
-          having count(distinct nullif(axes->>'shade', '')) > 1
-        ) x) as shade_mix,
-       (select count(*)::int from (
-          select product_id from offers
-           group by product_id
-          having count(distinct nullif(axes->>'family', '')) > 1
-        ) x) as family_mix`,
+    `with grouped as (
+       select product_id,
+         ${axisColumns},
+         count(*) filter (where nullif(axes->>'pack', '') is not null) as pack_stated,
+         count(*) filter (where nullif(axes->>'pack', '') is null) as pack_unstated,
+         count(*) filter (where nullif(axes->>'connector', '') is not null) as connector_stated,
+         count(*) filter (where nullif(axes->>'connector', '') is null) as connector_unstated,
+         count(*) filter (where nullif(axes->>'generation', '') is not null) as generation_stated,
+         count(*) filter (where nullif(axes->>'generation', '') is null) as generation_unstated,
+         max(price_kwd) filter (where price_available) as hi,
+         min(price_kwd) filter (where price_available) as lo,
+         exists (
+           select 1 from product_identities pi
+            where pi.product_id = offers.product_id
+              and pi.retailer_id is null
+              and pi.kind in ('gtin', 'model')
+         ) as has_identity
+       from offers
+      group by product_id
+     )
+     select
+       ${axisMixColumns},
+       count(*) filter (where pack_stated > 0 and pack_unstated > 0 and hi > 1.6 * lo)::int as pack_one_sided,
+       count(*) filter (where connector_stated > 0 and connector_unstated > 0)::int as connector_one_sided,
+       count(*) filter (where generation_stated > 0 and generation_unstated > 0)::int as generation_one_sided,
+       count(*) filter (where hi > 2 * lo and not has_identity)::int as price_spread
+      from grouped`,
   );
   return rows[0];
-}
-
-function rawFromPayload(payload: unknown): RawProduct | null {
-  if (typeof payload !== "object" || payload === null) return null;
-  const record = payload as Record<string, unknown>;
-  const title = typeof record.title === "string" ? record.title.trim() : "";
-  const externalId = typeof record.externalId === "string" ? record.externalId : "";
-  const sourceUrl = typeof record.sourceUrl === "string" ? record.sourceUrl : "";
-  const priceKwd = typeof record.priceKwd === "string" ? record.priceKwd : "";
-  if (!title || !externalId || !sourceUrl || !priceKwd) return null;
-  const fetchedAt =
-    typeof record.fetchedAt === "string" || record.fetchedAt instanceof Date
-      ? new Date(record.fetchedAt)
-      : new Date();
-  return {
-    ...(record as unknown as RawProduct),
-    title,
-    brand: typeof record.brand === "string" ? record.brand : undefined,
-    categorySlug: typeof record.categorySlug === "string" ? record.categorySlug : undefined,
-    attributes:
-      typeof record.attributes === "object" && record.attributes !== null
-        ? (record.attributes as Record<string, string>)
-        : {},
-    externalId,
-    sourceUrl,
-    priceKwd,
-    fetchedAt,
-    identities: Array.isArray(record.identities)
-      ? (record.identities as unknown[]).filter(
-          (value): value is RawProduct["identities"][number] =>
-            typeof value === "object" &&
-            value !== null &&
-            typeof (value as { kind?: unknown }).kind === "string" &&
-            typeof (value as { value?: unknown }).value === "string",
-        )
-      : [],
-    imageUrls: Array.isArray(record.imageUrls)
-      ? (record.imageUrls as unknown[]).filter(
-          (value): value is string => typeof value === "string" && value.length > 0,
-        )
-      : [],
-    inStock: record.inStock === true,
-  };
 }
 
 interface RawRow {
@@ -505,19 +437,6 @@ export async function rematchPreRebuildOffers(
   return { items, chunks, errors };
 }
 
-interface OfferAxisRow {
-  id: string;
-  retailer_id: string;
-  external_id: string;
-  axes: Record<string, unknown>;
-}
-
-function axisTuple(axes: Record<string, unknown>): string {
-  return ["capacity", "storage", "model", "screen", "pack", "bundle", "job", "count", "vendor", "stage", "connectivity", "edition", "shade", "family"]
-    .map((key) => String(axes[key] ?? ""))
-    .join("|");
-}
-
 /** The one-time re-stamp marker row in `matcher_state` (a sibling of the
  *  catalog row, so it cannot disturb the rebuild's own state). */
 const RESTAMP_STATE_ID = "axis-restamp";
@@ -626,144 +545,17 @@ export async function restampOfferAxes(
  *  give every other tuple its own product, linked to the same family, so the
  *  acceptance SQL reads 0 without another full pass. Idempotent: a clean
  *  catalog makes it a no-op. */
+/**
+ * The post-swap repair: split the offers the gate would not join into their
+ * own products. Delegates to the resumable, version-marked pass in
+ * `repair.ts`; a completed repair for this matcher version is a no-op.
+ */
 export async function splitAxisMixes(
   db: CatalogDb,
   options: RematchOptions = {},
 ): Promise<{ products: number; moved: number; skipped: number }> {
-  const log = options.log ?? (() => {});
-  let products = 0;
-  let moved = 0;
-  let skipped = 0;
-  // A one-time re-stamp can expose thousands of mixes at once, so the first
-  // repair needs more than the three rounds a post-swap pass needs: a new
-  // model-line axis can expose a whole retailer aisle in one pass. Bounded and
-  // idempotent: a clean catalog stops on the first empty scan.
-  for (let round = 0; round < 20; round += 1) {
-    if (options.signal?.aborted) break;
-    const { rows: violating } = await db.query<{ product_id: string }>(
-      `select product_id from offers
-        group by product_id
-       having count(distinct nullif(axes->>'capacity', '')) > 1
-           or count(distinct nullif(axes->>'storage', '')) > 1
-           or count(distinct nullif(axes->>'model', '')) > 1
-           or count(distinct nullif(axes->>'screen', '')) > 1
-           or count(distinct nullif(axes->>'pack', '')) > 1
-           or count(distinct (axes->>'bundle')) > 1
-           or count(distinct nullif(axes->>'job', '')) > 1
-           or count(distinct nullif(axes->>'count', '')) > 1
-           or count(distinct nullif(axes->>'vendor', '')) > 1
-           or count(distinct nullif(axes->>'stage', '')) > 1
-           or count(distinct nullif(axes->>'connectivity', '')) > 1
-           or count(distinct nullif(axes->>'edition', '')) > 1
-           or count(distinct nullif(axes->>'shade', '')) > 1
-           or count(distinct nullif(axes->>'family', '')) > 1
-        limit 400`,
-    );
-    if (violating.length === 0) break;
-    for (const { product_id } of violating) {
-      const { rows: offers } = await db.query<OfferAxisRow>(
-        `select id, retailer_id, external_id, axes from offers where product_id = $1`,
-        [product_id],
-      );
-      if (offers.length < 2) continue;
-      const groups = new Map<string, OfferAxisRow[]>();
-      for (const offer of offers) {
-        const key = axisTuple(offer.axes);
-        const list = groups.get(key);
-        if (list) list.push(offer);
-        else groups.set(key, [offer]);
-      }
-      if (groups.size < 2) continue;
-      const { rows: owner } = await db.query<{
-        family_id: string | null;
-        category_id: string | null;
-        title_en: string;
-        brand: string | null;
-      }>(
-        `select family_id, category_id, title_en, brand from products where id = $1`,
-        [product_id],
-      );
-      const familyId = owner[0]?.family_id ?? product_id;
-      const categoryId = owner[0]?.category_id ?? null;
-      // REEA-1884 — keep the tuple the card's own title states on the row.
-      // A row titled "3 compartments" must keep the 3-compartment offers, not
-      // whichever group happened to be largest; a generic title that states no
-      // axis keeps the largest group, as before.
-      const ownerAxes = owner[0]
-        ? axesOf(owner[0].title_en, owner[0].brand ?? undefined)
-        : {};
-      const ownerTuple = axisTuple(ownerAxes);
-      const ordered = [...groups.values()].sort((a, b) => b.length - a.length);
-      let keep = groups.get(ownerTuple);
-      // The card's own brand may be missing while its title states the job
-      // ("Araree case"); keep the one group that matches that job instead of
-      // handing the title to the largest group.
-      const ownerJob = String(ownerAxes.job ?? "");
-      if (!keep && ownerJob !== "") {
-        const jobMatches = ordered.filter((group) => String(group[0]?.axes.job ?? "") === ownerJob);
-        if (jobMatches.length === 1) keep = jobMatches[0];
-      }
-      if (!keep) keep = ordered[0];
-      for (const list of ordered.filter((group) => group !== keep)) {
-        const first = list[0];
-        const raws = new Map<string, { retailerId: string; raw: RawProduct }>();
-        for (const offer of list) {
-          const { rows: rawRows } = await db.query<{ payload: unknown }>(
-            `select payload from raw_offers where retailer_id = $1 and external_id = $2
-              order by fetched_at desc limit 1`,
-            [offer.retailer_id, offer.external_id],
-          );
-          const raw = rawFromPayload(rawRows[0]?.payload);
-          if (raw) raws.set(offer.id, { retailerId: offer.retailer_id, raw });
-        }
-        const firstRaw = raws.get(first.id)?.raw;
-        if (!firstRaw) {
-          skipped += list.length;
-          continue;
-        }
-        const attrs = matchAttributes(firstRaw.title, firstRaw.brand);
-        const created = await createProduct(
-          db,
-          first.retailer_id,
-          firstRaw,
-          attrs,
-          categoryId,
-          familyId,
-          MATCHER_VERSION,
-        );
-        await db.query(
-          `update offers set product_id = $1, axes = $2::jsonb, updated_at = now()
-            where id = any($3::uuid[])`,
-          [created, JSON.stringify(axesOf(firstRaw.title, firstRaw.brand)), list.map((offer) => offer.id)],
-        );
-        // REEA-1884 — the image rows were created against the old product, so a
-        // split must move them with the offers: the PDP photo belongs to the
-        // product the offer now names, not to the row it left.
-        for (const { retailerId, raw } of raws.values()) {
-          const urls = [...new Set(raw.imageUrls)];
-          if (urls.length === 0) continue;
-          await db.query(
-            `delete from images i
-              using images t
-              where i.product_id = $1 and t.product_id = $2
-                and i.retailer_id = t.retailer_id and i.source_url = t.source_url
-                and i.retailer_id = $3 and i.source_url = any($4::text[])`,
-            [product_id, created, retailerId, urls],
-          );
-          await db.query(
-            `update images set product_id = $1
-              where product_id = $2 and retailer_id = $3 and source_url = any($4::text[])`,
-            [created, product_id, retailerId, urls],
-          );
-        }
-        await writeAlias(db, "title", firstRaw.title, titleAliasKey(firstRaw.title), created, 0.9, "matcher", true);
-        moved += list.length;
-        products += 1;
-      }
-    }
-    log("axis-split", { round, products, moved, skipped });
-  }
-  return { products, moved, skipped };
+  const result = await repairSplitMerges(db, options);
+  return { products: result.products, moved: result.moved, skipped: result.skipped };
 }
 
 export async function rematchCatalog(
