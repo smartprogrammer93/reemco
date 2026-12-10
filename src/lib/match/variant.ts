@@ -339,12 +339,16 @@ function cpuOf(title: string): string {
 }
 
 /** REEA-1890 — the model generation a title names: "Gen 2" is not the first
- *  one, and a Pro model is not the plain one. */
+ *  one, and a Pro model is not the plain one. A chipset's own generation
+ *  ("Snapdragon 4 Gen 4", "Dimensity Gen 3") is a spec of the phone, not a
+ *  generation of it, so it is removed before the scan. */
+const CHIPSET_GEN_RE =
+  /\b(?:snapdragon|dimensity|exynos|helio|kirin|tensor|ryzen|core)\b[^,/]{0,24}\bgen(?:eration)?\s*[-:]?\s*\d{1,2}\b/gi;
 const GENERATION_RE = /\bgen(?:eration)?\s*[-:]?\s*(\d{1,2})\b|\b(\d{1,2})(?:st|nd|rd|th)\s*gen\b/i;
 const PRO_MODEL_RE = /\bpro\b/i;
 
 function generationOf(title: string): string {
-  const folded = matchableTitle(title);
+  const folded = matchableTitle(title).replace(CHIPSET_GEN_RE, " ");
   const match = GENERATION_RE.exec(folded);
   const gen = match ? `gen${match[1] ?? match[2]}` : "";
   const pro = PRO_MODEL_RE.test(folded) ? "pro" : "";
