@@ -20,8 +20,13 @@ export interface SchedulerOptions {
   deltaIntervalHours?: number;
   /** A top SKU is refreshed at most this often per retailer. */
   refreshIntervalHours?: number;
-  /** Share of the catalog treated as top SKUs. */
-  topPercent?: number;
+  /**
+   * The per-store refresh lane: the top N offers of each non-incremental
+   * retailer, ranked by the product's store coverage (the home/department
+   * showcases) and oldest observation first. 2,000 is the ticket's freshness
+   * lane for Lulu's most-viewed products.
+   */
+  refreshTopPerStore?: number;
   /** Hard cap on refresh jobs enqueued in one tick. */
   maxRefreshJobs?: number;
 }
@@ -44,7 +49,7 @@ export async function enqueueDueJobs(db: CatalogDb, options: SchedulerOptions = 
   const fullIntervalHours = options.fullIntervalHours ?? 24;
   const deltaIntervalHours = options.deltaIntervalHours ?? 1;
   const refreshIntervalHours = options.refreshIntervalHours ?? 1;
-  const topPercent = options.topPercent ?? 20;
+  const refreshTopPerStore = options.refreshTopPerStore ?? 2_000;
   const maxRefreshJobs = options.maxRefreshJobs ?? 5_000;
 
   // A deploy that switches the cadence can leave the old hourly queue behind.
@@ -243,52 +248,58 @@ export async function enqueueDueJobs(db: CatalogDb, options: SchedulerOptions = 
   // Per-SKU refreshes only for sources without a changed-only feed; the delta
   // sweep already covers every changed item for the incremental ones.
   const refresh = await db.query<{ id: string }>(
-    `with active as (
-       select count(*)::numeric as total from products where status = 'active'
-     ),
-     top as (
-       select p.id
-         from products p
-        where p.status = 'active'
-        order by p.popularity desc, p.updated_at desc
-        limit greatest(1, ceil((select total from active) * $3::numeric / 100))
+    // REEA-1891 item 3 — a per-store lane, not a global top slice: the global
+    // "top 20%" was ordered by popularity (0 across the catalog) then by
+    // updated_at, so a store whose sweep ran hours ago fell out of the slice
+    // and its offers aged to 23 h. Rank each store's own offers by the
+    // product's store coverage (the home/department showcase membership) and
+    // oldest observation first, so its 2,000 most-compared offers refresh
+    // inside the hourly lane.
+    `with ranked as (
+       select o.retailer_id, o.product_id,
+              row_number() over (
+                partition by o.retailer_id
+                order by coalesce(s.store_count, 0) desc,
+                         coalesce(s.lowest_total_kwd, 999999) asc,
+                         o.fetched_at asc
+              ) as rn
+         from offers o
+         join retailers r
+           on r.id = o.retailer_id
+          and r.enabled
+          and not r.incremental
+          and r.country = 'KW'
+          and r.currency = 'KWD'
+         left join product_stats s on s.product_id = o.product_id
+        where o.in_stock
      )
      insert into ingest_jobs (retailer_id, kind, product_id, run_after)
-     select o.retailer_id, 'refresh', t.id, $1::timestamptz
-       from (
-         select distinct o.retailer_id, o.product_id
-           from offers o
-           join retailers r
-             on r.id = o.retailer_id
-            and r.enabled
-            and not r.incremental
-            and r.country = 'KW'
-            and r.currency = 'KWD'
-          where o.in_stock
-       ) o
-       join top t on t.id = o.product_id
-      where not exists (
+     select ranked.retailer_id, 'refresh', ranked.product_id, $1::timestamptz
+       from ranked
+      where ranked.rn <= $3
+        and not exists (
               select 1 from ingest_jobs j
-               where j.retailer_id = o.retailer_id and j.kind = 'refresh'
-                 and j.product_id = t.id and j.status in ('queued', 'running')
+               where j.retailer_id = ranked.retailer_id and j.kind = 'refresh'
+                 and j.product_id = ranked.product_id and j.status in ('queued', 'running')
             )
         and not exists (
               select 1 from ingest_jobs j2
-               where j2.retailer_id = o.retailer_id and j2.kind = 'refresh'
-                 and j2.product_id = t.id and j2.status = 'done'
+               where j2.retailer_id = ranked.retailer_id and j2.kind = 'refresh'
+                 and j2.product_id = ranked.product_id and j2.status = 'done'
                  and j2.updated_at > $1::timestamptz - ($2::int * interval '1 hour')
             )
         -- A 403 stop pauses this store's refreshes for an hour, so a blocked
         -- edge is not asked once per queued SKU.
         and not exists (
               select 1 from ingest_runs ir
-               where ir.retailer_id = o.retailer_id
+               where ir.retailer_id = ranked.retailer_id
                  and ir.http_403 > 0
                  and ir.started_at > $1::timestamptz - interval '1 hour'
             )
+      order by ranked.retailer_id, ranked.rn
       limit $4
      returning id`,
-    [now.toISOString(), refreshIntervalHours, topPercent, maxRefreshJobs],
+    [now.toISOString(), refreshIntervalHours, refreshTopPerStore, maxRefreshJobs],
   );
 
   return { full: full.rows.length, delta: delta.rows.length, refresh: refresh.rows.length };

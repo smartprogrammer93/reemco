@@ -210,7 +210,7 @@ describe("ingest scheduler", () => {
     await seedCatalog(10);
     const result = await enqueueDueJobs(db, {
       now: new Date("2026-12-06T09:00:00Z"),
-      topPercent: 20,
+      refreshTopPerStore: 2,
       maxRefreshJobs: 100,
     });
     expect(result.refresh).toBe(2);
@@ -223,7 +223,7 @@ describe("ingest scheduler", () => {
 
   it("skips a refresh pair that was refreshed inside the interval", async () => {
     await seedCatalog(2);
-    await enqueueDueJobs(db, { now: new Date("2026-12-06T09:00:00Z"), topPercent: 100 });
+    await enqueueDueJobs(db, { now: new Date("2026-12-06T09:00:00Z"), refreshTopPerStore: 100 });
     const full = await claimJob(db, "w1", new Date("2026-12-06T09:00:00Z"));
     expect(full?.kind).toBe("full");
     await finishJob(db, full!.id, "done");
@@ -232,7 +232,7 @@ describe("ingest scheduler", () => {
     await finishJob(db, refresh!.id, "done");
     const again = await enqueueDueJobs(db, {
       now: new Date("2026-12-06T09:20:00Z"),
-      topPercent: 100,
+      refreshTopPerStore: 100,
       refreshIntervalHours: 1,
     });
     // One of the two pairs is still queued from the first tick, the other was just refreshed.
