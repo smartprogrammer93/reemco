@@ -80,6 +80,12 @@ export interface CategoryGuideLink {
 
 export interface CategoryView {
   slug: string;
+  /** Which listing this is: a category page or a store page. */
+  surface?: "category" | "store";
+  /** The store a store page describes (null on category pages). */
+  store?: { slug: string; name: string } | null;
+  /** A page-level department scope a store page carries (?dept=). */
+  scopeDept?: string | null;
   /** The route prefix this view's links are written under: `/c` for the
    *  legacy category address, `/d/<department>` for the department page. */
   hrefBase: string;
@@ -245,8 +251,11 @@ export function categoryViewHref(input: {
   showAll?: boolean;
   /** `/d/<department>` for the department category page; `/c` by default. */
   basePath?: string;
+  /** A page-level department scope to keep (a store page dept scope). */
+  dept?: string | null;
 }): string {
   const params = new URLSearchParams();
+  if (input.dept) params.set("dept", input.dept);
   if (input.sort !== undefined && input.sort !== "relevance") params.set("sort", input.sort);
   for (const [id, values] of Object.entries(input.filters ?? {})) {
     if (values.length > 0) params.set(id, values.join(","));
@@ -259,10 +268,17 @@ export function categoryViewHref(input: {
 
 /** The one batch endpoint the category sentinel fetches; the client adds `page`. */
 export function categoryBatchEndpoint(
-  view: Pick<CategoryView, "locale" | "slug" | "sort" | "activeFilters" | "hrefBase">,
+  view: Pick<
+    CategoryView,
+    "locale" | "slug" | "sort" | "activeFilters" | "hrefBase" | "surface" | "scopeDept"
+  >,
 ): string {
-  const params = new URLSearchParams({ surface: "category", slug: view.slug });
+  const params =
+    view.surface === "store"
+      ? new URLSearchParams({ surface: "store", store: view.slug })
+      : new URLSearchParams({ surface: "category", slug: view.slug });
   if (view.hrefBase.startsWith("/d/")) params.set("dept", view.hrefBase.slice(3));
+  if (view.scopeDept) params.set("dept", view.scopeDept);
   if (view.sort !== "relevance") params.set("sort", view.sort);
   for (const [id, values] of Object.entries(view.activeFilters)) {
     if (values.length > 0) params.set(id, values.join(","));
@@ -288,7 +304,7 @@ function priceOf(product: CategoryProduct): number {
   return Number.isFinite(value) && value > 0 ? value : 0;
 }
 
-function toCard(product: CategoryProduct, locale: Locale): CategoryCard {
+export function toCard(product: CategoryProduct, locale: Locale): CategoryCard {
   const title = displayCardTitle(
     locale === "ar" && product.titleAr ? product.titleAr : product.titleEn,
   );
@@ -349,7 +365,7 @@ function matchesFacet(row: CategoryFilterRow, id: string, value: string): boolea
   }
 }
 
-function applyFilters(
+export function applyFilters(
   rows: readonly CategoryFilterRow[],
   filters: Record<string, string[]>,
 ): CategoryFilterRow[] {
@@ -364,7 +380,7 @@ function countFacet(rows: readonly CategoryFilterRow[], id: string, value: strin
   return rows.filter((row) => matchesFacet(row, id, value)).length;
 }
 
-function sortRows(rows: readonly CategoryFilterRow[], sort: CategorySort): CategoryFilterRow[] {
+export function sortRows(rows: readonly CategoryFilterRow[], sort: CategorySort): CategoryFilterRow[] {
   // The id is the final tiebreak on every sort, so the cumulative slice is
   // stable and two batches can never overlap or skip a row.
   const tie = (a: CategoryFilterRow, b: CategoryFilterRow) => a.id.localeCompare(b.id);
@@ -384,7 +400,7 @@ function sortRows(rows: readonly CategoryFilterRow[], sort: CategorySort): Categ
   }
 }
 
-function buildFacets(
+export function buildFacets(
   rows: readonly CategoryFilterRow[],
   locale: Locale,
   active: Record<string, string[]>,

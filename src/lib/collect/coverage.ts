@@ -63,6 +63,8 @@ export interface LiveSearchResult {
   /** The retailer slug a store scope resolved to (the store facet / a
    *  department page's store chip), so paging links keep the scope. */
   storeSlug?: string | null;
+  /** The store scope's display name, so the page can title it. */
+  storeName?: string | null;
   /** Per-retailer notes for the diagnostics panel; failures included.
    *  REEA-488 item 2: `coupons` counts that merchant's kept offers carrying
    *  coupon info among `hits` — coupon coverage per stage, so under-delivery

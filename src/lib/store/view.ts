@@ -1,0 +1,180 @@
+/**
+ * The store page's view (ticket D3.2 item 5).
+ *
+ * It reuses the category listing's own rules — the same filters, sorts, facet
+ * counts and card anatomy — over the store's catalogue, so a shopper can sort
+ * and filter inside a store exactly as inside a category, and the numbers on
+ * the page are the rows it can actually show.
+ */
+import {
+  CATEGORY_PAGE_SIZE,
+  applyFilters,
+  buildFacets,
+  sortRows,
+  toCard,
+  type CategoryCard,
+  type CategoryParams,
+  type CategoryView,
+} from "@/lib/category/view";
+import { localizedUpdatedFor } from "@/lib/relative-time";
+import { productCountPhrase, kuwaitStoreCountPhrase } from "@/lib/count-nouns";
+import type { StoreListing } from "@/lib/catalog/store-read";
+import { departmentLabel } from "@/lib/department-copy";
+import type { Locale } from "@/lib/i18n";
+
+const copy = {
+  en: {
+    countLine: (products: string, stores: string, freshness: string) =>
+      `${products} · ${stores} · ${freshness}`,
+    hero: (name: string) => `Every product ${name} sells, compared at its own price.`,
+    scoped: (name: string, department: string) => `${name} · ${department}`,
+    cheapestTitle: (name: string) => `Cheapest at ${name}`,
+    departmentsTitle: (name: string) => `Departments ${name} sells in`,
+    delivery: (fee: string) => `Delivery from KD ${fee}`,
+    deliveryUnknown: "Delivery fee stated at checkout",
+    payments: (list: string) => `Pays with ${list}`,
+    official: "Official-agent warranty on some offers",
+    noDepartments: "This store does not yet meet the 50-product department rule.",
+  },
+  ar: {
+    countLine: (products: string, stores: string, freshness: string) =>
+      `${products} · ${stores} · ${freshness}`,
+    hero: (name: string) => `كل منتجات ${name} بأسعارها لدى المتجر.`,
+    scoped: (name: string, department: string) => `${name} · ${department}`,
+    cheapestTitle: (name: string) => `الأرخص لدى ${name}`,
+    departmentsTitle: (name: string) => `الأقسام التي يبيعها ${name}`,
+    delivery: (fee: string) => `التوصيل من ${fee} د.ك`,
+    deliveryUnknown: "رسوم التوصيل تظهر عند الدفع",
+    payments: (list: string) => `الدفع عبر ${list}`,
+    official: "ضمان الوكيل الرسمي على بعض العروض",
+    noDepartments: "لم يستوفِ هذا المتجر قاعدة الـ 50 منتجًا لكل قسم بعد.",
+  },
+} as const;
+
+export interface StoreView extends CategoryView {
+  /** The store's own header facts, for the page header. */
+  storeProfile: {
+    name: string;
+    departments: { slug: string; label: string; productCount: number }[];
+    deliveryLine: string;
+    paymentsLine: string | null;
+    official: boolean;
+    departmentsTitle: string;
+    noDepartments: string;
+    cheapestTitle: string;
+  };
+  /** The cheapest rows in this store (the "cheapest here" strip). */
+  cheapest: CategoryCard[];
+}
+
+/**
+ * Build the store page from the catalog read. `dept` scopes the listing (a
+ * department page's store chip) and the title says so.
+ */
+export function buildStoreView(
+  read: StoreListing,
+  params: CategoryParams,
+  locale: Locale,
+  nowMs: number,
+  dept: string | null,
+): StoreView {
+  const t = copy[locale];
+  const rows = read.filterRows;
+  const filtered = sortRows(applyFilters(rows, params.filters), params.sort);
+  const facets = buildFacets(rows, locale, params.filters).filter((facet) => facet.id !== "store");
+
+  const stores = new Set<string>();
+  for (const row of filtered) for (const store of row.stores) stores.add(store);
+
+  const updatedMs = read.profile.catalogUpdatedAt ? Date.parse(read.profile.catalogUpdatedAt) : NaN;
+  const freshnessLabel = Number.isFinite(updatedMs)
+    ? localizedUpdatedFor(locale, updatedMs, nowMs)
+    : null;
+
+  const pageCount = Math.max(1, Math.ceil(filtered.length / CATEGORY_PAGE_SIZE));
+  const loadedThrough = params.showAll
+    ? pageCount
+    : Math.min(Math.max(1, params.page), pageCount);
+  const displayRows = filtered.slice(0, loadedThrough * CATEGORY_PAGE_SIZE);
+  const byId = new Map(read.products.map((product) => [product.id, product]));
+  const cards: CategoryCard[] = [];
+  for (const row of displayRows) {
+    const product = byId.get(row.id);
+    if (product) cards.push(toCard(product, locale));
+  }
+
+  // "Cheapest here": the store's own lowest total prices, from the same rows.
+  const cheapest = [...read.filterRows]
+    .sort((a, b) => a.price - b.price || a.id.localeCompare(b.id))
+    .slice(0, 4)
+    .map((row) => {
+      const product = byId.get(row.id);
+      return product ? toCard(product, locale) : null;
+    })
+    .filter((card): card is CategoryCard => card !== null);
+
+  const departmentName = dept ? departmentLabel(dept, locale) : null;
+  const name = departmentName
+    ? t.scoped(read.profile.name, departmentName)
+    : read.profile.name;
+  const storeLabel = kuwaitStoreCountPhrase(stores.size, locale);
+  const deliveryLine =
+    read.profile.deliveryFromKwd !== null
+      ? t.delivery(Number(read.profile.deliveryFromKwd).toFixed(3))
+      : t.deliveryUnknown;
+  const paymentsLine = read.profile.payments.length > 0 ? t.payments(read.profile.payments.join(" · ")) : null;
+
+  return {
+    slug: read.profile.slug,
+    surface: "store",
+    store: { slug: read.profile.slug, name: read.profile.name },
+    scopeDept: dept,
+    hrefBase: "/store",
+    name,
+    locale,
+    total: read.profile.productCount,
+    storeCount: stores.size,
+    cards,
+    page: loadedThrough,
+    loadedThrough,
+    pageSize: CATEGORY_PAGE_SIZE,
+    hasMore: loadedThrough < pageCount,
+    matchCount: filtered.length,
+    facets,
+    activeFilters: params.filters,
+    sort: params.sort,
+    heroSentence: t.hero(read.profile.name),
+    deliveryBadge: deliveryLine,
+    officialAvailable: rows.some((row) => row.official),
+    countLine: t.countLine(
+      productCountPhrase(
+        Object.values(params.filters).some((values) => values.length > 0)
+          ? filtered.length
+          : read.total,
+        locale,
+      ),
+      storeLabel,
+      freshnessLabel ?? (locale === "ar" ? "الآن" : "just now"),
+    ),
+    freshnessLabel,
+    artSrc: "/design/categories/home.svg",
+    guide: [],
+    empty: filtered.length === 0,
+    category: null,
+    storeProfile: {
+      name: read.profile.name,
+      departments: read.profile.departments.map((department) => ({
+        slug: department.slug,
+        label: locale === "ar" ? (department.nameAr ?? department.nameEn) : department.nameEn,
+        productCount: department.productCount,
+      })),
+      deliveryLine,
+      paymentsLine,
+      official: read.profile.official,
+      departmentsTitle: t.departmentsTitle(read.profile.name),
+    noDepartments: t.noDepartments,
+      cheapestTitle: t.cheapestTitle(read.profile.name),
+    },
+    cheapest,
+  };
+}

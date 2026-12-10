@@ -148,6 +148,8 @@ export type ResultsView = {
   total: number;
   /** The store scope this view was read under, so paging keeps it. */
   store?: string | null;
+  /** The store scope's display name, for the page heading. */
+  storeName?: string | null;
   /** The catalog's own product count for a store scope, when the search knows
    *  it: the department page's store chip and this page must state the same
    *  number, and the served slice is capped. Absent/null on every other view. */
@@ -896,6 +898,7 @@ export function buildResultsView(
     predictedDepartment?: string | null;
     scopeProductTotal?: number | null;
     storeSlug?: string | null;
+    storeName?: string | null;
   },
   params: ResultsParams,
   locale: Locale,
@@ -992,6 +995,7 @@ export function buildResultsView(
     sort: params.sort,
     total,
     store: snapshot.storeSlug ?? null,
+    storeName: snapshot.storeName ?? null,
     scopeProductTotal: snapshot.scopeProductTotal ?? null,
     pageCount,
     storeCount: stores.size,
