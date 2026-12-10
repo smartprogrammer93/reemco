@@ -27,6 +27,9 @@ case "$ACTIVE" in
     ;;
 esac
 
+# The deep route needs a loopback forwarded address; the published port makes
+# the container see the Docker bridge gateway as its peer, so state it.
 curl -fsS -m 45 -o /dev/null \
+  -H "X-Forwarded-For: 127.0.0.1" \
   -w "health %{http_code} in %{time_total}s (slot ${ACTIVE} port ${PORT})\n" \
   "http://127.0.0.1:${PORT}/api/health/deep"
