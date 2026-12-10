@@ -130,7 +130,6 @@ export function CategoryFacetRail({ view }: { view: CategoryView }) {
           </a>
         )}
       </div>
-      <p className="text-[11.5px] leading-[1.4] text-ink-subtle">{copy.facetBasis}</p>
       {view.facets.map((facet) => {
         const selected = new Set(view.activeFilters[facet.id] ?? []);
         return (
