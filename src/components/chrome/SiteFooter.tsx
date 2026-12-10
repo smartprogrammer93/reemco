@@ -35,7 +35,6 @@ export default function SiteFooter({
   const links = [
     { heading: t.colophonShop, items: [
       { href: "/#departments", label: t.navCategories },
-      { href: "/deals", label: t.navDeals },
       { href: "/price-drops", label: t.footerPriceDrops },
       { href: "/wishlist", label: shop.navWishlist },
       ...(COMPARE_ENABLED ? [{ href: "/compare", label: shop.navCompare }] : []),

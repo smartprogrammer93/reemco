@@ -485,7 +485,6 @@ describe("catalog product page — out of stock and structured data", () => {
     const node = jsonLdOf(container);
     expect(node).not.toBeNull();
     expect((node!.offers as unknown[]).length).toBe(painted);
-    expect((node!.aggregateOffer as Record<string, unknown>).offerCount).toBe(painted);
     expect(String(node!.description)).toContain("from 5 stores");
   });
 
@@ -507,10 +506,15 @@ describe("catalog product page — out of stock and structured data", () => {
     expect(text).toContain("KD 431.400");
     const node = jsonLdOf(container);
     expect(node).not.toBeNull();
-    const aggregate = node!.aggregateOffer as Record<string, unknown>;
-    expect(aggregate.availability).toBe("https://schema.org/OutOfStock");
-    expect(aggregate.lowPrice).toBe(431.4);
-    expect(aggregate.offerCount).toBe(3);
+    // Every painted row is OutOfStock; the buybox says "Last seen price",
+    // never "Best total price", because there is nothing in stock to buy.
+    expect((node!.offers as { availability: string }[]).every(
+      (row) => row.availability === "https://schema.org/OutOfStock",
+    )).toBe(true);
+    expect((node!.offers as unknown[]).length).toBe(3);
+    expect(String(node!.description)).toContain("431.4");
+    expect(text).toContain("Last seen price");
+    expect(text).not.toContain("Best total price");
   });
 
   it("never quotes an out-of-stock row as the structured-data price", () => {
@@ -546,11 +550,11 @@ describe("catalog product page — out of stock and structured data", () => {
     );
     const node = jsonLdOf(container);
     expect(node).not.toBeNull();
-    const aggregate = node!.aggregateOffer as Record<string, unknown>;
     // One painted offer row (Wibi), at the price the buybox shows.
-    expect(aggregate.offerCount).toBe(1);
-    expect(aggregate.lowPrice).toBe(289.9);
-    expect(aggregate.availability).toBe("https://schema.org/InStock");
+    expect((node!.offers as unknown[]).length).toBe(1);
+    expect((node!.offers as { availability: string }[])[0].availability).toBe(
+      "https://schema.org/InStock",
+    );
     expect(String(node!.description)).toContain("289.9");
     expect(String(node!.description)).not.toContain("269.9");
   });

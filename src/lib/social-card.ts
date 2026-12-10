@@ -245,10 +245,14 @@ export function buildShareCard(args: ShareCardArgs): ShareCard {
   params.set("name", name);
   params.set("n", String(retailers));
   if (hasPrice && effective !== null) {
-    params.set("price", String(Number(effective.toFixed(2))));
+    // KWD carries three decimals (KD 13.900): rounding the card figure to two
+    // turned KD 419.905 into KD 419.91 in the share image. Other currencies
+    // keep their own minor unit.
+    const decimals = (headlineCurrency || "KWD").trim().toUpperCase() === "KWD" ? 3 : 2;
+    params.set("price", String(Number(effective.toFixed(decimals))));
     params.set("cur", headlineCurrency || "KWD");
-    if (min !== null) params.set("min", String(Number(min.toFixed(2))));
-    if (max !== null) params.set("max", String(Number(max.toFixed(2))));
+    if (min !== null) params.set("min", String(Number(min.toFixed(decimals))));
+    if (max !== null) params.set("max", String(Number(max.toFixed(decimals))));
     params.set("age", String(age === null ? -1 : Math.floor(age / 60)));
   }
   const imageUrl = `${origin}/api/og?${params.toString()}`;

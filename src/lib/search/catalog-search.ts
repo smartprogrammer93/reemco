@@ -898,7 +898,11 @@ function predictDepartmentFromBestMatches(
     if (!isDepartmentSlug(department)) continue;
     tally.set(department, (tally.get(department) ?? 0) + 1);
   }
-  const ranked = [...tally.entries()].sort((a, b) => b[1] - a[1]);
+  // A tie is broken on the department slug, never on the candidate window's
+  // own order: the same query must predict the same department whatever order
+  // the FTS window happened to arrive in. ("air" ties an air fryer with an air
+  // freshener; the leader used to flip with the row order.)
+  const ranked = [...tally.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   if (ranked.length > 0 && ranked[0][1] >= 3) return ranked[0][0];
 
   // The query's own words name a department ("diapers", "milk"): a word is a

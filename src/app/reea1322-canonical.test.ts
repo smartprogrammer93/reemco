@@ -118,7 +118,7 @@ describe("REEA-1322 AC1 — a filtered results view is self-canonical", () => {
 });
 
 describe("REEA-1322 scope 2 — the PDP canonical", () => {
-  it("carries a non-default market but never q or the o= seed", async () => {
+  it("stays the bare product URL: no market, q or o= seed", async () => {
     reset();
     const meta = await productMetadata({
       params: Promise.resolve({ productId: "iphone-17-pro" }),
@@ -128,9 +128,7 @@ describe("REEA-1322 scope 2 — the PDP canonical", () => {
         o: "Zm9vYmFy",
       }),
     });
-    expect(meta.alternates?.canonical).toBe(
-      `${origin}/product/iphone-17-pro?market=sa`,
-    );
+    expect(meta.alternates?.canonical).toBe(`${origin}/product/iphone-17-pro`);
     expect(meta.alternates?.canonical).not.toContain("q=");
     expect(meta.alternates?.canonical).not.toContain("o=");
   });
@@ -157,8 +155,6 @@ describe("REEA-1322 scope 2 — the PDP canonical", () => {
       params: Promise.resolve({ productId: "iphone-17-pro" }),
       searchParams: Promise.resolve({ market: "eg" }),
     });
-    expect(meta.alternates?.canonical).toBe(
-      `${origin}/ar/product/iphone-17-pro?market=eg`,
-    );
+    expect(meta.alternates?.canonical).toBe(`${origin}/ar/product/iphone-17-pro`);
   });
 });

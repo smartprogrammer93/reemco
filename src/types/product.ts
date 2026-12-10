@@ -227,6 +227,11 @@ export interface ProductAlternative {
 /** A single normalized product record from the feed. */
 export interface NormalizedProduct {
   productId: string;
+  /** The catalog's readable product slug — the canonical `/product/<slug>`
+   *  address, when this record came from the catalog. Cards and share links
+   *  use it instead of the UUID, so a shared link opens the indexed page
+   *  directly instead of redirecting from an id. */
+  slug?: string;
   title: string;
   /** The catalog's Arabic title, when the source published one. An Arabic
    *  results page shows it instead of the English title. */

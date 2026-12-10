@@ -178,32 +178,30 @@ describe("sitemap XML", () => {
 });
 
 describe("pages shard", () => {
-  it("lists the core pages, every category surface and the query URLs, EN+AR", () => {
+  it("lists the core pages and every category surface, EN+AR, and no search URLs", () => {
     const entries = buildPagesSitemapEntries({
       origin: ORIGIN,
-      now: new Date("2026-12-06T00:00:00Z"),
       categories: [
         { slug: "air-fryers", href: "/c/air-fryers" },
         { slug: "tv", href: "/c/tv" },
       ],
-      queries: ["iPhone 17 Pro", "iPhone 17 Pro", "air fryer"],
     });
     const locs = entries.map((entry) => entry.loc);
     expect(locs).toContain(`${ORIGIN}/`);
     expect(locs).toContain(`${ORIGIN}/about`);
     expect(locs).toContain(`${ORIGIN}/c/air-fryers`);
     expect(locs).toContain(`${ORIGIN}/c/tv`);
-    expect(locs).toContain(`${ORIGIN}/results?q=iPhone%2017%20Pro`);
-    // Case-folded dedupe: one URL per query.
-    expect(locs.filter((loc) => loc.includes("iPhone%2017%20Pro"))).toHaveLength(1);
+    // /results is noindex, so its query URLs stay out of the sitemap.
+    expect(locs.some((loc) => loc.includes("/results"))).toBe(false);
     expect(locs.some((loc) => loc.includes("/search?q="))).toBe(false);
     expect(entries.every((entry) => entry.loc.startsWith("https://"))).toBe(true);
+    // A fixed content date, never the request time.
+    expect(entries.every((entry) => entry.lastmod === "2026-12-10T00:00:00.000Z")).toBe(true);
   });
 
   it("lists every department and its category pages with EN/AR alternates", () => {
     const entries = buildPagesSitemapEntries({
       origin: ORIGIN,
-      now: new Date("2026-12-06T00:00:00Z"),
       categories: [],
       departments: [
         {
@@ -212,12 +210,36 @@ describe("pages shard", () => {
           categories: [{ slug: "tv", href: "/d/electronics/tv" }],
         },
       ],
-      queries: [],
     });
     const locs = entries.map((entry) => entry.loc);
     expect(locs).toContain(`${ORIGIN}/d/electronics`);
     expect(locs).toContain(`${ORIGIN}/d/electronics/tv`);
     const tv = entries.find((entry) => entry.loc === `${ORIGIN}/d/electronics/tv`);
     expect(tv?.alternates?.some((alt) => alt.href === `${ORIGIN}/ar/d/electronics/tv`)).toBe(true);
+  });
+
+  it("adds populated catalog categories and store pages, one entry per address", () => {
+    const entries = buildPagesSitemapEntries({
+      origin: ORIGIN,
+      categories: [],
+      departments: [
+        {
+          slug: "electronics",
+          href: "/d/electronics",
+          categories: [{ slug: "phones", href: "/d/electronics/phones" }],
+        },
+      ],
+      browseCategories: [
+        { slug: "phones", departmentSlug: "electronics" },
+        { slug: "tablets", departmentSlug: "electronics" },
+      ],
+      stores: ["xcite", "lulu"],
+    });
+    const locs = entries.map((entry) => entry.loc);
+    expect(locs).toContain(`${ORIGIN}/d/electronics/tablets`);
+    expect(locs).toContain(`${ORIGIN}/store/xcite`);
+    expect(locs).toContain(`${ORIGIN}/store/lulu`);
+    // The static tree already listed phones: it is not submitted twice.
+    expect(locs.filter((loc) => loc === `${ORIGIN}/d/electronics/phones`)).toHaveLength(1);
   });
 });

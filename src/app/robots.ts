@@ -25,7 +25,7 @@ export const AI_CRAWLERS = [
   "Reflectionbot",
 ] as const;
 
-export const AI_DISALLOW = ["/results", "/ar/results", "/search", "/api/"] as const;
+export const AI_DISALLOW = ["/results", "/ar/results", "/search", "/ar/search", "/api/", "/ar/api/"] as const;
 
 /** Plan §3.1 — the admin surfaces are board-auth only and never indexed. */
 export const ADMIN_DISALLOW = ["/admin"] as const;

@@ -419,6 +419,23 @@ function categoryPathRedirect(request: NextRequest): NextResponse | null {
 }
 
 /**
+ * `/deals` and `/price-drops` render the same catalog read through the same
+ * view model, so only one address can be canonical. `/price-drops` is the one
+ * the header, the footer and the sitemap already use; `/deals` answers a
+ * permanent redirect (308 keeps the method and the query string) instead of
+ * minting a second self-canonical document, in the request's own locale.
+ */
+function dealsRedirect(request: NextRequest): NextResponse | null {
+  const bare = stripLocalePrefix(request.nextUrl.pathname);
+  if (bare !== "/deals") return null;
+  const prefix = hasLocalePrefix(request.nextUrl.pathname) ? "/ar" : "";
+  return NextResponse.redirect(
+    new URL(`${prefix}/price-drops${request.nextUrl.search}`, request.nextUrl.origin),
+    308,
+  );
+}
+
+/**
  * `/results?store=<slug>` with no query is a store's catalogue, not a search.
  * The results list can only reach its read cap there (199 of a 10,354-product
  * store), so it belongs on the store page, which paginates to the end. The
@@ -486,6 +503,8 @@ export async function proxy(request: NextRequest) {
   if (legacyRedirect) return legacyRedirect;
   const categoryRedirect = categoryPathRedirect(request);
   if (categoryRedirect) return categoryRedirect;
+  const dealsTarget = dealsRedirect(request);
+  if (dealsTarget) return dealsTarget;
   const nonce = crypto.randomUUID().replace(/-/g, "");
   const csp = buildCsp(nonce);
   const enforce = CSP_MODE === "enforce";

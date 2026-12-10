@@ -119,7 +119,7 @@ export default function ShareMenu({
   });
   const pdpPath = buildPdpShareUrl(
     origin,
-    product.productId,
+    product.slug ?? product.productId,
     query,
     loc,
     country,
@@ -286,7 +286,7 @@ export default function ShareMenu({
           : "";
     return buildPdpShareUrl(
       base,
-      product.productId,
+      product.slug ?? product.productId,
       query,
       loc,
       country,

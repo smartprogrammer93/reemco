@@ -103,7 +103,8 @@ describe("/sitemap/<shard>.xml", () => {
     // Only the categories the browse registry serves: the tree seeds every
     // future child now, and an unserved one renders an empty page.
     expect(xml).not.toContain(`<loc>${ORIGIN}/d/electronics/tablets</loc>`);
-    expect(xml).toContain(`<loc>${ORIGIN}/results?q=iPhone%2017%20Pro</loc>`);
+    // Search result pages are noindex: no /results or /search URL is listed.
+    expect(xml).not.toContain("/results?q=");
     expect(xml).not.toContain("/search?q=");
   });
 

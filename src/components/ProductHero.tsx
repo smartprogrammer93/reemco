@@ -962,7 +962,7 @@ function ProductHeroBody({
   const savedItem: SavedProduct = {
     id: product.productId,
     title: displayTitle,
-    href: `/product/${encodeURIComponent(product.productId)}`,
+    href: `/product/${encodeURIComponent(product.slug ?? product.productId)}`,
     price: savedPrice,
     storeCount: distinctRetailerCount(offers),
     fallbackSrc: categoryArtOf(product.title),

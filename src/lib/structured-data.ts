@@ -55,19 +55,6 @@ export interface ProductJsonLd {
   brand?: { "@type": "Brand"; name: string };
   image?: string[];
   offers: OfferJsonLd[];
-  /** The same offer set summarised at the price range it spans. The product
-   *  spec (P-16) asks for low/high alongside the individual offers so a
-   *  crawler can render a price-range snippet from one node. */
-  aggregateOffer?: AggregateOfferJsonLd;
-}
-
-export interface AggregateOfferJsonLd {
-  "@type": "AggregateOffer";
-  lowPrice: number;
-  highPrice: number;
-  priceCurrency: string;
-  offerCount: number;
-  availability?: string;
 }
 
 export interface OfferJsonLd {
@@ -156,6 +143,15 @@ function roundPrice(price: number, currency: string): number {
 }
 
 /** ISO date-only form (schema.org Date) for priceValidUntil. */
+/** Observation stamp + the site freshness window — but only while that window
+ *  is still open. A stale observation would otherwise publish a
+ *  `priceValidUntil` date that has already passed, which Google treats as an
+ *  invalid offer. */
+function priceValidUntilOf(observedAtMs: number, nowMs: number): string | undefined {
+  const untilMs = observedAtMs + STRUCTURED_DATA_FRESHNESS_MS;
+  return untilMs > nowMs ? isoDate(untilMs) : undefined;
+}
+
 function isoDate(ms: number): string {
   return new Date(ms).toISOString().slice(0, 10);
 }
@@ -233,7 +229,7 @@ export function buildResultsStructuredData(args: BuildStructuredDataArgs): Produ
     // REEA-1189 — point at the same canonical URL the sitemap lists when the
     // live SKU is the catalog seed's own identity. Live-only SKUs keep their
     // merge slug; a catalog-covered product must not advertise a second URL.
-    const canonicalId = catalogProductIdFor(product) ?? product.productId;
+    const canonicalId = product.slug ?? catalogProductIdFor(product) ?? product.productId;
     const url = productPageUrl(origin, canonicalId);
 
     const offers: OfferJsonLd[] = [];
@@ -254,7 +250,9 @@ export function buildResultsStructuredData(args: BuildStructuredDataArgs): Produ
         ...(observedAtMs !== null
           ? {
               validFrom: new Date(observedAtMs).toISOString(),
-              priceValidUntil: isoDate(observedAtMs + STRUCTURED_DATA_FRESHNESS_MS),
+              ...(priceValidUntilOf(observedAtMs, args.nowMs) !== undefined
+                ? { priceValidUntil: priceValidUntilOf(observedAtMs, args.nowMs) }
+                : {}),
             }
           : {}),
       });
@@ -375,15 +373,17 @@ export function buildProductStructuredData(
     ...(observedAtMs !== null
       ? {
           validFrom: new Date(observedAtMs).toISOString(),
-          priceValidUntil: isoDate(observedAtMs + STRUCTURED_DATA_FRESHNESS_MS),
+          ...(priceValidUntilOf(observedAtMs, nowMs) !== undefined
+            ? { priceValidUntil: priceValidUntilOf(observedAtMs, nowMs) }
+            : {}),
         }
       : {}),
   }));
 
-  // The aggregate is priced in the currency of the first painted row (Kuwait
-  // surfaces are KWD-only). A stray foreign-currency row keeps its own Offer
-  // node but is excluded from the range so one aggregate never adds KWD to a
-  // foreign figure.
+  // The headline price is quoted in the currency of the first painted row
+  // (Kuwait surfaces are KWD-only). A stray foreign-currency row keeps its own
+  // Offer node but is excluded from the headline so one figure never adds KWD
+  // to a foreign price.
   const currency = painted[0].currency;
   const sameCurrency = painted.filter((row) => row.currency === currency);
   // Only an in-stock row observed inside the 48 h window can set the "from"
@@ -403,19 +403,6 @@ export function buildProductStructuredData(
     row.price < best.price ? row : best,
   );
   const price = roundPrice(cheapest.price, currency);
-  const availability = cheapest.offer.inStock
-    ? `${SCHEMA_ORG}/InStock`
-    : `${SCHEMA_ORG}/OutOfStock`;
-
-  // One aggregate over the same painted rows.
-  const aggregateOffer: AggregateOfferJsonLd = {
-    "@type": "AggregateOffer",
-    lowPrice: price,
-    highPrice: Math.max(...sameCurrency.map((row) => roundPrice(row.price, currency))),
-    priceCurrency: currency,
-    offerCount: offersJson.length,
-    availability,
-  };
 
   const title = product.title?.trim() || product.productId;
   const image = absoluteImage(
@@ -444,8 +431,10 @@ export function buildProductStructuredData(
     url,
     ...(brand ? { brand: { "@type": "Brand" as const, name: brand } } : {}),
     ...(image ? { image: [image] } : {}),
+    // `aggregateOffer` is not a schema.org Product property; Google ignored it
+    // and the Offer list above already carries every painted row, its own
+    // price and its own availability.
     offers: offersJson,
-    aggregateOffer,
   };
 }
 

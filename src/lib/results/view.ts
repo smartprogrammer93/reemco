@@ -555,8 +555,13 @@ function toCard(
   return {
     id: product.productId,
     familyId: group.key,
+    // The canonical address is the catalog slug; the UUID is only the
+    // fallback for a live row the catalog does not cover.
     href: withProbe(
-      localeHref(locale, `/product/${encodeURIComponent(product.productId)}?q=${encodeURIComponent(query)}`),
+      localeHref(
+        locale,
+        `/product/${encodeURIComponent(product.slug ?? product.productId)}?q=${encodeURIComponent(query)}`,
+      ),
       probe,
     ),
     title,
