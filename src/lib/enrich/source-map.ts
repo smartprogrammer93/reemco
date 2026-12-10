@@ -529,6 +529,7 @@ const STORE_MAPS: Readonly<Record<string, StoreMap>> = {
   // electronics and household aisles above the grocery default.
   lulu: {
     rules: [
+      rule("bedding-bath", /\b(bedding|sheets?|fitted sheets?|pillowcases?|duvets?|quilts?|towels?)\b/),
       rule("stationery-books", /\b(arts? crafts?|stationery|creative corner|stickers?|paints?|brushes?)\b/),
       rule("toys-games", /\b(creative corner|toys?|games?|crafts?)\b/),
       rule("home-decor", /\b(air fresheners?|candles?|home fragrances?|room sprays?|diffusers?)\b/),
@@ -607,7 +608,7 @@ const STORE_MAPS: Readonly<Record<string, StoreMap>> = {
       rule("personal-care", /\b(nails?|nail care|manicure|pedicure)\b/),
       rule("household", /\b(bathroom|bathroom kitchen)\b/),
       rule("fragrance", /\b(oud|bakhour|muattar|bukhoor)\b/),
-      rule("bedding-bath", /\b(aquasan|water closets?|toilets?|wash ?basins?|bathtubs?|shower heads?|showers?)\b/),
+      rule("bedding-bath", /\b(aquasan|water closets?|toilets?|wash ?basins?|bathtubs?|shower heads?|showers?|home center|home centre)\b/),
       rule("home-decor", /\b(mirrors?|bathroom mirrors?)\b/),
       rule("personal-care", /\b(lenses?|contact lenses?)\b/),
       rule("electronics-accessories", /\b(batter(?:y|ies))\b/),
@@ -634,7 +635,7 @@ const STORE_MAPS: Readonly<Record<string, StoreMap>> = {
       rule("stationery-books", /\b(stationery|books?)\b/),
       rule("beauty", /\b(facial skin|skin care|facial care|bath care|beauty|cosmetics|perfumes?|make ?up)\b/),
       rule("mother-baby", /\b(baby food|baby milk|infant formula|baby cereal|baby care|baby)\b/),
-      rule("pharmacy", /\b(health|pharmacy|baby care|baby|baby mommy health care|medicine cabinet|vitamins?|supplements?)\b/),
+      rule("pharmacy", /\b(health|pharmacy|baby care|baby|baby mommy health care|medicine cabinet|vitamins?|supplements?|diabetes care|diabetes|walkers?)\b/),
       rule("bags", /\b(travel|travel essentials|luggage|suitcases?|trolleys?|bags?)\b/),
       rule("lighting", /\b(light switch(?:es)?|switch(?:es)?|sockets?|plugs?|bulbs?)\b/),
       rule("stationery-books", /\b(writing|drawing|stationery|school supplies|books?)\b/),
@@ -862,6 +863,21 @@ export function storeDecision(
   }
   if (/\b(sun protection|sun care)\b/.test(text)) {
     return decisionFor("skincare", false);
+  }
+  if (/\b(stand fans?|tower fans?|ceiling fans?|wall fans?|pedestal fans?|box fans?|table fans?)\b/.test(text)) {
+    return decisionFor("cooling", false);
+  }
+  if (/\b(scouring|scrubbers?|scourers?|sponges?|cleaning cloths?)\b/.test(text)) {
+    return decisionFor("household", false);
+  }
+  if (/\b(car center|car care|automotive|steering|car accessories?)\b/.test(text)) {
+    return decisionFor("tools-diy", false);
+  }
+  if (/\b(hair treatments?|hair care|hair masks?|hair serums?)\b/.test(text)) {
+    return decisionFor("hair", false);
+  }
+  if (/\b(pizza cutters?)\b/.test(text)) {
+    return decisionFor("kitchen-dining", false);
   }
   if (/\b(speakers?|floorstanding|sound ?bars?)\b/.test(text)) {
     return decisionFor("audio", false);
