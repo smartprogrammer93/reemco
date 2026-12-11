@@ -3,6 +3,7 @@ import { storeRawProduct } from "@/lib/catalog/ingest";
 import { createTestCatalog, rawItem, resetCatalog, type TestCatalog } from "@/lib/catalog/test-catalog";
 import { backfillEnrichment } from "@/lib/enrich/backfill";
 import type { CategoryClassifier } from "@/lib/enrich/llm";
+import { ENRICHMENT_VERSION } from "@/lib/enrich/taxonomy";
 
 let catalog: TestCatalog;
 
@@ -209,5 +210,100 @@ describe("catalog backfill", () => {
         where p.title_en = 'Acme Widget Pro'`,
     );
     expect(row.rows[0]).toEqual({ category_slug: null, category_source: "other" });
+  });
+
+  it("rewrites only the rows whose decision changed", async () => {
+    await store(
+      rawItem({
+        externalId: "unchanged-washer:1",
+        sourceUrl: "https://blink.com.kw/products/unchanged-washer",
+        title: "LG 9KG WASHING MACHINE",
+        brand: "LG",
+        categorySlug: undefined,
+        identities: [],
+        attributes: {},
+      }),
+    );
+    await store(
+      rawItem({
+        externalId: "changed-case:1",
+        sourceUrl: "https://blink.com.kw/products/changed-case",
+        title: "Spigen iPhone 17 Pro Case",
+        brand: "Spigen",
+        categorySlug: undefined,
+        identities: [],
+        attributes: {},
+      }),
+    );
+    // A rules bump: every row is old, but only the case's stored answer is
+    // missing, so only that row is rewritten.
+    await catalog.db.exec("update products set enriched_version = 0");
+    await catalog.db.exec(
+      "update products set category_id = null, category_source = 'other' where title_en = 'Spigen iPhone 17 Pro Case'",
+    );
+
+    const result = await backfillEnrichment(catalog.db, {
+      batchSize: 50,
+      maxBatches: 10,
+      classifier: null,
+      now: () => 0,
+    });
+    expect(result.decided).toBe(2);
+    expect(result.changed).toBe(1);
+
+    const rows = await catalog.db.query<{
+      title_en: string;
+      category_slug: string | null;
+      enriched_version: number;
+    }>(
+      `select p.title_en, c.slug as category_slug, p.enriched_version
+         from products p left join categories c on c.id = p.category_id
+        order by p.title_en`,
+    );
+    expect(rows.rows).toEqual([
+      { title_en: "LG 9KG WASHING MACHINE", category_slug: "washing-machines", enriched_version: ENRICHMENT_VERSION },
+      { title_en: "Spigen iPhone 17 Pro Case", category_slug: "phones", enriched_version: ENRICHMENT_VERSION },
+    ]);
+  });
+
+  it("skips archived products", async () => {
+    await store(
+      rawItem({
+        externalId: "live-washer:1",
+        sourceUrl: "https://blink.com.kw/products/live-washer",
+        title: "LG 9KG WASHING MACHINE",
+        brand: "LG",
+        categorySlug: undefined,
+        identities: [],
+        attributes: {},
+      }),
+    );
+    await store(
+      rawItem({
+        externalId: "archived-washer:1",
+        sourceUrl: "https://blink.com.kw/products/archived-washer",
+        title: "Samsung 8KG WASHING MACHINE",
+        brand: "Samsung",
+        categorySlug: undefined,
+        identities: [],
+        attributes: {},
+      }),
+    );
+    await catalog.db.exec("update products set enriched_version = 0");
+    await catalog.db.exec(
+      "update products set status = 'archived' where title_en = 'Samsung 8KG WASHING MACHINE'",
+    );
+
+    const result = await backfillEnrichment(catalog.db, {
+      batchSize: 50,
+      maxBatches: 10,
+      classifier: null,
+      now: () => 0,
+    });
+    expect(result.decided).toBe(1);
+    const archived = await catalog.db.query<{ enriched_version: number }>(
+      "select enriched_version from products where title_en = 'Samsung 8KG WASHING MACHINE'",
+    );
+    expect(archived.rows[0].enriched_version).toBe(0);
   });
 });
