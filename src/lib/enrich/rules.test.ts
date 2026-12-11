@@ -313,7 +313,7 @@ describe("measured sample classes", () => {
   it("keeps a pressure washer out of the washing machines and a pen highlighter out of Beauty", () => {
     expect(categoryFromTitle("BLACK+DECKER Pressure Washer 2000 w BEPW2000-B5")).toBe("vacuums-cleaning");
     expect(categoryFromSourcePath("best", "pressure-washers")).toBe("vacuums-cleaning");
-    expect(categoryFromTitle("Roco 90 Slim Highlighter, 1 - 4 mm Chisel Tip, Assorted Color")).toBe("home");
+    expect(categoryFromTitle("Roco 90 Slim Highlighter, 1 - 4 mm Chisel Tip, Assorted Color")).toBe("stationery-books");
     expect(categoryFromTitle("Huda Beauty Blush Filter Blurring Blushlighters Palette")).toBe("makeup");
   });
 

@@ -996,6 +996,7 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "small appliances": "broad",
   },
   blink: {
+    "it": "broad",
     "electric gokart": "sports",
     "wall light": "lighting",
     "office supplies": "broad",
