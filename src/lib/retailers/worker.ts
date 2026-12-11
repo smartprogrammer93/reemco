@@ -15,10 +15,14 @@ import { createIngestContext, createPoliteFetcher, type PoliteFetcher } from "@/
 import { runJobPool } from "@/lib/retailers/job-pool";
 import { withCommercialPolicy } from "@/lib/retailers/policies";
 import { withPriceRules } from "@/lib/retailers/price-rules";
+import {
+  createSweepWatchdog,
+  SWEEP_CEILING_MS,
+  SWEEP_STALL_MS,
+  type SweepWatchdog,
+  type WatchdogClock,
+} from "@/lib/retailers/sweep-watchdog";
 import type { RawProduct, RetailerSource } from "@/lib/retailers/types";
-
-/** A full sweep that makes no progress for this long is failed, not parked. */
-export const FULL_SWEEP_TIMEOUT_MS = 15 * 60 * 1000;
 
 export interface WorkerOptions {
   workerId?: string;
@@ -56,6 +60,11 @@ export interface WorkerOptions {
    * reserved slot still takes the next due job when no refresh/delta is due.
    */
   reserveRefreshSlot?: boolean;
+  /**
+   * The full sweep's progress watchdog budget. Tests inject a manual clock so
+   * a simulated stall does not wait ten real minutes.
+   */
+  sweepWatchdog?: { stallMs?: number; ceilingMs?: number; clock?: WatchdogClock };
 }
 
 export interface JobOutcome {
@@ -232,12 +241,16 @@ async function runSweep(
   options: WorkerOptions,
   errors: string[],
   items: AsyncIterable<RawProduct>,
+  watchdog?: SweepWatchdog,
 ): Promise<void> {
   for await (const raw of items) {
     // A shutdown signal (deploy restart) stops the sweep between items, never
     // mid-transaction. The job is requeued, so the next process resumes from
     // the stored offers instead of waiting out a stale lock.
     if (options.signal?.aborted) break;
+    // A watchdog abort is not a shutdown: the run failed to make progress, so
+    // it ends `sweep_stalled` (never `ok`) and the job resumes from its cursor.
+    if (watchdog?.stalled) break;
     counters.itemsSeen += 1;
     try {
       const outcome = await storeRawProduct(
@@ -250,12 +263,15 @@ async function runSweep(
       if (outcome.productMatched) counters.productsMatched += 1;
       if (outcome.priceChanged || outcome.stockChanged) counters.priceChanges += 1;
       counters.imagesSeen += outcome.imagesSeen;
+      // A stored item is progress: a sweep that keeps yielding is not stalled.
+      watchdog?.arm();
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       errors.push(`${raw.externalId}: ${message}`);
       if (errors.length <= 50) await recordRunError(db, runId, `${raw.externalId}: ${message}`);
     }
   }
+  if (watchdog?.stalled) throw watchdog.error() ?? new Error("sweep_stalled");
 }
 
 async function runFullSweep(
@@ -290,12 +306,16 @@ async function runFullSweep(
           [retailerId, job.first_claimed_at],
         )
       : null;
-  // REEA-1891 — a full sweep that has held a worker slot for hours with zero
-  // items is stuck on a refusing origin. Cap it so the refresh lane gets the
-  // slot back; the job fails and the scheduler retries it later.
-  const signal = options.signal
-    ? AbortSignal.any([options.signal, AbortSignal.timeout(FULL_SWEEP_TIMEOUT_MS)])
-    : AbortSignal.timeout(FULL_SWEEP_TIMEOUT_MS);
+  // A full sweep is bounded by PROGRESS, not wall-clock: the watchdog re-arms
+  // on every stored item and every HTTP response, so a store that keeps
+  // yielding for 40 minutes is not cut short, while one that stops answering
+  // for ten minutes fails with `sweep_stalled` and resumes from its cursor.
+  const watchdog = createSweepWatchdog({
+    stallMs: options.sweepWatchdog?.stallMs ?? SWEEP_STALL_MS,
+    ceilingMs: options.sweepWatchdog?.ceilingMs ?? SWEEP_CEILING_MS,
+    ...(options.sweepWatchdog?.clock ? { clock: options.sweepWatchdog.clock } : {}),
+  });
+  const signal = options.signal ? AbortSignal.any([options.signal, watchdog.signal]) : watchdog.signal;
   const ctx = createIngestContext(fetcher, {
     log: options.log,
     signal,
@@ -311,7 +331,24 @@ async function runFullSweep(
     },
     ...(recent ? { recentExternalIds: new Set(recent.rows.map((row) => row.external_id)) } : {}),
   });
-  await runSweep(db, source, retailerId, runId, counters, { ...options, signal }, errors, source.listProducts(ctx));
+  // A response from the store is progress, so the ingester's own fetch arms
+  // the watchdog. A backoff wait does not: a 5xx ride-out must answer inside
+  // the stall window or the sweep is stalled, not merely slow.
+  const baseFetch = ctx.fetch;
+  ctx.fetch = async (url, init) => {
+    const response = await baseFetch(url, init);
+    watchdog.arm();
+    return response;
+  };
+  try {
+    await runSweep(db, source, retailerId, runId, counters, options, errors, source.listProducts(ctx), watchdog);
+  } catch (error) {
+    if (!options.signal?.aborted && watchdog.stalled) throw watchdog.error() ?? error;
+    throw error;
+  } finally {
+    watchdog.dispose();
+  }
+  if (!options.signal?.aborted && watchdog.stalled) throw watchdog.error() ?? new Error("sweep_stalled");
 }
 
 /**
@@ -457,6 +494,7 @@ export async function runIngestJob(
 
   let status: JobOutcome["status"] = "ok";
   let blocked403 = false;
+  let stalled = false;
   try {
     fetcher = fetcherFor(source, options, fetchers);
     baseline = { ...fetcher.stats };
@@ -471,6 +509,7 @@ export async function runIngestJob(
     status = errors.length > 0 ? "partial" : "ok";
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
+    stalled = (error as { code?: string }).code === "sweep_stalled";
     // An abort is the deploy restarting the worker, not a source failure: the
     // run is partial and the job is requeued, so no retry delay is counted.
     if (!options.signal?.aborted) {
@@ -478,8 +517,9 @@ export async function runIngestJob(
       await recordRunError(db, runId, message);
       status = "failed";
       blocked403 =
-        (fetcher != null && fetcher.stats.http403 > baseline.http403) ||
-        (error as { status?: number }).status === 403;
+        !stalled &&
+        ((fetcher != null && fetcher.stats.http403 > baseline.http403) ||
+          (error as { status?: number }).status === 403);
     }
   }
   const aborted = options.signal?.aborted === true;
@@ -506,11 +546,13 @@ export async function runIngestJob(
     counters,
     aborted
       ? "stopped by a worker restart; the job resumes from the stored offers"
-      : blocked403
-        ? "blocked by HTTP 403 / bot-protection page — last good offers kept until stale"
-        : errors.length > 0
-          ? `${errors.length} item error(s)`
-          : undefined,
+      : stalled
+        ? errors[errors.length - 1]
+        : blocked403
+          ? "blocked by HTTP 403 / bot-protection page — last good offers kept until stale"
+          : errors.length > 0
+            ? `${errors.length} item error(s)`
+            : undefined,
   );
   return {
     jobId: job.id,

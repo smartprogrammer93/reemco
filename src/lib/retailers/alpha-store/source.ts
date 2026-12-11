@@ -38,12 +38,13 @@ export const alphaStoreSource: RetailerSource = {
   currency: "KWD",
   baseUrl: BASE_URL,
   sourceKind: "platform_api",
-  // REEA-1891 item 4 — the box's own address now gets HTTP 403 from the
-  // Store API while the same request from the Kuwait egress answers 200; the
-  // store is reachable, so route its requests through the declared proxy.
-  egress: "kw",
-  // The photos are served from the same host but the box's direct image fetch
-  // works (its 502s are the origin's own burst); keep them off the proxy.
+  // The 2026-12-10 "box address gets 403" was the same CDN user-agent rule,
+  // not the box's address: from inside the worker, the browser UA answered
+  // 200 4/4 direct and through the KW egress on uncached pages, while the bot
+  // UA answered 403. With the browser UA the store needs no proxy, so this
+  // lane stays on the box's own address (the proxy is only for stores that
+  // need it). Watch the next full sweep: a 403/5xx there means the address is
+  // still refused and the opt-in comes back.
   imageEgress: "direct",
   politeness: resolvePoliteness({
     ...API_POLITENESS,

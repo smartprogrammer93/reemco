@@ -151,6 +151,30 @@ async function computeCatalogStats() {
         order by run.started_at desc
         limit 100`,
     );
+    // REEA-1922 — the seven-day per-store request split. A store whose edge
+    // refuses crawler user agents shows up as a 5xx/403 share of its requests
+    // while the storefront answers a browser 200; this is the read that finds
+    // suspects instead of guessing from one bad run.
+    const ingest7d = await db.query<{
+      retailer: string;
+      runs: number;
+      http_requests: number;
+      http_429: number;
+      http_403: number;
+      http_5xx: number;
+    }>(
+      `select r.slug as retailer,
+              count(*)::int as runs,
+              coalesce(sum(run.http_requests), 0)::int as http_requests,
+              coalesce(sum(run.http_429), 0)::int as http_429,
+              coalesce(sum(run.http_403), 0)::int as http_403,
+              coalesce(sum(run.http_5xx), 0)::int as http_5xx
+         from ingest_runs run
+         join retailers r on r.id = run.retailer_id
+        where run.started_at > now() - interval '7 days'
+        group by r.slug
+        order by r.slug`,
+    );
     // The queue the worker is draining: what is queued or running (in the
     // order claimJob takes it), the totals by status, and the recent failures
     // with their reason. A lane that never runs is indistinguishable from one
@@ -278,7 +302,23 @@ async function computeCatalogStats() {
                   where run.retailer_id = r.id
                     and run.started_at > now() - interval '24 hours'
                   group by date_trunc('hour', run.started_at)
-               ) busiest) as max_requests_hour_24h
+               ) busiest) as max_requests_hour_24h,
+              -- The most recent full sweep, so a lane's recovery is read from
+              -- the run that stored the shelf instead of a later refresh job.
+              (select jsonb_build_object(
+                        'status', fr.status,
+                        'started_at', fr.started_at,
+                        'finished_at', fr.finished_at,
+                        'items_seen', fr.items_seen,
+                        'offers_upserted', fr.offers_upserted,
+                        'http_requests', fr.http_requests,
+                        'http_403', fr.http_403,
+                        'http_5xx', fr.http_5xx,
+                        'notes', fr.notes)
+                 from ingest_runs fr
+                where fr.retailer_id = r.id and fr.kind = 'full'
+                order by fr.started_at desc
+                limit 1) as last_full_run
          from retailers r
         where r.enabled
         order by r.slug`,
@@ -418,6 +458,7 @@ async function computeCatalogStats() {
       },
       retailers,
       recent_runs: runs.rows,
+      ingest_7d: ingest7d.rows,
       ingest_activity: {
         runs_per_hour: activity.rows,
         store_hours: storeActivity.rows,

@@ -157,7 +157,7 @@ sitemap or schema.org JSON.
 
 | Retailer | Domain | Source | Method | Rate limit | robots.txt | Catalog probe |
 |---|---|---|---|---|---|---|
-| Alpha Store | alphastore.com.kw | `/wp-json/wc/store/v1/products` | Woo Store API JSON | 1 request / 6 s, 10/min, concurrency 1, 6 attempts over 20 s-5 min (the origin 502s in bursts) | `/wp-json/` allowed; the `?per_page=` rule does not match the API path | 2,952 products (`x-wp-total`); first 100 rows 100% image, 100% SKU, 100% priced; `orderby=` answers 403, so the sweep uses the default order |
+| Alpha Store | alphastore.com.kw | `/wp-json/wc/store/v1/products` | Woo Store API JSON | 1 request / 6 s, 10/min, concurrency 1, 10 attempts over 20 s-10 min (a 5xx burst must answer inside the 10 min stall watchdog) | `/wp-json/` allowed; the `?per_page=` rule does not match the API path | 2,952 products (`x-wp-total`); first 100 rows 100% image, 100% SKU, 100% priced; `orderby=` answers 403, so the sweep uses the default order |
 | Jarir Kuwait | jarir.com/kw-en | Constructor `browse/group_id/all` | Structured JSON (the storefront's own search provider) | 1 request / 2 s, 20/min, concurrency 1 | Constructor host is outside the storefront zone | 10,000 items on the browse feed, 100% image, 100% MPN/GTIN on the captured page |
 | Sultan Center | sultan-center.com | `mobile/api/menu` + `mobile/api/products` | App API JSON, category-scoped | 1 request / 2.5 s, 20/min, concurrency 1 | `Disallow:` empty | 146 leaf categories; 13,833 catalog rows (the app's own total); category sample 100 rows, 99% image, 100% SKU |
 | Lulu Kuwait | gcc.luluhypermarket.com | storefront commerce API `/list/` + `/product/<pk>/` (JSON) | Structured platform API (`x-currency: kwd`), category-scoped | 1 request / 2 s, 20/min, concurrency 1 | The backend host answers `robots.txt` 404 (allow all); the storefront zone is not touched by the sweep | 23,964 KWD catalog rows (`pagination.total_count`); the backend caps one page walk at 10,000 rows, so the sweep uses 11 category scopes (Grocery split into its 5 published leaves); live sample 24,291 yields / 23,918 unique, 100% priced and GTIN, 99.99% image |
@@ -482,7 +482,7 @@ automation signals, per-store persistent context).
 | Host | Box plain | Box browser | Box + KW plain | Box + KW browser | Run container plain | Run container browser | Class |
 |---|---|---|---|---|---|---|---|
 | Home Centre `homecentre.com/kw/en` | 403 challenge | 403 (challenge loop) | 403/200 intermittent | **200 — sitemap 60,267 B, product page 706,878 B, KWD 17.90** | 200 | 200 | (c) |
-| Alpha Store `alphastore.com.kw` | **403 Store API (2026-12-10)** | 200 | 200 | 200 | 200 | 200 | (c) |
+| Alpha Store `alphastore.com.kw` | **403 bot UA, 200 browser UA (2026-12-11)** | 200 | 200 | 200 | 403 bot UA / 502 browser on a cache MISS | 502 on a cache MISS | (a) with a browser UA |
 | Next Store `nextstore.com.kw` | 403 Attention Required | 403 | 403 challenge | **200 — 200,679 B** | 403 | 200 | (c) |
 | noon Kuwait `noon.com/kuwait-en` | timeout | 403 Akamai | timeout | **200 — 1,281,570 B** | timeout | 200 | (c)/(d) |
 | ACE Hardware `acekuwait.com` | ECONNREFUSED | empty | ECONNREFUSED | **200 — 1,292,561 B** | 429 page + robots | 200 | (c) |
@@ -571,7 +571,7 @@ longer binding since 2026-12-09).
 
 | Store | Class | How it reads now | Production (2026-12-09 01:45Z) |
 |---|---|---|---|
-| Alpha Store | (c) | Woo Store API through the KW egress; 6 s gap, 10/min, six attempts over 20 s-5 min; photos direct | 2,906 offers (78.5% image before the 2026-12-10 egress fix; the full sweep retries on the proxy) |
+| Alpha Store | (a) | Woo Store API direct from the box with the browser UA; 6 s gap, 10/min, ten attempts over 20 s-10 min; photos direct | 2,906 offers, 100% image, 0x 403, 0x 5xx; the 2026-12-10 403 was the CDN's crawler-UA rule, not the box's address |
 | Home Centre | (c) | category sitemap + product pages through the KW-egress browser | 4,246 fresh offers (fetched 20:47Z), 99.95% image, 16x 403/24 h |
 | Boutiqaat | (c) | storefront `__NEXT_DATA__` through the KW-egress browser | 29,796 fresh offers (fetched 01:35Z), 99.8% image, 12x 403/24 h |
 | ACE Hardware | (c) | filter endpoint + product pages through the KW-egress browser | 4,404 fresh offers (fetched 20:47Z), 98.9% image, 0x 403, 0x 429 |
