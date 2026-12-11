@@ -356,7 +356,7 @@ describe("measured sample classes", () => {
     expect(categoryFromTitle("Pretty By Flormar Mattifying Pressed Powder Light Coffee 010")).toBe("makeup");
     expect(categoryFromTitle("Apple Mac Mini - M4 Pro / 24 GB RAM / 1 TB SSD")).toBe("laptops");
     expect(categoryFromTitle("Neewer 2 Pack RGB1200 LED Video Light")).toBe("home");
-    expect(categoryFromTitle("Intex Wave Rider Swim Set 55647")).toBe("home");
+    expect(categoryFromTitle("Intex Wave Rider Swim Set 55647")).toBe("sports");
     expect(categoryFromTitle("Perkowski Patches & Pins - Multi")).toBe("home");
     expect(categoryFromTitle("Homewell Prayer Mat, 70 x 110 cm, GR500")).toBe("home");
     expect(categoryFromTitle("Chord RumourX Speaker Cable 50m")).toBe("audio");
