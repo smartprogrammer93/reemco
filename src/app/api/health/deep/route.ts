@@ -25,7 +25,7 @@
  * — or one whose completion budget closed while hops were still in flight —
  * serves a PROVISIONAL document, not a zero-result answer. That document
  * carries the `data-collection-pending` marker
- * (lib/collect/shell-markers.ts), so this probe treats it as "still working"
+ * (lib/health/shell-markers.ts), so this probe treats it as "still working"
  * instead of answering 503 (cards=0): the app is alive and busy serving
  * shoppers. When a full walk PROVED the funnel recently, the verdict is
  * replayed from that proof inside REEMCO_HEALTH_VERDICT_REPLAY_MS (default
@@ -42,17 +42,14 @@
  */
 import { after, type NextRequest } from "next/server";
 import { invalidateTrendingChips } from "@/lib/trending-chips";
-import { MAX_RESPONSE_BODY_BYTES, readBodyCapped } from "@/lib/collect/read-body";
-import { hasCollectionPendingShell } from "@/lib/collect/shell-markers";
+import { MAX_RESPONSE_BODY_BYTES, readBodyCapped } from "@/lib/health/read-body";
+import { hasCollectionPendingShell } from "@/lib/health/shell-markers";
 import { resolveBuildStamp } from "@/lib/build-stamp";
 import { maybeRunDailyLinkSmoke } from "@/lib/metrics/link-smoke-runner";
 // REEA-1078 S2 — the daily lane-health pass (7-day auto-retire + canary
 // re-admission) rides this same timer, behind the response.
-import { COLLECTORS, runLaneCanary } from "@/lib/collect/live-search";
-import { maybeRunDailyLaneHealth } from "@/lib/collect/lane-health";
 // REEA-1078 AC9 — the daily zone-reachability record the results page reads
 // to name a blocked lane as unreachable (the daily pass that replaced the echo probe).
-import { maybeRunDailyZoneStatus } from "@/lib/collect/zone-status";
 import {
   FRESH_CHIP_ALT_RE as CHIP_ALT_RE,
   FRESH_CHIP_RE as CHIP_RE,
@@ -264,27 +261,6 @@ async function walk(req: NextRequest): Promise<Response> {
   // the (network-heavy) smoke off the health response, and the runner never
   // throws into the verdict.
   after(() => maybeRunDailyLinkSmoke({ origin }));
-  // REEA-1078 S2 — dead-lane retirement, once per UTC day, behind the same
-  // response: evaluate the 7-day all-failure rule over the persisted per-lane
-  // evidence, then canary every retired lane once through its REAL adapter.
-  // N consecutive canary answers re-admit the lane; a failure resets the
-  // streak. Best-effort — the runner never throws into the verdict.
-  // REEA-1078 AC9 — refresh the zone-reachability record once per UTC day so
-  // the "unreachable" label never depends on a separate probe. Same
-  // probe shape as the echo zone cells; behind the response, never in it.
-  after(() => maybeRunDailyZoneStatus());
-  after(() =>
-    maybeRunDailyLaneHealth({
-      // Every declared lane: the runner derives the active set from the
-      // persisted retirement state, so a canary-readmitted lane is evaluated
-      // by the 7-day rule again.
-      allLanes: COLLECTORS.map((c) => c.merchant),
-      canaryTargets: COLLECTORS.map((c) => ({
-        merchant: c.merchant,
-        canary: (merchant: string) => runLaneCanary(merchant),
-      })),
-    }),
-  );
   const failed: string[] = [];
   // REEA-1665 recurrence — the zero-card branch records shape flags (was the
   // shell provisional, did the feed answer) beside the counts, so a 503's log

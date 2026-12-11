@@ -25,7 +25,7 @@
  * REEA-1407) gets the deeper ladder, and only for transient classes. The
  * divergence is stated here because the shelf invariant names that lane.
  */
-import { isMustCarryLane } from "@/lib/collect/lane-quarantine";
+import { isMustCarryLane } from "@/lib/lanes/lane-quarantine";
 
 /** The failure classes a lane can settle under. */
 export type LaneErrorClass =

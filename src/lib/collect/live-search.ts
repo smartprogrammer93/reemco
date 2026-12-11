@@ -74,7 +74,7 @@ import {
 import type { FetchImpl } from "@/lib/collect/scraper";
 import { countryForCurrency, type CountryCode } from "@/lib/country";
 import { fillSilentFromLastSeen, readSeenObservations, rememberRound } from "@/lib/collect/last-seen";
-import { readCappedResponse } from "@/lib/collect/read-body";
+import { readCappedResponse } from "@/lib/health/read-body";
 // REEA-1475 — the Xcite-only HTTP/2 lane default (host-scoped; every other
 // host keeps the platform fetch). An injected `opts.fetchImpl` still wins, so
 // fixtures are untouched.
@@ -215,7 +215,7 @@ import {
   disabledLaneNames,
   LANE_CANARY_QUERY,
   laneFailureCause,
-} from "@/lib/collect/lane-health";
+} from "@/lib/lanes/lane-health";
 // REEA-1133 — the page-path fan-out shares the REEA-1063 admission counter
 // with the product runner, but takes the bounded FAIL-CLOSED variant: a render
 // that cannot be admitted serves a pending shell instead of fanning out.
@@ -285,13 +285,13 @@ export {
   CRAWLER_COMPLETION_BUDGET_MS,
   RESULTS_COMPLETION_BUDGET_MS,
   STAGE_TAIL_HEADROOM_MS,
-} from "./completion-clock";
+} from "@/lib/metrics/completion-clock";
 // Local bindings for this module's own use (a re-export does not create them).
 import {
   CRAWLER_COMPLETION_BUDGET_MS,
   RESULTS_COMPLETION_BUDGET_MS,
   STAGE_TAIL_HEADROOM_MS,
-} from "./completion-clock";
+} from "@/lib/metrics/completion-clock";
 /**
  * REEA-1516 AC-2 — grace the finalized document gets for the shared-store reads
  * that ride the fan-out (the ≤24 h fill pool and the observation roll-up).

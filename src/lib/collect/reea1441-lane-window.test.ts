@@ -24,13 +24,13 @@ import {
   utcDayOf,
   writeLaneHealthMirror,
   type LaneHealthState,
-} from "@/lib/collect/lane-health";
+} from "@/lib/lanes/lane-health";
 import {
   laneQuarantineWindow,
   laneWindowCoverage,
   laneHealthTable,
-} from "@/lib/collect/lane-quarantine";
-import { backfillLaneWindow } from "@/lib/collect/lane-window-backfill";
+} from "@/lib/lanes/lane-quarantine";
+import { backfillLaneWindow } from "@/lib/lanes/lane-window-backfill";
 import {
   readWeeklyCountersDetailed,
   resetWeeklyMirrorState,

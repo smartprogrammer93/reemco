@@ -85,7 +85,7 @@ import {
 import {
   RESULTS_COMPLETION_BUDGET_MS,
   STAGE_TAIL_HEADROOM_MS,
-} from "@/lib/collect/completion-clock";
+} from "@/lib/metrics/completion-clock";
 // REEA-1178 — the ONE offer-row integrity definition: the depth fold reads the
 // same merchant/dedupe/mismatch rules the results card renders.
 import { comparisonMerchantsOf, dedupeOfferRows, isKwdPriceOffer } from "@/lib/offer-integrity";

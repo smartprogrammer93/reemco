@@ -245,7 +245,7 @@ import { buildHumanProbeWindow, humanProbePageViewsByDay } from "@/lib/human-pro
 import {
   RESULTS_COMPLETION_BUDGET_MS,
   STAGE_TAIL_HEADROOM_MS,
-} from "@/lib/collect/completion-clock";
+} from "@/lib/metrics/completion-clock";
 import { readEvents } from "@/lib/event-store";
 import type { FunnelEvent } from "@/lib/events";
 // Recovery Plan §5.4 — CTR per retailer from the server-logged `/go/<offer>`
@@ -271,11 +271,11 @@ import {
 // REEA-1554 — the per-lane query/shelf bases are derived from the SAME daily
 // evidence /api/lane-health publishes, through the SAME pure builder, so the
 // weekly block and the lane-health payload cannot drift apart.
-import { readLaneHealth, type LaneHealthState } from "@/lib/collect/lane-health";
+import { readLaneHealth, type LaneHealthState } from "@/lib/lanes/lane-health";
 // REEA-1441 — reconstruct a complete day the shared store lost from the same
 // weekly counters this route already read, so the per-lane block names the
 // days it actually covers instead of silently dropping one.
-import { backfillLaneWindow } from "@/lib/collect/lane-window-backfill";
+import { backfillLaneWindow } from "@/lib/lanes/lane-window-backfill";
 import {
   LANE_BASIS_ATTEMPT,
   LANE_BASIS_QUERY,
@@ -286,7 +286,7 @@ import {
   LANE_MATCH_DROP_COUNTER_SHIPPED_AT,
   laneBasisBlocks,
   laneWindowIsPartial,
-} from "@/lib/collect/lane-quarantine";
+} from "@/lib/lanes/lane-quarantine";
 // REEA-1237 (PM scope extension, v5 read) — the per-week aggregate query-term
 // store: the zero-offer / filtered-empty Pareto, capped at 200 terms.
 import { filterLegacyProbeTerms, readQueryTerms, topQueryTerms } from "@/lib/query-terms";

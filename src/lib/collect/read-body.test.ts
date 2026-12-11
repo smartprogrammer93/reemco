@@ -10,7 +10,7 @@
  * helper-level cases below cover its shell-first shape too.
  */
 import { describe, expect, it } from "vitest";
-import { MAX_RESPONSE_BODY_BYTES, readBodyCapped } from "@/lib/collect/read-body";
+import { MAX_RESPONSE_BODY_BYTES, readBodyCapped } from "@/lib/health/read-body";
 import { fetchWithTimeout } from "@/lib/collect/scraper";
 import { searchRetailerFallback } from "@/lib/collect/search-fallback";
 import { collectLiveResults, resetDiscoveryCache } from "@/lib/collect/live-search";

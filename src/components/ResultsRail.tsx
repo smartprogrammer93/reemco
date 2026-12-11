@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { type CountryCode } from "@/lib/country";
 import { rememberShowOutOfStock } from "@/lib/stock";
 import { type Locale } from "@/lib/i18n";
-import type { LiveSearchResult } from "@/lib/collect/live-search";
+import type { LiveSearchResult } from "@/lib/results/snapshot";
 import type { NormalizedProduct } from "@/types/product";
 import { useStrings } from "@/components/StringsProvider";
 

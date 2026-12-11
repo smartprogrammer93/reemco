@@ -11,7 +11,7 @@ import { cleanup, renderHook, waitFor } from "@testing-library/react";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { resetSessionCacheForTests, useCollection } from "@/lib/collect/useCollection";
+import { resetSessionCacheForTests, useCollection } from "@/lib/jobs/useCollection";
 import type { CollectJob } from "@/lib/ingest/types";
 
 type Route =

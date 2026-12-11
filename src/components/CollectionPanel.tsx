@@ -12,7 +12,7 @@
  * and rendered labeled with its age — never a silent empty state.
  */
 import { Suspense, useEffect, useState, use } from "react";
-import { useCollection, type CollectionPhase } from "@/lib/collect/useCollection";
+import { useCollection, type CollectionPhase } from "@/lib/jobs/useCollection";
 import type { CollectJob, LiveOffer } from "@/lib/ingest/types";
 import { absoluteStamp, localizedAgeFromStamp } from "@/lib/relative-time";
 import type { CountryCode } from "@/lib/country";

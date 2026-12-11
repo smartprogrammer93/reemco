@@ -42,7 +42,7 @@ const itFast = (
 // KW-tagged ones (Nahdi, Danube Home, Aster Pharmacy, BinSina) leave this
 // count, and Jarir/Amazon.eg were never in it (SA/EG are country-scoped out of
 // a country: "KW" run).
-import { DEFAULT_RETIRED_LANES, isDisabledLane } from "@/lib/collect/lane-health";
+import { DEFAULT_RETIRED_LANES, isDisabledLane } from "@/lib/lanes/lane-health";
 
 // The live rotation the staged/finalize tests exercise: every KW-tagged
 // adapter that is still dispatched (SA/EG lanes are country-scoped out of a

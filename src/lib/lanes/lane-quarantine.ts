@@ -47,11 +47,11 @@ import {
   LANE_FAILURE_CAUSES,
   LANE_TIMING_COUNTER_SHIPPED_AT,
   utcDayOf,
-} from "@/lib/collect/lane-health";
+} from "@/lib/lanes/lane-health";
 // REEA-1659 — the clock constants the late-answer counters are measured
 // against live in the leaf module (REEA-1516), so the payload publishes the
 // exact deadlines the serve path uses instead of a second copy of the numbers.
-import { RESULTS_COMPLETION_BUDGET_MS, STAGE_TAIL_HEADROOM_MS } from "@/lib/collect/completion-clock";
+import { RESULTS_COMPLETION_BUDGET_MS, STAGE_TAIL_HEADROOM_MS } from "@/lib/metrics/completion-clock";
 
 /**
  * A lane below this weekly success rate is quarantined. PM policy §6.3:

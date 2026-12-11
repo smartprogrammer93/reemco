@@ -19,7 +19,7 @@ import {
   retireLane,
   retiredLanesOf,
   resetRetiredLanesMemo,
-} from "@/lib/collect/lane-health";
+} from "@/lib/lanes/lane-health";
 import { collectLiveResults, resetDiscoveryCache } from "@/lib/collect/live-search";
 
 /** A fetch stub that answers every hop with a minimal 200 HTML shell and

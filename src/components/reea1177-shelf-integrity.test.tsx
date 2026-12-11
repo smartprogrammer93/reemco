@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ProductResultCard from "@/components/ProductResultCard";
 import ProductHero from "@/components/ProductHero";
 import { resultsShelfCards } from "@/lib/results-shelf";
-import { resetSessionCacheForTests } from "@/lib/collect/useCollection";
+import { resetSessionCacheForTests } from "@/lib/jobs/useCollection";
 import type { CollectJob } from "@/lib/ingest/types";
 import type { Coupon, NormalizedProduct, PriceOffer } from "@/types/product";
 

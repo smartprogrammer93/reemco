@@ -11,7 +11,7 @@ import ResultsStructuredData from "@/components/ResultsStructuredData";
 import { Suspense } from "react";
 import { getResultsSource } from "@/lib/results/data";
 import { departmentLabel, isDepartmentSlug } from "@/lib/department-copy";
-import type { LiveSearchStages } from "@/lib/collect/live-search";
+import type { LiveSearchStages } from "@/lib/results/snapshot";
 import { COLD_RECORDING_CAP_MS, recordSearchOutcome, searchOutcomeFromSnapshot, serveOutcomeOf } from "@/lib/metrics";
 // REEA-1237 (PM scope extension) — per-week aggregate {term, count} rows for
 // the zero-offer / filtered-empty Pareto. Aggregate-only, shopper serves only.
@@ -283,7 +283,7 @@ export default async function ResultsPage({
   // REEA-1703 — one bot decision per serve, read BEFORE the fan-out. A crawler
   // reads the completed document, not a progressive paint, so its run skips
   // the per-retailer intermediate snapshots (see collapseStages in
-  // lib/collect/live-search). The same fact still rides the metrics fold
+  // lib/results/snapshot.ts). The same fact still rides the metrics fold
   // below; the UA string itself is never stored.
   // REEA-1713 — the explicit HUMAN label BEATS the bot-UA predicate. A real
   // browser whose UA trips the bot gate must not vanish from the probe

@@ -32,7 +32,7 @@
  *    card keeps the honest "No coupon available".
  */
 import type { Coupon } from "@/types/product";
-import { readBodyCapped } from "@/lib/collect/read-body";
+import { readBodyCapped } from "@/lib/health/read-body";
 // REEA-1466 — the shared store lets every server worker see ONE live coupon
 // read instead of each warming its own process cache. Null when unbound
 // (local dev/tests), where the in-process cache is the only tier.

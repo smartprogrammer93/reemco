@@ -32,8 +32,8 @@ import {
   laneQuarantineWindow,
   laneScoredTotals,
   requiredLaneBreaches,
-} from "@/lib/collect/lane-quarantine";
-import { type LaneDayRecord, type LaneHealthState, utcDayOf } from "@/lib/collect/lane-health";
+} from "@/lib/lanes/lane-quarantine";
+import { type LaneDayRecord, type LaneHealthState, utcDayOf } from "@/lib/lanes/lane-health";
 
 const NOW = Date.parse("2026-12-04T07:00:00.000Z");
 const WINDOW = laneQuarantineWindow(NOW);
