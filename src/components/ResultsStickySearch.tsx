@@ -17,12 +17,15 @@
  * so the first paint and hydration agree.
  */
 import { useEffect, useRef, useState } from "react";
-import { clientLocale, fill, getStrings, type Locale } from "@/lib/i18n";
+import { type Locale } from "@/lib/i18n";
+import { fill } from "@/lib/fill";
+import { clientLocale } from "@/lib/locale-pref";
 import { useProbeTag } from "@/components/ProbeProvider";
 import { localeHref } from "@/lib/locale-url";
 import type { CountryCode } from "@/lib/country";
 // REEA-1714 — the URL-borne probe tag must survive the results-page search.
 import { PROBE_QUERY_PARAM, carriedProbe } from "@/lib/probe-carry";
+import { useStrings } from "@/components/StringsProvider";
 
 export default function ResultsStickySearch({
   query,
@@ -45,7 +48,7 @@ export default function ResultsStickySearch({
   probe?: string | null;
 }) {
   const l = locale ?? clientLocale();
-  const t = getStrings(l);
+  const t = useStrings();
   const documentProbe = useProbeTag();
   const probeTag = carriedProbe(probe ?? documentProbe);
   const [visible, setVisible] = useState(false);

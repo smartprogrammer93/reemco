@@ -15,7 +15,8 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, render as renderRaw } from "@testing-library/react";
+import { renderWithStrings as render } from "@/test-render";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SearchHit } from "@/lib/collect/live-search";
 

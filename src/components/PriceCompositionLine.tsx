@@ -1,7 +1,10 @@
 import type { PriceComposition } from "@/types/product";
 import type { CountryCode } from "@/lib/country";
 import { formatCountryPrice } from "@/lib/format";
-import { clientLocale, fill, getStrings, type Locale } from "@/lib/i18n";
+import { type Locale } from "@/lib/i18n";
+import { fill } from "@/lib/fill";
+import { clientLocale } from "@/lib/locale-pref";
+import { useStrings } from "@/components/StringsProvider";
 
 /**
  * REEA-1177 AC 6a-2/6a-6 — the ONE reconciling price statement a shelf card
@@ -36,7 +39,7 @@ export default function PriceCompositionLine({
    *  value is conditional and unknown. */
   couponText?: string;
 }) {
-  const t = getStrings(locale ?? clientLocale());
+  const t = useStrings();
   const applied = composition.appliedDiscount;
   if (applied == null && composition.kind !== "coupon") return null;
   if (applied != null && applied <= 0) return null;

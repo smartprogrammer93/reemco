@@ -2,12 +2,13 @@
 
 import { recallCountry, sanitizeCountry } from "@/lib/country";
 import { recallShowOutOfStock, sanitizeShowOutOfStock } from "@/lib/stock";
-import { clientLocale, getStrings, type Locale } from "@/lib/i18n";
+import { type Locale } from "@/lib/i18n";
 import { useDocumentLocale } from "@/components/LocaleLink";
 import { useProbeTag } from "@/components/ProbeProvider";
 import { localeHref } from "@/lib/locale-url";
 // REEA-1714 — the URL-borne probe tag rides the search submit (no cookie).
 import { PROBE_QUERY_PARAM, carriedProbe } from "@/lib/probe-carry";
+import { useStrings } from "@/components/StringsProvider";
 
 /** Direction A search: header 44px input + button inside a two-row 375
  *  header (input ≥200px), hero 52px, inline 44px. defaultValue echoes the
@@ -39,7 +40,7 @@ export default function SearchForm({
   // caller did not pass one.
   const documentLocale = useDocumentLocale();
   const uiLocale = locale ?? documentLocale;
-  const t = getStrings(locale ?? clientLocale());
+  const t = useStrings();
   const header = variant === "header";
   const hero = variant === "hero";
   const height = hero ? 52 : 44;

@@ -15,7 +15,8 @@
  *         outbound_url) — data minimization, no new fields.
  *   AC6 — age and price copy localize in AR.
  */
-import { cleanup, fireEvent, render } from "@testing-library/react";
+import { cleanup, fireEvent, render as renderRaw } from "@testing-library/react";
+import { renderWithStrings as render } from "@/test-render";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import ProductResultCard from "@/components/ProductResultCard";
 import OfferCard from "@/components/OfferCard";

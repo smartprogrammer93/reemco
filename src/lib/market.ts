@@ -35,7 +35,9 @@ import { effectiveKwdOfOffer } from "@/lib/price-composition";
 // REEA-1178 AC3 — the ONE sanity predicate (dependency-free, so no cycle with
 // lib/offer-integrity.ts which imports offerMarket from this module).
 import { isPossibleMismatchOffer } from "@/lib/sanity-verdict";
-import { fill, getStrings, type Locale } from "@/lib/i18n";
+import { fill } from "@/lib/fill";
+import type { Locale } from "@/lib/i18n";
+import { MARKET_COPY } from "@/lib/market-copy";
 import type { NormalizedProduct, PriceOffer } from "@/types/product";
 
 /** The company's home market — the market the served chrome presents when the
@@ -181,13 +183,13 @@ function marketLabelForCopy(market: CountryCode, locale?: Locale): string {
 /** AC1 row label — "Saudi price" / "سعر السعودية" (market adjective in EN,
  *  country name in AR). */
 export function marketPriceLabel(market: CountryCode, locale?: Locale): string {
-  const t = getStrings(locale ?? "en");
+  const t = MARKET_COPY[locale ?? "en"];
   return fill(t.marketPrice, { market: marketLabelForCopy(market, locale) });
 }
 
 /** The selected market's localized name ("Kuwait" / "الكويت"). */
 export function marketName(market: CountryCode, locale?: Locale): string {
-  const t = getStrings(locale ?? "en");
+  const t = MARKET_COPY[locale ?? "en"];
   if (market === "SA") return t.countrySA;
   if (market === "EG") return t.countryEG;
   return t.countryKW;
@@ -229,7 +231,7 @@ export function crossMarketRowLabel(
 ): { market: string; price: string } | null {
   const market = offerMarket(offer.currency);
   if (market === null || market === scope) return null;
-  const t = getStrings(locale ?? "en");
+  const t = MARKET_COPY[locale ?? "en"];
   return {
     market: fill(t.marketPrice, { market: marketLabelForCopy(market, locale) }),
     price: convertedLabel(offer.price, offer.currency, scope, { locale }),
@@ -286,7 +288,7 @@ export function crossMarketHeadlineParts(
   if (cross === null) return null;
   const market = offerMarket(cross.currency);
   if (market === null) return null;
-  const t = getStrings(locale ?? "en");
+  const t = MARKET_COPY[locale ?? "en"];
   const values = {
     market: marketName(scope, locale),
     marketOther: marketLabelForCopy(market, locale),
@@ -313,7 +315,7 @@ export function crossMarketLeadLabel(
 ): string {
   if (scope === null) return formatPrice(offer.price, offer.currency, locale ?? "en");
   const market = offerMarket(offer.currency);
-  const t = getStrings(locale ?? "en");
+  const t = MARKET_COPY[locale ?? "en"];
   return fill(t.crossMarketLead, {
     market: market === null ? "" : marketLabelForCopy(market, locale),
     price: convertedLabel(offer.price, offer.currency, scope, { approx: false, locale }),
@@ -339,7 +341,7 @@ export function marketCode(market: CountryCode): string {
 /** AC1/CEO — the market-specific stock badge a cross-market row carries
  *  instead of the Kuwait "Verified" token: "KSA stock" / "مخزون السعودية". */
 export function marketStockLabel(market: CountryCode, locale?: Locale): string {
-  const t = getStrings(locale ?? "en");
+  const t = MARKET_COPY[locale ?? "en"];
   return fill(t.marketStock, {
     market: locale === "ar" ? marketName(market, locale) : marketCode(market),
   });

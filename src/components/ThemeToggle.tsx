@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { fill, getStrings, type Locale } from "@/lib/i18n";
+import { type Locale } from "@/lib/i18n";
+import { fill } from "@/lib/fill";
 import { nextTheme, rememberTheme, type Theme } from "@/lib/theme";
+import { useStrings } from "@/components/StringsProvider";
 
 /**
  * REEA-1159 — the light/dark control.
@@ -29,7 +31,7 @@ export default function ThemeToggle({
   initialTheme: Theme | null;
   variant?: "icon" | "footer";
 }) {
-  const t = getStrings(locale);
+  const t = useStrings();
   // The explicit choice from the server cookie; null = "follow the OS".
   const [chosen, setChosen] = useState<Theme | null>(initialTheme);
   // Resolved after mount only: during render it stays null on both sides.

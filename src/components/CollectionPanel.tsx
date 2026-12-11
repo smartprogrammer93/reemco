@@ -20,11 +20,13 @@ import { marketScope, sortOffersByMarket } from "@/lib/market";
 import { effectivePriceKwd, formatPrimaryPrice } from "@/lib/format";
 import TrackedOutboundLink from "@/components/TrackedOutboundLink";
 import CollectionPulse, { PulseOfferCascade } from "@/components/CollectionPulse";
-import { clientLocale, getStrings, type Locale } from "@/lib/i18n";
+import { type Locale } from "@/lib/i18n";
+import { clientLocale } from "@/lib/locale-pref";
+import { useStrings } from "@/components/StringsProvider";
 
 function OfferRow({ offer, best, locale, now }: { offer: LiveOffer; best: boolean; locale?: Locale; now?: number }) {
   const l = locale ?? clientLocale();
-  const t = getStrings(l);
+  const t = useStrings();
   // REEA-1095 AC10/AC11 — humanised/localised, never a raw "0s ago".
   // REEA-283/REEA-1091 — derive the age from the panel's one clock instead of
   // reading Date.now() here, so the stale-fallback rows and the rest of the
@@ -128,7 +130,7 @@ export default function CollectionPanel(props: {
    grace shape the results page uses for its skeleton). Reload re-runs the
    server render, which re-attaches to (or starts) the live job. */
 function PanelFallback({ locale }: { locale?: Locale }) {
-  const t = getStrings(locale ?? clientLocale());
+  const t = useStrings();
   return (
     <section aria-label={t.liveCollectionAria} style={{ marginTop: 16 }}>
       <p style={{ font: "var(--rc-text-body)", color: "var(--rc-body-text)" }}>
@@ -161,7 +163,7 @@ function CollectionPanelBody({
   firstStage?: Promise<CollectJob | null>;
   renderStartMs?: number;
 }) {
-  const t = getStrings(locale ?? clientLocale());
+  const t = useStrings();
   // Server-started staged snapshot (REEA-248): the boundary flushes with the
   // first retailer's answer already in hand; without a server stage (static
   // preview host) this stays the old client-initiated path.

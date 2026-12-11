@@ -6,7 +6,8 @@
  * the measured AC it protects so a later change cannot quietly undo a fix.
  */
 import { Suspense, act } from "react";
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, render as renderRaw } from "@testing-library/react";
+import { renderWithStrings as render } from "@/test-render";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -173,7 +174,7 @@ describe("REEA-1747 C — 375 status label", () => {
     expect(block).toMatch(/\.rc-ledger \.rc-offer-row[\s\S]*?grid-template-columns: minmax\(0, 1fr\) 118px;/);
     expect(block).toMatch(/\.rc-ledger \.rc-offer-status-text[\s\S]*?white-space: normal;[\s\S]*?overflow-wrap: anywhere;[\s\S]*?text-overflow: clip;/);
     // the legend wording is unchanged: the long string still lives in i18n.
-    const i18n = readFileSync(join(process.cwd(), "src/lib", "i18n.ts"), "utf8");
+    const i18n = readFileSync(join(process.cwd(), "src/lib", "i18n-en.ts"), "utf8");
     expect(i18n).toContain('statusUnverified: "Needs verification"');
   });
 });

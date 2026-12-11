@@ -3,9 +3,10 @@
 import { useEffect, useState } from "react";
 import { type CountryCode } from "@/lib/country";
 import { rememberShowOutOfStock } from "@/lib/stock";
-import { clientLocale, getStrings, type Locale } from "@/lib/i18n";
+import { type Locale } from "@/lib/i18n";
 import type { LiveSearchResult } from "@/lib/collect/live-search";
 import type { NormalizedProduct } from "@/types/product";
+import { useStrings } from "@/components/StringsProvider";
 
 /**
  * REEA-1364 (R-08/R-09) — the 1280 results rail.
@@ -50,7 +51,7 @@ function RailFilters({
   hiddenByCountry: number;
   counts?: RailFilterCounts | null;
 }) {
-  const t = getStrings(locale ?? clientLocale());
+  const t = useStrings();
   const inStockPressed = !showOutOfStock;
   return (
     <div className="rc-rail-section">

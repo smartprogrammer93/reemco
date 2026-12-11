@@ -46,7 +46,9 @@ import { displayCardTitle, displayTitleChanged } from "@/lib/display-title";
 import { proxiedImageSrc } from "@/lib/image-proxy";
 import SafeProductImage from "@/components/SafeProductImage";
 import ProductImageFallback from "@/components/ProductImageFallback";
-import { clientLocale, fill, getStrings, type Locale } from "@/lib/i18n";
+import { type Locale } from "@/lib/i18n";
+import { fill } from "@/lib/fill";
+import { clientLocale } from "@/lib/locale-pref";
 import { localeHref } from "@/lib/locale-url";
 import FreshnessBadge from "@/components/FreshnessBadge";
 import { StatusLegend } from "@/components/OfferStatus";
@@ -60,6 +62,8 @@ import {
 } from "@/lib/offer-integrity";
 // REEA-1246 — the click carries this card's offer set to the product page.
 import { encodeClickSeed } from "@/lib/pdp-click-seed";
+import { useStrings } from "@/components/StringsProvider";
+import type { ClientStrings } from "@/lib/i18n-client";
 
 /**
  * REEA-963 R1 FR-1 — the query-time sanity verdict helpers. A flagged offer
@@ -83,7 +87,7 @@ function offerFlagged(o: PriceOffer): boolean {
 export { foldRetailerRows };
 
 /** The native title-attribute sentence for a flagged offer's reason. */
-function verifyTitleFor(reason: string | undefined, t: ReturnType<typeof getStrings>): string {
+function verifyTitleFor(reason: string | undefined, t: ClientStrings): string {
   switch (reason) {
     case "outlier_high":
     case "outlier_low":
@@ -114,7 +118,7 @@ function verifyTitleFor(reason: string | undefined, t: ReturnType<typeof getStri
  */
 
 function StockDot({ state, locale }: { state: "in" | "out"; locale?: Locale }) {
-  const t = getStrings(locale ?? clientLocale());
+  const t = useStrings();
   return (
     <span className="inline-flex items-center gap-1.5" style={{ font: "var(--rc-text-body)" }}>
       <span
@@ -301,7 +305,7 @@ function LeadOfferCta({
   queryId?: string;
   locale?: Locale;
 }) {
-  const t = getStrings(locale ?? clientLocale());
+  const t = useStrings();
   return (
     <div className="mt-3">
       <TrackedOutboundLink
@@ -429,7 +433,7 @@ function ShelfOfferRow({
    *  visible 28px track; the <ol> carries the semantic rank). */
   offerIndex: number;
 }) {
-  const t = getStrings(locale ?? clientLocale());
+  const t = useStrings();
   // Recovery Plan §5.4 — the primitive wraps a known retailer offer in the
   // /go/<offer> click-out; it also carries this visit's probe tag.
   const href = resolveOfferUrl(offer, product.title);
@@ -710,7 +714,7 @@ export default function ProductResultCard({
   ledger?: boolean;
 }) {
   const detail = variant === "detail";
-  const t = getStrings(locale ?? clientLocale());
+  const t = useStrings();
   // REEA-1321 — the "cheaper alternatives" anchors are plain <a> (no
   // prefetch), but they are internal navigations: keep them inside /ar when
   // the document is Arabic. The layout provider carries the server locale.

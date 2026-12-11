@@ -2,7 +2,8 @@
 
 import { useRef, useState } from "react";
 import type { Coupon } from "@/types/product";
-import { clientLocale, getStrings, type Locale } from "@/lib/i18n";
+import { type Locale } from "@/lib/i18n";
+import { useStrings } from "@/components/StringsProvider";
 
 /**
  * Design v3 §5.4 coupon pill: amber, coupon VALUE only ("5 KWD off",
@@ -19,7 +20,7 @@ export default function CouponBadge({
   /** REEA-279 chrome locale resolved server-side; client chain otherwise. */
   locale?: Locale;
 }) {
-  const t = getStrings(locale ?? clientLocale());
+  const t = useStrings();
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 

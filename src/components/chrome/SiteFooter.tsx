@@ -4,9 +4,10 @@ import ThemeToggle from "@/components/ThemeToggle";
 import BrandLockup from "@/components/chrome/BrandLockup";
 import InstallApp from "@/components/chrome/InstallApp";
 import { shopperCopy } from "@/lib/shopper-copy";
-import { getStrings, type Locale } from "@/lib/i18n";
+import { type Locale } from "@/lib/i18n";
 import { COMPARE_ENABLED } from "@/lib/features";
 import type { Theme } from "@/lib/theme";
+import { getStrings } from "@/lib/i18n";
 
 /**
  * Brand and chrome v2 — the site footer.
@@ -54,7 +55,7 @@ export default function SiteFooter({
       <div className="sc-footer-inner">
         <div className="sc-footer-grid">
           <div className="sc-footer-brand">
-            <BrandLockup locale={locale} size="footer" />
+            <BrandLockup locale={locale} size="footer" wordmark={t.wordmark} aria={t.brandHomeAria} />
             <p className="sc-footer-tagline">{t.footerTagline}</p>
             <div className="sc-footer-settings">
               <LocaleToggle locale={locale} switchHref={switchHref} variant="text" className="sc-footer-lang" />

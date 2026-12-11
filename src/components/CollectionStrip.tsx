@@ -23,11 +23,14 @@
 import { useEffect, useRef, useState } from "react";
 import { summarizeResponders, type LiveSearchResult } from "@/lib/collect/coverage";
 import type { CoverageLedger } from "@/lib/coverage-ledger";
-import { clientLocale, getStrings, storesLineText, type Locale } from "@/lib/i18n";
+import { type Locale } from "@/lib/i18n";
+import { storesLineText } from "@/lib/i18n-age";
+import { clientLocale } from "@/lib/locale-pref";
 import { localizedAgeFor } from "@/lib/relative-time";
 import { ledgerMerchantsOf, ledgerMerchantsOfCards, paintedShelfFromStagesSync } from "@/lib/results-shelf";
 import type { CountryCode } from "@/lib/country";
 import StoresLine from "@/components/StoresLine";
+import { useStrings } from "@/components/StringsProvider";
 
 export interface CollectionCounts {
   answered: number;
@@ -242,7 +245,7 @@ export default function CollectionStrip({
   const degraded = counts.settled && counts.answered === 0 && counts.noOffers === 0 && counts.noResponse > 0;
   const phase = loading ? "loading" : stopped ? "stopped" : inFlight ? "partial" : degraded ? "degraded" : "complete";
   const busy = loading || inFlight;
-  const t = getStrings(l);
+  const t = useStrings();
 
   // One polite region announces the SAME quiet line (throttled), so a burst of
   // retailer arrivals never floods a screen reader with counters.

@@ -3,10 +3,11 @@
 import { useEffect, useState, type MouseEvent } from "react";
 import { usePathname } from "next/navigation";
 import LocaleLink from "@/components/LocaleLink";
-import { getStrings, type Locale } from "@/lib/i18n";
+import { type Locale } from "@/lib/i18n";
 import { useShopperLists } from "@/components/shopper/useShopperLists";
 import { shopperCopy } from "@/lib/shopper-copy";
 import { stripLocalePrefix } from "@/lib/locale-url";
+import { useStrings } from "@/components/StringsProvider";
 
 /**
  * The phone tab bar (plan D3.3): Home, Departments, Search and Saved, fixed to
@@ -25,7 +26,7 @@ import { stripLocalePrefix } from "@/lib/locale-url";
  * keyboard/visibility state is only set from an effect, never during render.
  */
 export default function MobileTabBar({ locale }: { locale: Locale }) {
-  const t = getStrings(locale);
+  const t = useStrings();
   const shop = shopperCopy(locale);
   const pathname = usePathname();
   const path = stripLocalePrefix(pathname ?? "/");

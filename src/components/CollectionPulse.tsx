@@ -8,12 +8,14 @@ import {
 import { effectivePrice, effectivePriceKwd, formatPrimaryPrice } from "@/lib/format";
 import type { Coupon } from "@/types/product";
 import OfferCard from "@/components/OfferCard";
-import { clientLocale, fill, getStrings, type Locale } from "@/lib/i18n";
+import { type Locale } from "@/lib/i18n";
+import { fill } from "@/lib/fill";
 import type { CountryCode } from "@/lib/country";
 // REEA-1246 AC3 — one chip per RETAILER, not per listing: the runner fans out
 // one scrape per retailer+SKU listing, so a retailer's several listings used
 // to render as duplicate chips ("Eureka, Eureka").
 import { foldLaneChipsByRetailer, type LaneChip } from "@/lib/lane-chips";
+import { useStrings } from "@/components/StringsProvider";
 import {
   isCrossMarketOffer,
   marketPriceLabel,
@@ -42,7 +44,7 @@ function RetailerChip({
   onRetry?: (retailer: string) => void;
   locale?: Locale;
 }) {
-  const t = getStrings(locale ?? clientLocale());
+  const t = useStrings();
   const { status, retailer, offersFound, error } = chip;
   const failed = status === "failed" || status === "timeout";
   return (
@@ -163,7 +165,6 @@ export function PulseOfferCascade({
         // and carries the market-specific stock badge instead of "Verified".
         const cross = isCrossMarketOffer(offer, scope);
         const market = offerMarket(offer.currency);
-        const t = getStrings(locale ?? clientLocale());
         const crossLabel = cross && market
           ? `${marketPriceLabel(market, locale)} · ${hero.label}`
           : hero.label;
@@ -222,7 +223,7 @@ export default function CollectionPulse({
   onRetryRetailer?: (retailer: string) => void;
   locale?: Locale;
 }) {
-  const t = getStrings(locale ?? clientLocale());
+  const t = useStrings();
   // REEA-1246 AC3 — the rail and the progress line speak for RETAILERS, not
   // listings: one folded chip per retailer, and the same population feeds the
   // bar, the "n/m stores" figure and the chips below.

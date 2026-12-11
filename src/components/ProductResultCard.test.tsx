@@ -7,7 +7,8 @@
  *       KWD-native keeps its exact fils precision (format.test.ts covers the
  *       formatter itself — this checks the CARD actually uses it).
  */
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, render as renderRaw } from "@testing-library/react";
+import { renderWithStrings as render } from "@/test-render";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import ProductResultCard from "@/components/ProductResultCard";
 import { buildCouponRows } from "@/lib/coupon-rows";

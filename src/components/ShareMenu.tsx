@@ -13,11 +13,13 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import type { CountryCode } from "@/lib/country";
-import { clientLocale, getStrings, type Locale } from "@/lib/i18n";
+import { type Locale } from "@/lib/i18n";
+import { clientLocale } from "@/lib/locale-pref";
 import { hasPageViewBeenCounted } from "@/lib/page-view-ack";
 import { trackEvent } from "@/lib/telemetry";
 import { buildPdpShareUrl, buildWhatsAppShare, capShareTitle } from "@/lib/whatsapp-share";
 import type { NormalizedProduct } from "@/types/product";
+import { useStrings } from "@/components/StringsProvider";
 
 /** A capability store has no external subscription: the value is a constant
  *  read of the browser. The no-op subscribe keeps useSyncExternalStore's
@@ -105,7 +107,7 @@ export default function ShareMenu({
   showOutOfStock?: boolean;
 }) {
   const loc = locale ?? clientLocale();
-  const t = getStrings(loc);
+  const t = useStrings();
   const renderedTitle = shareTitle ?? product.title;
   const share = buildWhatsAppShare({
     product,

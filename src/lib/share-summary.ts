@@ -21,7 +21,8 @@
 import type { CountryCode } from "@/lib/country";
 import { formatCountryPrice, sortOffers } from "@/lib/format";
 import { freshness } from "@/lib/freshness";
-import { getStrings, type Locale } from "@/lib/i18n";
+import type { Locale } from "@/lib/i18n";
+import { SHARE_COPY } from "@/lib/share-copy";
 import type { NormalizedProduct } from "@/types/product";
 
 /** How many offers ride the line (Bet B AC1). */
@@ -31,7 +32,7 @@ export function buildShareSummary(
   product: NormalizedProduct,
   opts: { locale: Locale; country?: CountryCode | null; now?: number },
 ): string {
-  const t = getStrings(opts.locale);
+  const t = SHARE_COPY[opts.locale];
   const country = opts.country ?? null;
   const now = opts.now ?? Date.now();
   const offers = sortOffers(product.offers, product.coupons[0] ?? null).slice(0, SUMMARY_MAX_OFFERS);

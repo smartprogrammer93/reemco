@@ -23,13 +23,15 @@ import type { CSSProperties, ReactNode } from "react";
 import CollectionStrip from "@/components/CollectionStrip";
 import LocaleLink from "@/components/LocaleLink";
 import { useProbeTag } from "@/components/ProbeProvider";
-import { fill, getStrings, type Locale } from "@/lib/i18n";
+import { type Locale } from "@/lib/i18n";
+import { fill } from "@/lib/fill";
 import { buildResultsHref } from "@/lib/country";
 // REEA-1714 — the empty-state suggestion pills are search links in the flow.
 import { withProbe } from "@/lib/probe-carry";
 import { collectedClock } from "@/lib/relative-time";
 import type { CountryCode } from "@/lib/country";
 import { summarizeResponders, type LiveSearchResult } from "@/lib/collect/coverage";
+import { useStrings } from "@/components/StringsProvider";
 
 /**
  * REEA-1362 — the lanes a fresh results fan-out dispatches. It is the fixed
@@ -96,7 +98,7 @@ export function WaitingRows({
   locale?: Locale;
   onStopWaiting?: () => void;
 }) {
-  const t = getStrings(locale ?? "en");
+  const t = useStrings();
   if (lanes.length === 0) return null;
   return (
     <ul className="rc-waiting-list" data-waiting-rows="true" aria-label={t.collectingAria}>
@@ -121,7 +123,7 @@ export function WaitingRows({
 /** Reserved 64px skeleton rows for the loading flash: rank rail, 8px sunken
  *  bar with a 38% brand overlay, WAITING… 8px amber. */
 export function CollectionSkeletonRows({ count = 3, locale }: { count?: number; locale?: Locale }) {
-  const t = getStrings(locale ?? "en");
+  const t = useStrings();
   return (
     <ul className="rc-state-rows" data-state-rows="true" aria-hidden="true">
       {Array.from({ length: count }, (_, i) => (
@@ -167,7 +169,7 @@ export function DegradedPanel({
   onRetry?: () => void;
   retryPending?: boolean;
 }) {
-  const t = getStrings(locale ?? "en");
+  const t = useStrings();
   const time = runClock(at) ?? "—";
   return (
     <section
@@ -229,7 +231,7 @@ export function EmptySearchPanel({
   children?: ReactNode;
 }) {
   const l = locale ?? "en";
-  const t = getStrings(l);
+  const t = useStrings();
   // REEA-1714 — a tagged results serve keeps the tag on its retry suggestions.
   const probe = useProbeTag();
   const suggestions = [t.emptyExample1, t.emptyExample2, t.emptyExample3];

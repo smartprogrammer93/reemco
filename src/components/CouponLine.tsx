@@ -1,9 +1,12 @@
-import { clientLocale, fill, getStrings, type Locale } from "@/lib/i18n";
+import { type Locale } from "@/lib/i18n";
+import { fill } from "@/lib/fill";
+import { clientLocale } from "@/lib/locale-pref";
 // REEA-1451 — the row definition + builder now live in a pure lib so the
 // weekly coupon-coverage counter folds the SAME predicate this line renders
 // (lib/coupon-rows.ts). No second, hand-rolled definition.
 import type { CouponRow } from "@/lib/coupon-rows";
 import { absoluteStamp } from "@/lib/relative-time";
+import { useStrings } from "@/components/StringsProvider";
 
 /**
  * REEA-760 — coupon honesty line (design spec eb16258c on REEA-746, ACCEPTed
@@ -41,7 +44,7 @@ export default function CouponLine({
   /** REEA-279 chrome locale resolved server-side; client chain otherwise. */
   locale?: Locale;
 }) {
-  const t = getStrings(locale ?? clientLocale());
+  const t = useStrings();
   // Chip: code verbatim in BOTH locales (Latin codes render as-is), else the
   // exact auto-note — the one-step redeemability of the accepted spec.
   const chip = row.coupon.code?.trim() || t.couponAutoNote;

@@ -10,8 +10,21 @@
  * (no effects), the negative `\d+s ago` assertion, and the invalid-stamp
  * fallback to the existing localized unknown copy (never "just now").
  */
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, render as renderRaw } from "@testing-library/react";
+import { renderWithStrings as render } from "@/test-render";
 import { renderToStaticMarkup } from "react-dom/server";
+import { StringsProvider } from "@/components/StringsProvider";
+import { getStrings, type Locale } from "@/lib/i18n";
+
+/** The layout always provides the document's strings; a direct server render
+ *  of a client leaf has to supply them too. */
+function renderLive(locale: Locale, collectedAt: string, initialSeconds: number): string {
+  return renderToStaticMarkup(
+    <StringsProvider strings={getStrings(locale)}>
+      <LiveAge collectedAt={collectedAt} initialSeconds={initialSeconds} locale={locale} />
+    </StringsProvider>,
+  );
+}
 import { afterEach, describe, expect, it, vi } from "vitest";
 import ProductResultCard from "@/components/ProductResultCard";
 import { LiveAge } from "@/components/OfferCtaLabel";
@@ -138,16 +151,16 @@ describe("REEA-1100 AC1/AC2 — results lead-card CTA age is humanised/localised
 
 describe("REEA-1100 — served first paint (no effects) is already humanised", () => {
   it("LiveAge initial render is just now / الآن, not 0s ago", () => {
-    expect(renderToStaticMarkup(<LiveAge collectedAt={FRESH_AT} initialSeconds={5} locale="en" />)).toContain(
+    expect(renderLive("en", FRESH_AT, 5)).toContain(
       "just now",
     );
-    expect(renderToStaticMarkup(<LiveAge collectedAt={FRESH_AT} initialSeconds={5} locale="en" />)).not.toMatch(
+    expect(renderLive("en", FRESH_AT, 5)).not.toMatch(
       /\d+s ago/,
     );
-    expect(renderToStaticMarkup(<LiveAge collectedAt={FRESH_AT} initialSeconds={5} locale="ar" />)).toContain(
+    expect(renderLive("ar", FRESH_AT, 5)).toContain(
       "الآن",
     );
-    expect(renderToStaticMarkup(<LiveAge collectedAt={FRESH_AT} initialSeconds={5} locale="ar" />)).not.toMatch(
+    expect(renderLive("ar", FRESH_AT, 5)).not.toMatch(
       /s ago/,
     );
   });
@@ -195,10 +208,10 @@ describe("REEA-1100 — invalid stamps keep the localized unknown copy", () => {
   });
 
   it("LiveAge direct invalid stamp renders the localized unknown copy", () => {
-    expect(renderToStaticMarkup(<LiveAge collectedAt="not-a-date" initialSeconds={0} locale="en" />)).toBe(
+    expect(renderLive("en", "not-a-date", 0)).toBe(
       '<span class="tabular">date unknown</span>',
     );
-    expect(renderToStaticMarkup(<LiveAge collectedAt="not-a-date" initialSeconds={0} locale="ar" />)).toBe(
+    expect(renderLive("ar", "not-a-date", 0)).toBe(
       '<span class="tabular">وقت غير معروف</span>',
     );
   });

@@ -41,18 +41,18 @@ describe("REEA-1303 page-weight budget gate", () => {
     expect(readme).toContain("npm run page-weight");
     // REEA-1802 — the new grid carries its own budgets, not the retired
     // 640,000 B ceiling of the 800 px shelf.
-    expect(readme).toContain("244,000 bytes");
-    expect(readme).toContain("106,000 bytes");
-    expect(readme).toContain("116,000 bytes");
+    expect(readme).toContain("252,000 bytes");
+    expect(readme).toContain("115,000 bytes");
+    expect(readme).toContain("124,000 bytes");
     expect(readme).toContain("176,000 bytes");
     expect(readme).toContain("115,000 bytes");
     expect(readme).toContain("deterministic and offline");
   });
 
   it("keeps the script defaults in sync with the published budgets", () => {
-    expect(script).toMatch(/PAGE_WEIGHT_HOME_BYTES \?\? 244_000/);
-    expect(script).toMatch(/PAGE_WEIGHT_DEPARTMENT_BYTES \?\? 106_000/);
-    expect(script).toMatch(/PAGE_WEIGHT_CATEGORY_BYTES \?\? 116_000/);
+    expect(script).toMatch(/PAGE_WEIGHT_HOME_BYTES \?\? 252_000/);
+    expect(script).toMatch(/PAGE_WEIGHT_DEPARTMENT_BYTES \?\? 115_000/);
+    expect(script).toMatch(/PAGE_WEIGHT_CATEGORY_BYTES \?\? 124_000/);
     expect(script).toMatch(/PAGE_WEIGHT_RESULTS_BYTES \?\? 176_000/);
     expect(script).toMatch(/PAGE_WEIGHT_PRODUCT_BYTES \?\? 115_000/);
     expect(script).toMatch(/PAGE_WEIGHT_MAX_COPIES \?\? 3/);

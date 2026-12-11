@@ -10,7 +10,10 @@
  * and drops silently when neither is there. The collecting rail carries the
  * busy state in the served markup (REEA-447 R1).
  */
+import { createElement } from "react";
 import { renderToString } from "react-dom/server";
+import { StringsProvider } from "@/components/StringsProvider";
+import { getStrings, type Locale } from "@/lib/i18n";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 interface HeadersLike {
@@ -45,8 +48,11 @@ async function stamp(html: string): Promise<string> {
   return match ? match[1] : "";
 }
 
-async function renderFlash(): Promise<string> {
-  return renderToString(await ResultsLoading());
+async function renderFlash(locale: Locale = "en"): Promise<string> {
+  const el = await ResultsLoading();
+  return renderToString(
+    createElement(StringsProvider, { strings: getStrings(locale) }, el),
+  );
 }
 
 beforeEach(() => {
@@ -72,7 +78,7 @@ describe("ResultsLoading flash locale (REA-437 / REEA-448 G2)", () => {
 
   it("takes the Arabic flash stamp from the next-url query hint", async () => {
     nextUrlValue = "/results?q=%D8%A2%D9%8A%D9%81%D9%88%D9%86";
-    const html = await renderFlash();
+    const html = await renderFlash("ar");
     expect(await stamp(html)).toBe("جارٍ التحقق من المتاجر…");
     expect(html).toContain('data-meta-ghost="true"');
   });
@@ -81,7 +87,7 @@ describe("ResultsLoading flash locale (REA-437 / REEA-448 G2)", () => {
     // REEA-447 R2 — initial document GET: no next-url, just the query the
     // proxy forwarded percent-encoded from the request URL.
     queryTextValue = encodeURIComponent("كيفيات");
-    const html = await renderFlash();
+    const html = await renderFlash("ar");
     expect(await stamp(html)).toBe("جارٍ التحقق من المتاجر…");
   });
 
