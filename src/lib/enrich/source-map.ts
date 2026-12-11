@@ -766,6 +766,9 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   },
   lulu: {
     "health monitors": "medical-devices",
+    "pen pencil": "stationery-books",
+    "feminine care": "broad",
+    "personal care": "broad",
     "home baking and sweeteners": "pantry",
     "cooking dining": "kitchen-dining",
     "baby food drinks": "broad",
@@ -777,6 +780,8 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "rice cooker": "kitchen-appliances",
   },
   boutiqaat: {
+    "tripods": "cameras",
+    "sports bras": "fashion-women",
     "espadrilles": "shoes",
     "dessert stands trays": "kitchen-dining",
     "lighting studio": "electronics",
@@ -855,6 +860,8 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "peripherals w g": "broad",
   },
   xcite: {
+    "smart coffee tables recliner chair": "furniture",
+    "thermometer": "medical-devices",
     "gardening camping": "home",
     "personal": "personal-care",
     "costumes dress up": "toys-games",
@@ -885,6 +892,7 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     laptops: "broad",
   },
   wibi: {
+    "accessories power power protection surge protector": "electronics-accessories",
     "appliances home cleaning equipment": "vacuums-cleaning",
     "baby products": "broad",
     "accessories other accessories": "broad",
@@ -909,6 +917,7 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   },
   "home-centre": {
     "household homefragrance airrevitalisersandhumidifiers": "appliances",
+    "household general accessories electronics": "appliances",
     "kids school essentials stationery": "broad",
     "home fitness functional yoga": "sports",
   },
@@ -943,6 +952,7 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   },
   zayoom: {
     "travel essential": "bags",
+    "bakhour": "fragrance",
   },
   quadra: {
     "figure": "toys-games",
