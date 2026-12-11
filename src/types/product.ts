@@ -4,6 +4,8 @@
  * see src/lib/feed.ts for the loader.
  */
 
+import type { UnitPrice } from "@/lib/catalog/pack";
+
 /**
  * REEA-963 R1 §4 — the per-offer sanity annotation computed at query time
  * over the render cohort (all offers the adapters returned for one query
@@ -134,6 +136,20 @@ export interface PriceOffer {
    * the snapshot automatically on the next query.
    */
   fromSnapshot?: boolean;
+  /**
+   * The offer's own warranty statement, when the catalog knows it. Absent on
+   * rows that never carry one (a grocery offer, a live row the catalog has
+   * not stamped): the card then shows no warranty label.
+   */
+  warranty?: string;
+  /**
+   * KD per kg / litre / 100 ml / 100 pieces for THIS listing's own pack, when
+   * the catalog parsed one. Absent when the listing states no pack or the
+   * value falls outside its category's plausible band.
+   */
+  unitPrice?: UnitPrice;
+  /** The pack label this offer's own title or structured size states. */
+  packLabel?: string;
 }
 
 export interface Coupon {

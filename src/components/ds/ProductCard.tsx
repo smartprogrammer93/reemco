@@ -100,9 +100,9 @@ export function ProductCard({
   /** A used, refurbished or bundle listing: labelled on the card and ranked
    *  after new single items for the same query. */
   condition?: "pre-owned" | "refurbished" | "bundle";
-  /** KD per kg / litre / 100 pieces for a consumable listing whose pack is
-   *  proven; absent everywhere else, so no card guesses a basis. */
-  unitPrice?: { basis: "kg" | "L" | "100pcs"; value: number };
+  /** KD per kg / litre / 100 ml / 100 pieces for a consumable listing whose
+   *  pack is proven; absent everywhere else, so no card guesses a basis. */
+  unitPrice?: { basis: "kg" | "L" | "100ml" | "100pcs"; value: number };
 }) {
   const t = copy[locale];
   const [photoFailed, setPhotoFailed] = useState(false);

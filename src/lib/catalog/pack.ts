@@ -28,7 +28,7 @@ export interface SizePack {
   label: string;
 }
 
-export type UnitPriceBasis = "kg" | "L" | "100pcs";
+export type UnitPriceBasis = "kg" | "L" | "100ml" | "100pcs";
 
 export interface UnitPrice {
   basis: UnitPriceBasis;
@@ -263,32 +263,168 @@ const SIZE_ATTRIBUTE_KEYS = new Set([
   "quantity",
 ]);
 
-export function sizePackOfListing(
-  title: string,
-  attributes?: Record<string, string>,
-): SizePack | null {
+function packFromAttributes(attributes?: Record<string, string>): SizePack | null {
   for (const [label, value] of Object.entries(attributes ?? {})) {
     if (!SIZE_ATTRIBUTE_KEYS.has(label.trim().toLowerCase())) continue;
     const pack = parseSizePack(value);
     if (pack) return pack;
   }
-  return parseSizePack(title);
+  return null;
+}
+
+export function sizePackOfListing(
+  title: string,
+  attributes?: Record<string, string>,
+): SizePack | null {
+  return packFromAttributes(attributes) ?? parseSizePack(title);
+}
+
+export interface OfferPack {
+  /** The store's own structured size first, then this listing's title. */
+  pack: SizePack | null;
+  /** True when the structured size and the title state different packs. */
+  conflict: boolean;
+}
+
+/** A pack must be read from the OFFER's own title or the store's structured
+ *  size, never from the merged product title: a card that carries a 5 kg and a
+ *  10 kg bag must price each offer against its own pack. */
+export function offerPackOfListing(
+  title: string,
+  attributes?: Record<string, string>,
+): OfferPack {
+  const fromAttributes = packFromAttributes(attributes);
+  const fromTitle = parseSizePack(title);
+  const conflict =
+    fromAttributes !== null &&
+    fromTitle !== null &&
+    (fromAttributes.basis !== fromTitle.basis ||
+      Math.abs(fromAttributes.total - fromTitle.total) > Math.max(fromAttributes.total, fromTitle.total) * 0.1);
+  return { pack: fromAttributes ?? fromTitle, conflict };
 }
 
 /**
- * KD per kg / litre / 100 pieces for one offer price. Null when either side is
- * unusable, so a card never prints a unit price it cannot prove.
+ * KD per kg / litre / 100 ml / 100 pieces for one offer price. Null when
+ * either side is unusable, so a card never prints a unit price it cannot
+ * prove. `basis` can move a volume to per 100 ml (fragrance).
  */
-export function unitPriceKwd(priceKwd: number, pack: SizePack): UnitPrice | null {
+export function unitPriceKwd(
+  priceKwd: number,
+  pack: SizePack,
+  basis?: UnitPriceBasis,
+): UnitPrice | null {
   if (!Number.isFinite(priceKwd) || priceKwd <= 0) return null;
   if (!Number.isFinite(pack.total) || pack.total <= 0) return null;
   if (pack.basis === "count" && pack.total < 2) return null;
 
-  const basis: UnitPriceBasis = pack.basis === "mass" ? "kg" : pack.basis === "volume" ? "L" : "100pcs";
-  const units = pack.basis === "count" ? pack.total / 100 : pack.total / 1000;
+  const natural: UnitPriceBasis =
+    pack.basis === "mass" ? "kg" : pack.basis === "volume" ? "L" : "100pcs";
+  const chosen =
+    basis === "100ml" && pack.basis === "volume"
+      ? "100ml"
+      : basis === "L" && pack.basis === "volume"
+        ? "L"
+        : basis === "kg" && pack.basis === "mass"
+          ? "kg"
+          : basis === "100pcs" && pack.basis === "count"
+            ? "100pcs"
+            : natural;
+  const units =
+    chosen === "100ml" || chosen === "100pcs" ? pack.total / 100 : pack.total / 1000;
   const value = priceKwd / units;
   if (!Number.isFinite(value) || value <= 0) return null;
-  return { basis, value: Math.round(value * 1000) / 1000 };
+  return { basis: chosen, value: Math.round(value * 1000) / 1000 };
+}
+
+export interface OfferUnitPrice {
+  unitPrice: UnitPrice | null;
+  /** The pack the offer's own evidence states; null when it states none. */
+  pack: SizePack | null;
+  /** The store's structured size and the title disagree about the pack. */
+  conflict: boolean;
+}
+
+/** Categories whose volume shoppers compare per 100 ml. */
+const PER_100ML_CATEGORIES = new Set(["fragrance"]);
+
+/**
+ * The unit price of ONE offer, from that offer's own title and the store's
+ * structured size. A basis the category cannot support, or a value outside the
+ * category's plausible band, hides the unit price instead of printing a wrong
+ * one; the product is logged so the pack parser can be fixed from evidence.
+ */
+export function unitPriceOfOffer(
+  title: string,
+  attributes: Record<string, string> | undefined,
+  priceKwd: number,
+  options: { categorySlug?: string | null; department?: string | null } = {},
+): OfferUnitPrice {
+  const { pack, conflict } = offerPackOfListing(title, attributes);
+  if (!pack) return { unitPrice: null, pack: null, conflict };
+  const category = String(options.categorySlug ?? "").trim().toLowerCase();
+  const basis: UnitPriceBasis | undefined =
+    PER_100ML_CATEGORIES.has(category) && pack.basis === "volume" ? "100ml" : undefined;
+  const unitPrice = unitPriceKwd(priceKwd, pack, basis);
+  if (!unitPrice || !plausibleUnitPrice(options.department, title, unitPrice)) {
+    if (unitPrice && process.env.NODE_ENV !== "test") {
+      console.warn(
+        `[unit-price] hidden outlier: ${unitPrice.basis} ${unitPrice.value} — ${title}`,
+      );
+    }
+    return { unitPrice: null, pack, conflict };
+  }
+  return { unitPrice, pack, conflict };
+}
+
+interface UnitPriceBound {
+  pattern: RegExp;
+  exclude?: RegExp;
+  bases: readonly UnitPriceBasis[];
+  min: number;
+  max: number;
+}
+
+/** The plausible band a grocery staple's unit price must fall inside. A value
+ *  outside it is a pack-parsing error, not a real price. */
+const UNIT_PRICE_BOUNDS: readonly UnitPriceBound[] = [
+  {
+    pattern: /\b(rice|basmati|sella|calrose|jasmine rice|white rice|brown rice)\b/i,
+    bases: ["kg"],
+    min: 0.2,
+    max: 3,
+  },
+  {
+    pattern: /\b(milk|evaporated milk|condensed milk|fresh milk)\b/i,
+    exclude: /\b(milk chocolate|chocolate milk|milk powder|milk tea|milk shake|milk frother)\b/i,
+    bases: ["kg", "L"],
+    min: 0.2,
+    max: 3,
+  },
+];
+
+export function plausibleUnitPrice(
+  department: string | null | undefined,
+  title: string,
+  unitPrice: UnitPrice,
+): boolean {
+  if (department !== "groceries") return true;
+  for (const bound of UNIT_PRICE_BOUNDS) {
+    if (!bound.pattern.test(title)) continue;
+    if (bound.exclude?.test(title)) continue;
+    if (!bound.bases.includes(unitPrice.basis)) continue;
+    return unitPrice.value >= bound.min && unitPrice.value <= bound.max;
+  }
+  return true;
+}
+
+/** A regional/import edition the store states in its own title or URL. The
+ *  offer is an international-warranty row even when the store defaults to
+ *  "official". */
+const IMPORT_REGION_SIGNAL =
+  /\b(international|global)\b|\b(us|usa|u\.s\.|japanese|hong ?kong|hk|uk|eu|european)\b[\s\S]{0,20}\b(version|import|edition)\b/i;
+
+export function isImportRegionSignal(text: string): boolean {
+  return IMPORT_REGION_SIGNAL.test(text);
 }
 
 /** Departments where the shopper compares by weight, volume or count. */

@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
+  isImportRegionSignal,
   isUnitPriceDepartment,
   lowestUnitPrice,
+  offerPackOfListing,
   parseSizePack,
+  plausibleUnitPrice,
   sizePackOfListing,
   unitPriceKwd,
   unitPriceOfListing,
+  unitPriceOfOffer,
 } from "./pack";
 
 function packOf(title: string) {
@@ -260,5 +264,120 @@ describe("parseSizePack — trailing and leading pack counts (M2)", () => {
 
   it("folds the Arabic decimal separator", () => {
     expect(packOf("زيت ١٫٥ لتر")).toMatchObject({ total: 1500, packCount: 1 });
+  });
+});
+
+describe("each offer's own pack, never the merged product title", () => {
+  it("prices the 5 kg and 10 kg Country Basmati offers against their own bags", () => {
+    expect(unitPriceOfOffer("Country Basmati Rice", { size: "5 kg" }, 2.89).unitPrice).toEqual({
+      basis: "kg",
+      value: 0.578,
+    });
+    expect(unitPriceOfOffer("Country Basmati Rice", { size: "10 kg" }, 6.55).unitPrice).toEqual({
+      basis: "kg",
+      value: 0.655,
+    });
+  });
+
+  it("reads the size from the offer's own title when the store states no attribute", () => {
+    expect(
+      unitPriceOfOffer("Daawat Extra Long Indian Basmati Rice 2 kg", undefined, 1.69).unitPrice,
+    ).toEqual({ basis: "kg", value: 0.845 });
+    expect(
+      unitPriceOfOffer("Nestle KitKat 4 Finger Chocolate 8 x 36.5 g", undefined, 1.41).unitPrice,
+    ).toEqual({ basis: "kg", value: 4.829 });
+  });
+
+  it("prices Carnation's 6 × 170 g offer per its own pack, not the product's 96-pack", () => {
+    expect(
+      unitPriceOfOffer(
+        "Carnation Evaporated Milk 6 x 170 g",
+        { size: "6 x 170 gm" },
+        1.89,
+        { department: "groceries" },
+      ).unitPrice,
+    ).toEqual({ basis: "kg", value: 1.853 });
+    // The product's merged size attribute would divide the 1.89 price by 16.32 kg.
+    expect(
+      unitPriceOfOffer(
+        "Carnation Evaporated Milk 6 x 170 g",
+        { size: "96 x 170 gm" },
+        1.89,
+        { department: "groceries" },
+      ).unitPrice,
+    ).toBeNull();
+  });
+
+  it("flags a conflict and prefers the store's structured size", () => {
+    const parsed = offerPackOfListing("Carnation Evaporated Milk 6 x 170 g", {
+      size: "96 x 170 gm",
+    });
+    expect(parsed.conflict).toBe(true);
+    expect(parsed.pack?.label).toBe("96 × 170 g");
+  });
+
+  it("does not flag a title that restates the same structured size", () => {
+    const parsed = offerPackOfListing("Carnation Evaporated Milk 6 x 170 g", {
+      size: "6 x 170 gm",
+    });
+    expect(parsed.conflict).toBe(false);
+  });
+});
+
+describe("perfume is compared per 100 ml", () => {
+  it("moves a fragrance volume to the 100 ml basis", () => {
+    expect(
+      unitPriceOfOffer("Dior Sauvage Eau de Parfum 100 ml", undefined, 47, {
+        categorySlug: "fragrance",
+        department: "beauty-care",
+      }).unitPrice,
+    ).toEqual({ basis: "100ml", value: 47 });
+    expect(
+      unitPriceOfOffer("Dehen Oud Shaikh Al Shiyukh 3 ml", undefined, 10, {
+        categorySlug: "fragrance",
+        department: "beauty-care",
+      }).unitPrice,
+    ).toEqual({ basis: "100ml", value: 333.333 });
+  });
+
+  it("keeps a non-fragrance volume per litre", () => {
+    expect(
+      unitPriceOfOffer("Nivea Soft Cream 200 ml", undefined, 1.2, {
+        categorySlug: "skincare",
+        department: "beauty-care",
+      }).unitPrice,
+    ).toEqual({ basis: "L", value: 6 });
+  });
+});
+
+describe("unit-price sanity limits", () => {
+  it("hides a rice or milk unit price outside its plausible band", () => {
+    expect(plausibleUnitPrice("groceries", "Country Basmati Rice", { basis: "kg", value: 0.578 })).toBe(true);
+    expect(plausibleUnitPrice("groceries", "Country Basmati Rice", { basis: "kg", value: 0.116 })).toBe(false);
+    expect(plausibleUnitPrice("groceries", "Carnation Evaporated Milk", { basis: "kg", value: 0.116 })).toBe(false);
+    expect(plausibleUnitPrice("groceries", "Rainbow Evaporated Milk", { basis: "kg", value: 14.059 })).toBe(false);
+    expect(plausibleUnitPrice("groceries", "Almarai Fresh Milk", { basis: "L", value: 0.65 })).toBe(true);
+  });
+
+  it("leaves another department's basis alone", () => {
+    expect(plausibleUnitPrice("beauty-care", "Rice Water Toner", { basis: "kg", value: 100 })).toBe(true);
+  });
+});
+
+describe("regional/import warranty signal", () => {
+  it("reads a version in the store's title or URL as international", () => {
+    expect(isImportRegionSignal("Apple iPhone 18 Pro Max 256GB Silver US Version")).toBe(true);
+    expect(
+      isImportRegionSignal(
+        "https://wibi.com.kw/products/apple-iphone-18-pro-max-256gb-silver-5g-6-9-us-version",
+      ),
+    ).toBe(true);
+    expect(isImportRegionSignal("Apple iPhone 18 Pro Max Japanese Version")).toBe(true);
+    expect(isImportRegionSignal("Samsung Galaxy S26 Ultra International")).toBe(true);
+  });
+
+  it("leaves a plain Kuwait listing alone", () => {
+    expect(isImportRegionSignal("Apple iPhone 18 Pro Max 256GB Silver")).toBe(false);
+    expect(isImportRegionSignal("Samsung Galaxy S26 Ultra 256 GB")).toBe(false);
   });
 });

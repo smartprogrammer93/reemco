@@ -118,7 +118,8 @@ export function OfferRow({
   /** null means the store does not state a delivery fee. */
   delivery: number | null;
   eta: string;
-  warranty: WarrantyKind;
+  /** null means the department carries no warranty label (grocery). */
+  warranty: WarrantyKind | null;
   payments: string[];
   stock: "in" | "low" | "out";
   best?: boolean;
@@ -129,10 +130,10 @@ export function OfferRow({
   stale?: boolean;
   /** Card and coupon terms that apply to this offer, best first. */
   promotions?: readonly OfferPromotionNote[];
-  /** KD per kg / litre / 100 pieces, for a consumable listing's proven pack. */
-  unitPrice?: { basis: "kg" | "L" | "100pcs"; value: number };
+  /** KD per kg / litre / 100 ml / 100 pieces, for a consumable listing's proven pack. */
+  unitPrice?: { basis: "kg" | "L" | "100ml" | "100pcs"; value: number };
 }) {
-  const w = warrantyCopy[warranty];
+  const w = warranty ? warrantyCopy[warranty] : null;
   const t =
     locale === "ar"
       ? {
@@ -165,8 +166,8 @@ export function OfferRow({
   const etaText = localizeEta(eta, locale);
   const stockCopy = stock === "out" ? t.out : stock === "low" ? t.low : t.in;
   const cta = ctaLabel ?? t.cta;
-  const warrantyNote = locale === "ar" ? w.noteAr : w.noteEn;
-  const warrantyLabel = locale === "ar" ? w.ar : w.en;
+  const warrantyNote = w ? (locale === "ar" ? w.noteAr : w.noteEn) : undefined;
+  const warrantyLabel = w ? (locale === "ar" ? w.ar : w.en) : null;
   const storeLabel = locale === "ar" ? store.nameAr ?? store.name : store.name;
   const rowLabel = `${storeLabel} — ${formatKwd(total, locale)}`;
   // "delivery KD 1.000" in Arabic, "KD 1.000 delivery" in English: the
@@ -231,7 +232,7 @@ export function OfferRow({
               <span className="min-w-0 flex-1 truncate">
                 <bdi>{etaText}</bdi> · {deliveryLine}
               </span>
-              {!best ? (
+              {!best && w ? (
                 <span
                   className={`max-w-[9ch] shrink-0 truncate rounded-xs px-1 py-0.5 text-[10px] font-semibold ${w.cls}`}
                 >
@@ -297,8 +298,12 @@ export function OfferRow({
                 {deliveryLine} · <bdi>{etaText}</bdi>
                 {" · "}
                 <span className="font-semibold">{stockCopy}</span>
-                {" · "}
-                <span className="font-semibold">{warrantyLabel}</span>
+                {w ? (
+                  <>
+                    {" · "}
+                    <span className="font-semibold">{warrantyLabel}</span>
+                  </>
+                ) : null}
               </span>
               {payments.length > 0 ? (
                 <span className="inline-flex flex-wrap items-center gap-1" aria-label={t.payment}>
@@ -401,12 +406,14 @@ export function OfferRow({
       </div>
 
       <div className="hidden flex-col gap-1.5 md:flex">
-        <span
-          className={`w-fit rounded-xs px-1.5 py-0.5 text-[10.5px] font-semibold ${w.cls}`}
-          title={warrantyNote}
-        >
-          {warrantyLabel}
-        </span>
+        {w ? (
+          <span
+            className={`w-fit rounded-xs px-1.5 py-0.5 text-[10.5px] font-semibold ${w.cls}`}
+            title={warrantyNote}
+          >
+            {warrantyLabel}
+          </span>
+        ) : null}
         <span className="inline-flex flex-wrap items-center gap-1" aria-label={t.payment}>
           {payments.map((p) => (
             <span

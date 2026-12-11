@@ -32,7 +32,14 @@ function product(overrides: Partial<NormalizedProduct> & { productId: string; ti
   };
 }
 
-function offer(merchant: string, price: number, ageHours = 1, inStock = true) {
+function offer(
+  merchant: string,
+  price: number,
+  ageHours = 1,
+  inStock = true,
+  unitPrice?: { basis: "kg" | "L" | "100ml" | "100pcs"; value: number },
+  packLabel?: string,
+) {
   return {
     merchant,
     price,
@@ -41,6 +48,8 @@ function offer(merchant: string, price: number, ageHours = 1, inStock = true) {
     url: `https://${merchant}.example/p`,
     inStock,
     collectedAtEpochMs: NOW - ageHours * 60 * 60 * 1000,
+    ...(unitPrice ? { unitPrice } : {}),
+    ...(packLabel ? { packLabel } : {}),
   };
 }
 
@@ -499,14 +508,14 @@ describe("unit price on consumable results", () => {
         title: "Daawat Basmati Rice 5 kg",
         brand: "Daawat",
         department: "groceries",
-        offers: [offer("Lulu", 3.75)],
+        offers: [offer("Lulu", 3.75, 1, true, { basis: "kg", value: 0.75 }, "5 kg")],
       }),
       product({
         productId: "milk-1l",
         title: "Almarai Fresh Milk 1 L",
         brand: "Almarai",
         department: "groceries",
-        offers: [offer("Lulu", 0.9)],
+        offers: [offer("Lulu", 0.9, 1, true, { basis: "L", value: 0.9 }, "1 L")],
       }),
       product({
         productId: "tv-55",
@@ -556,7 +565,7 @@ describe("unit price on consumable results", () => {
             brand: "Nivea",
             department: "beauty-care",
             specs: { "Net Content": "200 ml" },
-            offers: [offer("Blink", 1.2)],
+            offers: [offer("Blink", 1.2, 1, true, { basis: "L", value: 6 }, "200 ml")],
           }),
         ],
       },
@@ -568,6 +577,58 @@ describe("unit price on consumable results", () => {
     // The size facet reads the same attribute, so the card and the facet can
     // never disagree about the pack.
     expect(view.cards[0]?.packSize).toBe("200 ml");
+  });
+
+  it("uses the from-price offer's own pack, not the product's merged title", () => {
+    const view = buildResultsView(
+      {
+        catalog: true,
+        products: [
+          product({
+            productId: "basmati",
+            title: "Country Basmati Rice",
+            brand: "Country",
+            department: "groceries",
+            // The merged product carries the 10 kg spec, but the from price is
+            // the store's 5 kg listing: the card must divide by 5 kg.
+            specs: { size: "10 kg" },
+            offers: [offer("Sultan", 2.89, 1, true, { basis: "kg", value: 0.578 }, "5 kg")],
+          }),
+        ],
+      },
+      { ...params, query: "rice", dept: "groceries" },
+      "en",
+      NOW,
+    );
+    expect(view.cards[0]?.unitPrice).toEqual({ basis: "kg", value: 0.578 });
+    expect(view.cards[0]?.packSize).toBe("5 kg");
+  });
+
+  it("never labels a grocery card official, even when a live offer says so", () => {
+    const view = buildResultsView(
+      {
+        products: [
+          product({
+            productId: "grocery-official",
+            title: "LuLu White Rice 5 KG",
+            department: "groceries",
+            offers: [{ ...offer("Lulu", 2.095), warranty: "official" }],
+          }),
+          product({
+            productId: "phone-official",
+            title: "Apple iPhone 17 Pro 256GB",
+            department: "electronics",
+            offers: [{ ...offer("Xcite", 300), warranty: "official" }],
+          }),
+        ],
+      },
+      { ...params, query: "" },
+      "en",
+      NOW,
+    );
+    const byId = new Map(view.cards.map((card) => [card.id, card]));
+    expect(byId.get("grocery-official")?.official).toBe(false);
+    expect(byId.get("phone-official")?.official).toBe(true);
   });
 });
 

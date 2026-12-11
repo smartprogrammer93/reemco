@@ -25,7 +25,7 @@ import {
 import { readPromotions } from "@/lib/promotions/read";
 import { resolveLegacyProductId } from "@/lib/product/legacy-slug";
 import { departmentOf } from "@/lib/departments";
-import { isUnitPriceDepartment, unitPriceOfListing, type UnitPrice } from "@/lib/catalog/pack";
+import { isUnitPriceDepartment, isImportRegionSignal, unitPriceOfOffer, type UnitPrice } from "@/lib/catalog/pack";
 
 /** An offer older than this never sets the best price (plan §3.1). */
 export const OFFER_MAX_AGE_HOURS = 48;
@@ -113,11 +113,14 @@ export interface CatalogOffer {
    */
   promotions: CatalogOfferPromotion[];
   /**
-   * KD per kg / litre / 100 pieces for a consumable listing whose pack the
-   * title or the source's own size attribute states. Absent elsewhere: the
-   * product page never prints a unit price it cannot back.
+   * KD per kg / litre / 100 ml / 100 pieces for a consumable listing whose
+   * pack THIS offer states in its own title or the store's structured size.
+   * Absent elsewhere: the product page never prints a unit price it cannot
+   * back, and never divides one offer's price by another offer's pack.
    */
   unitPrice?: UnitPrice;
+  /** The store's structured size and this listing's title disagree. */
+  sizeConflict?: boolean;
 }
 
 export interface CatalogOfferPromotion {
@@ -208,6 +211,9 @@ interface OfferRow {
   in_stock: boolean;
   variant_unconfirmed: boolean;
   suspect: boolean;
+  /** The store's own listing title and size attributes for THIS offer. */
+  raw_title: string | null;
+  raw_attributes: Record<string, string> | null;
 }
 
 function isoOf(value: Date | string): string {
@@ -349,10 +355,20 @@ export async function readProduct(
               o.delivery_fee_kwd::text as delivery_fee_kwd,
               (o.price_kwd + coalesce(o.delivery_fee_kwd, 0))::numeric(12,3)::text as total_kwd,
               o.delivery_eta, o.payment_methods, o.warranty_type, o.in_stock,
-              o.variant_unconfirmed, o.suspect
+              o.variant_unconfirmed, o.suspect,
+              ro.payload->>'title' as raw_title,
+              ro.payload->'attributes' as raw_attributes
          from offers o
          join retailers r on r.id = o.retailer_id
           and r.enabled and r.country = 'KW' and r.currency = 'KWD'
+         left join lateral (
+           select ro.payload
+             from raw_offers ro
+            where ro.retailer_id = o.retailer_id
+              and ro.external_id = o.external_id
+            order by ro.fetched_at desc
+            limit 1
+         ) ro on true
         where o.product_id = $1 and o.price_available
         order by o.fetched_at desc`,
       [product.id],
@@ -379,15 +395,31 @@ export async function readProduct(
   for (const drop of drops) dropByOffer.set(drop.offerId, drop);
 
   // Grocery, beauty and pharmacy compare by weight, volume or count; every
-  // other department has no unit price to print.
-  const unitPriceEnabled = isUnitPriceDepartment(departmentOf(product.category_slug));
+  // other department has no unit price to print. The department also decides
+  // the warranty labels: a grocery offer carries none, and a regional edition
+  // the store names in its own listing is international, not the store default.
+  const department = departmentOf(product.category_slug);
+  const unitPriceEnabled = isUnitPriceDepartment(department);
 
   const catalogOffers: CatalogOffer[] = offers.rows.map((offer) => {
     const fetchedAt = isoOf(offer.fetched_at);
     const drop = dropByOffer.get(offer.id);
-    const unitPrice = unitPriceEnabled
-      ? unitPriceOfListing(product.title_en, product.attributes ?? undefined, Number(offer.price_kwd))
+    const listingTitle = offer.raw_title ?? product.title_en;
+    const listingAttributes = offer.raw_attributes ?? product.attributes ?? undefined;
+    const priced = unitPriceEnabled
+      ? unitPriceOfOffer(listingTitle, listingAttributes, Number(offer.price_kwd), {
+          categorySlug: product.category_slug,
+          department,
+        })
       : null;
+    let warrantyType = offer.warranty_type;
+    if (department === "groceries") warrantyType = "unknown";
+    else if (
+      warrantyType !== "grey_import" &&
+      isImportRegionSignal(`${listingTitle} ${offer.source_url}`)
+    ) {
+      warrantyType = "international";
+    }
     return {
       id: offer.id,
       retailer: { slug: offer.retailer_slug, name: offer.retailer_name },
@@ -402,7 +434,7 @@ export async function readProduct(
       stale: ageHours(fetchedAt, options.now) > OFFER_MAX_AGE_HOURS,
       variantUnconfirmed: offer.variant_unconfirmed,
       ...(offer.suspect ? { suspect: true } : {}),
-      warrantyType: offer.warranty_type,
+      warrantyType,
       paymentMethods: offer.payment_methods ?? [],
       wasPriceKwd: drop?.wasPriceKwd ?? null,
       wasObservedAt: drop?.wasObservedAt ?? null,
@@ -423,7 +455,8 @@ export async function readProduct(
         fetchedAt: applied.promotion.fetchedAt,
         stale: applied.stale,
       })),
-      ...(unitPrice ? { unitPrice } : {}),
+      ...(priced?.unitPrice ? { unitPrice: priced.unitPrice } : {}),
+      ...(priced?.conflict ? { sizeConflict: true } : {}),
     };
   });
 

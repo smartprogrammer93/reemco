@@ -9,6 +9,7 @@
  */
 import type { LiveSearchResult } from "@/lib/collect/coverage";
 import type { CardScope, NormalizedProduct, PriceOffer, QueryIntent } from "@/types/product";
+import { isImportRegionSignal, isUnitPriceDepartment, unitPriceOfOffer } from "@/lib/catalog/pack";
 import type { CatalogSearchProduct, CatalogSearchResult } from "./catalog-search";
 
 function newestOfferAt(product: CatalogSearchProduct): string | null {
@@ -20,6 +21,24 @@ function newestOfferAt(product: CatalogSearchProduct): string | null {
 }
 
 function offerOf(product: CatalogSearchProduct, offer: CatalogSearchProduct["offers"][number]): PriceOffer {
+  // The card's unit price and warranty labels are the OFFER's own facts: its
+  // pack, its title and its source URL, never the merged product title or a
+  // store-level warranty default.
+  const listingTitle = offer.rawTitle || product.titleEn;
+  const priced = isUnitPriceDepartment(product.department)
+    ? unitPriceOfOffer(listingTitle, offer.attributes, Number(offer.totalKwd), {
+        categorySlug: product.categorySlug,
+        department: product.department,
+      })
+    : null;
+  let warranty: string | undefined;
+  if (product.department !== "groceries") {
+    warranty =
+      offer.warrantyType !== "grey_import" &&
+      isImportRegionSignal(`${listingTitle} ${offer.sourceUrl}`)
+        ? "international"
+        : offer.warrantyType || undefined;
+  }
   return {
     merchant: offer.retailerName,
     retailerSlug: offer.retailerSlug,
@@ -37,6 +56,9 @@ function offerOf(product: CatalogSearchProduct, offer: CatalogSearchProduct["off
     collectedAt: offer.fetchedAt,
     collectedAtEpochMs: Date.parse(offer.fetchedAt),
     ...(product.imageUrl ? { image: product.imageUrl } : {}),
+    ...(warranty ? { warranty } : {}),
+    ...(priced?.unitPrice ? { unitPrice: priced.unitPrice } : {}),
+    ...(priced?.pack ? { packLabel: priced.pack.label } : {}),
   };
 }
 

@@ -15,6 +15,7 @@ import { CatalogGallery, type GalleryShot } from "@/components/product/CatalogGa
 import ShareMenu from "@/components/ShareMenu";
 import { categoryArtOf } from "@/lib/category-art";
 import { categoryHref } from "@/lib/categories";
+import { departmentOf } from "@/lib/departments";
 import type { CatalogOffer, CatalogProductDetail } from "@/lib/catalog/product-read";
 import { paintedOffers, suspectOffersOf } from "@/lib/product/offers";
 import type { HistoryWindow, PriceHistoryRead } from "@/lib/catalog/history-read";
@@ -124,11 +125,14 @@ function Buybox({
   best,
   copy,
   probe,
+  showWarranty,
 }: {
   locale: Locale;
   best: CatalogOffer | null;
   copy: ReturnType<typeof productCopy>;
   probe: string | null;
+  /** Grocery offers carry no warranty label. */
+  showWarranty: boolean;
 }) {
   if (!best) return null;
   const warranty = warrantyOf(best.warrantyType);
@@ -150,8 +154,13 @@ function Buybox({
         {formatKwd(Number(best.totalKwd), locale)}
       </bdi>
       <p className="text-[13px] text-ink-muted">
-        <bdi>{locale === "ar" ? retailerNameAr(best.retailer) ?? best.retailer.name : best.retailer.name}</bdi>{" "}
-        · <span>{warrantyLabel}</span>
+        <bdi>{locale === "ar" ? retailerNameAr(best.retailer) ?? best.retailer.name : best.retailer.name}</bdi>
+        {showWarranty ? (
+          <>
+            {" · "}
+            <span>{warrantyLabel}</span>
+          </>
+        ) : null}
       </p>
       <p className="text-[12px] text-ink-subtle">
         {best.deliveryFeeKwd == null
@@ -173,9 +182,11 @@ function Buybox({
         {copy.goToStore}
       </a>
       <ul className="flex flex-wrap gap-1.5">
-        <li className="rounded-xs bg-brand-50 px-1.5 py-0.5 text-[10.5px] font-semibold text-brand-700 dark:bg-brand-950 dark:text-brand-200">
-          {warrantyLabel}
-        </li>
+        {showWarranty ? (
+          <li className="rounded-xs bg-brand-50 px-1.5 py-0.5 text-[10.5px] font-semibold text-brand-700 dark:bg-brand-950 dark:text-brand-200">
+            {warrantyLabel}
+          </li>
+        ) : null}
         <li className="rounded-xs bg-sand-100 px-1.5 py-0.5 text-[10.5px] font-semibold text-ink-muted dark:bg-surface-sunken">
           {best.inStock ? copy.inStock : copy.outOfStock}
         </li>
@@ -247,6 +258,7 @@ function Offers({
   const rows = paintedOffers(detail);
   const other = suspectOffersOf(detail);
   if (rows.length === 0 && other.length === 0) return null;
+  const showWarranty = departmentOf(detail.product.category?.slug) !== "groceries";
   const unconfirmed = rows.filter((offer) => offer.variantUnconfirmed);
   const inStock = rows.filter((offer) => offer.inStock && !offer.variantUnconfirmed);
   const outOfStock = rows.filter((offer) => !offer.inStock && !offer.variantUnconfirmed);
@@ -279,7 +291,7 @@ function Offers({
         price={Number(offer.priceKwd)}
         delivery={offer.deliveryFeeKwd == null ? null : Number(offer.deliveryFeeKwd)}
         eta={offer.deliveryEta ?? copy.etaUnknown}
-        warranty={warrantyOf(offer.warrantyType)}
+        warranty={showWarranty ? warrantyOf(offer.warrantyType) : null}
         payments={paymentMarks(offer.paymentMethods, locale)}
         stock={offer.inStock ? "in" : "out"}
         best={offer.id === detail.bestOfferId}
@@ -328,23 +340,25 @@ function Offers({
           <div className="mt-2 flex flex-col gap-2">{other.map(rowOf)}</div>
         </details>
       ) : null}
-      <details className="rounded-md border border-line bg-surface p-3 text-[12px] text-ink-subtle">
-        <summary className="flex min-h-11 cursor-pointer items-center font-semibold text-ink">{copy.warrantyExplain}</summary>
-        <ul className="mt-2 flex flex-col gap-1.5">
-          <li>
-            <strong className="text-ink">{copy.warrantyOfficial}:</strong> {copy.warrantyOfficialNote}
-          </li>
-          <li>
-            <strong className="text-ink">{copy.warrantyInternational}:</strong> {copy.warrantyInternationalNote}
-          </li>
-          <li>
-            <strong className="text-ink">{copy.warrantyGrey}:</strong> {copy.warrantyGreyNote}
-          </li>
-          <li>
-            <strong className="text-ink">{copy.warrantyUnknown}:</strong> {copy.warrantyUnknownNote}
-          </li>
-        </ul>
-      </details>
+      {showWarranty ? (
+        <details className="rounded-md border border-line bg-surface p-3 text-[12px] text-ink-subtle">
+          <summary className="flex min-h-11 cursor-pointer items-center font-semibold text-ink">{copy.warrantyExplain}</summary>
+          <ul className="mt-2 flex flex-col gap-1.5">
+            <li>
+              <strong className="text-ink">{copy.warrantyOfficial}:</strong> {copy.warrantyOfficialNote}
+            </li>
+            <li>
+              <strong className="text-ink">{copy.warrantyInternational}:</strong> {copy.warrantyInternationalNote}
+            </li>
+            <li>
+              <strong className="text-ink">{copy.warrantyGrey}:</strong> {copy.warrantyGreyNote}
+            </li>
+            <li>
+              <strong className="text-ink">{copy.warrantyUnknown}:</strong> {copy.warrantyUnknownNote}
+            </li>
+          </ul>
+        </details>
+      ) : null}
     </section>
   );
 }
@@ -530,6 +544,7 @@ export function CatalogPdpView({
     selected.detail.offers.find((offer) => !offer.suspect) ??
     null;
   const category = selected.detail.product.category;
+  const showWarranty = departmentOf(category?.slug) !== "groceries";
   const similarHref = localeHref(locale, category ? categoryHref(category.slug) : "/");
   const noOffers = selected.detail.offers.length === 0;
   // A phone gallery is a swipe strip, not the whole image archive: five
@@ -606,7 +621,7 @@ export function CatalogPdpView({
             ) : null}
           </div>
           <div className="order-2 lg:order-4">
-            <Buybox locale={locale} best={best} copy={copy} probe={probe} />
+            <Buybox locale={locale} best={best} copy={copy} probe={probe} showWarranty={showWarranty} />
           </div>
           {groups.length > 0 ? (
             <div className="order-3 lg:order-3">
