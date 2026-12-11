@@ -70,6 +70,16 @@ const CASES: readonly Case[] = [
     inStock: false,
   },
   {
+    // The catalog's brand field is empty, but the title carries the curated
+    // brand "Msi": a brand-qualified query must not drop the exact product.
+    title: "Msi HS01 Headset Stand",
+    slug: "msi-hs01-headset-stand",
+    categorySlug: "gaming",
+    priceKwd: "13.000",
+    inStock: true,
+    identities: [{ kind: "mpn", value: "HS01", scope: "global" }],
+  },
+  {
     title: "Nokia 215 Dual SIM Black 64 MB RAM 128 MB 4G - Middle East Version",
     slug: "nokia-215-dual-sim-black-64-mb-ram-128-mb-4g-middle-east-version",
     categorySlug: "phones",
