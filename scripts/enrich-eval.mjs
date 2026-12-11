@@ -51,7 +51,8 @@ function usage() {
   enrich-eval run [--snapshot DIR] [--out FILE] [--limit N]
   enrich-eval diff --base <git-ref> [--out review.md]
   enrich-eval diff <a.jsonl.gz> <b.jsonl.gz> [--out review.md]
-  enrich-eval score <decisions.jsonl.gz> [--corpus FILE]`);
+  enrich-eval score <decisions.jsonl.gz> [--corpus FILE] [--holdout PCT]
+  enrich-eval gate --base <git-ref> [--snapshot DIR] [--corpus FILE] [--holdout PCT]`);
 }
 
 function args(argv) {
@@ -63,6 +64,7 @@ function args(argv) {
     else if (arg === "--out") flags.out = argv[++i];
     else if (arg === "--snapshot") flags.snapshot = argv[++i];
     else if (arg === "--corpus") flags.corpus = argv[++i];
+    else if (arg === "--holdout") flags.holdout = Number(argv[++i]);
     else if (arg === "--limit") flags.limit = Number(argv[++i]);
     else if (arg === "--help" || arg === "-h") flags.help = true;
     else rest.push(arg);
@@ -347,11 +349,26 @@ function runBase(ref, flags) {
   }
 }
 
-/** Score a decisions file against the judged corpus. */
-async function score(flags, rest) {
-  const decisionsFile = rest[0];
-  if (!decisionsFile) throw new Error("score: pass a decisions file");
-  const corpusFile = flags.corpus ?? CORPUS;
+/** Evaluate a decisions file against the judged corpus. */
+/** FNV-1a on the product id: the held-out slice is fixed by the id, not by
+ *  the rules, so a rule change cannot be fitted to it. */
+function isHeldOut(id, pct) {
+  let h = 2166136261;
+  for (let i = 0; i < id.length; i += 1) {
+    h ^= id.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return ((h >>> 0) % 100) < pct;
+}
+
+/** The 95% half-width, in percentage points, of a proportion on n rows. */
+function accuracyInterval(correct, n) {
+  if (n === 0) return 0;
+  const p = correct / n;
+  return 1.96 * Math.sqrt((p * (1 - p)) / n) * 100;
+}
+
+async function evaluate(decisionsFile, corpusFile, holdoutPct = 20) {
   if (!existsSync(corpusFile)) throw new Error(`score: corpus missing at ${corpusFile}`);
   const corpus = readFileSync(corpusFile, "utf8")
     .split("\n")
@@ -361,7 +378,10 @@ async function score(flags, rest) {
   for await (const decision of decisions(decisionsFile)) decided.set(decision.id, decision);
 
   const regressions = [];
+  const correctIds = new Set();
   const byDepartment = new Map();
+  const fit = { correct: 0, judged: 0 };
+  const held = { correct: 0, judged: 0 };
   let correct = 0;
   let judged = 0;
   let missing = 0;
@@ -375,8 +395,15 @@ async function score(flags, rest) {
     const got = placement(decision);
     const expected = `${row.department}/${row.category ?? "other"}`;
     const hit = got === expected;
-    if (hit) correct += 1;
-    else regressions.push({ id: row.id, title: row.title, expected, got, rule: decision.rule, note: row.note ?? "" });
+    if (hit) {
+      correct += 1;
+      correctIds.add(row.id);
+    } else {
+      regressions.push({ id: row.id, title: row.title, expected, got, rule: decision.rule, note: row.note ?? "" });
+    }
+    const slice = isHeldOut(row.id, holdoutPct) ? held : fit;
+    slice.judged += 1;
+    if (hit) slice.correct += 1;
     let bucket = byDepartment.get(row.department);
     if (!bucket) {
       bucket = { judged: 0, correct: 0 };
@@ -385,18 +412,67 @@ async function score(flags, rest) {
     bucket.judged += 1;
     if (hit) bucket.correct += 1;
   }
+  return { correct, judged, missing, regressions, correctIds, byDepartment, fit, held, holdoutPct };
+}
 
-  console.log(`score: ${correct}/${judged} correct (${judged ? ((100 * correct) / judged).toFixed(1) : "0.0"}%)`);
-  console.log(`basis: the judged corpus at ${path.relative(process.cwd(), corpusFile)} (${corpus.length} judged products, ${missing} not in this decisions file)`);
+function reportScore(label, result, corpusFile) {
+  const pct = (correct, judged) => (judged ? ((100 * correct) / judged).toFixed(1) : "0.0");
+  console.log(
+    `${label}: fit ${result.fit.correct}/${result.fit.judged} (${pct(result.fit.correct, result.fit.judged)}%), ` +
+      `held-out ${result.held.correct}/${result.held.judged} (${pct(result.held.correct, result.held.judged)}% ± ${accuracyInterval(result.held.correct, result.held.judged).toFixed(1)} pt)`,
+  );
+  console.log(`basis: the judged corpus at ${path.relative(process.cwd(), corpusFile)} (${result.judged + result.missing} judged products, ${result.missing} not in this decisions file, ${result.holdoutPct}% held out by id hash)`);
   console.log(`\nper department:`);
-  for (const [department, bucket] of [...byDepartment.entries()].sort((a, b) => b[1].judged - a[1].judged)) {
-    console.log(`  ${department.padEnd(22)} ${bucket.correct}/${bucket.judged} (${((100 * bucket.correct) / bucket.judged).toFixed(1)}%)`);
+  for (const [department, bucket] of [...result.byDepartment.entries()].sort((a, b) => b[1].judged - a[1].judged)) {
+    console.log(`  ${department.padEnd(22)} ${bucket.correct}/${bucket.judged} (${pct(bucket.correct, bucket.judged)}%)`);
   }
-  console.log(`\nregressions (${regressions.length}):`);
-  for (const regression of regressions) {
+  console.log(`\nregressions (${result.regressions.length}):`);
+  for (const regression of result.regressions) {
     console.log(`  ${regression.title} — expected ${regression.expected}, got ${regression.got} (${regression.rule})${regression.note ? ` — ${regression.note}` : ""}`);
   }
-  return { correct, judged, regressions };
+}
+
+/** Score a decisions file against the judged corpus. */
+async function score(flags, rest) {
+  const decisionsFile = rest[0];
+  if (!decisionsFile) throw new Error("score: pass a decisions file");
+  const corpusFile = flags.corpus ?? CORPUS;
+  const result = await evaluate(decisionsFile, corpusFile, flags.holdout ?? 20);
+  reportScore("score", result, corpusFile);
+  return result;
+}
+
+/** The rules-change gate: run the base and the current rules over the fixture,
+ *  score both, and fail when a judged row that was correct at the base is
+ *  wrong now (or the decisions file no longer covers the corpus). */
+async function gate(flags) {
+  if (!flags.base) throw new Error("gate: pass --base <ref>");
+  const corpusFile = flags.corpus ?? CORPUS;
+  const snapshot = flags.snapshot ?? DEFAULT_SNAPSHOT;
+  const baseFile = runBase(flags.base, { ...flags, snapshot });
+  const current = await run({
+    ...flags,
+    snapshot,
+    out: path.join(os.tmpdir(), `decisions-gate-${process.pid}.jsonl.gz`),
+  });
+  const base = await evaluate(baseFile, corpusFile, flags.holdout ?? 20);
+  const now = await evaluate(current.out, corpusFile, flags.holdout ?? 20);
+  reportScore(`base ${flags.base}`, base, corpusFile);
+  reportScore("current", now, corpusFile);
+  const lost = [...base.correctIds].filter((id) => !now.correctIds.has(id));
+  if (lost.length > 0 || now.judged < base.judged) {
+    console.error(
+      `gate: FAILED — ${lost.length} judged row(s) correct at the base are wrong now` +
+        (now.judged < base.judged ? `, and coverage fell from ${base.judged} to ${now.judged}` : ""),
+    );
+    for (const regression of now.regressions.filter((entry) => lost.includes(entry.id))) {
+      console.error(`  ${regression.title} — expected ${regression.expected}, got ${regression.got} (${regression.rule})`);
+    }
+    process.exitCode = 1;
+    return { base, current: now, lost };
+  }
+  console.log(`gate: PASSED — ${now.correct}/${now.judged} correct; every judged row correct at the base is still correct`);
+  return { base, current: now, lost };
 }
 
 async function main() {
@@ -405,6 +481,7 @@ async function main() {
   if (flags.help || !command) return usage();
   if (command === "run") return run(flags);
   if (command === "score") return score(flags, rest.slice(1));
+  if (command === "gate") return gate(flags);
   if (command === "diff") {
     if (flags.base) {
       const baseFile = runBase(flags.base, flags);
