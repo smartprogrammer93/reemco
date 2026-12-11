@@ -51,7 +51,7 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
   {
     slug: "kitchen-appliances",
     pattern: /\b(mixers?|hand mixers?|stand mixers?|kitchen machines?|blenders?|kettles?|toasters?|coffee machines?|coffee makers?|coffee brewers?|brewers?|espresso machines?|rice cookers?|pressure cookers?|slow cookers?|sandwich makers?|juicers?|food processors?|grinders?|mincers?|choppers?|slicers?|microwaves?|ovens?|stoves?|cookers?|induction cookers?|ice makers?|electric fryers?)\b|خلاط|فرن|ميكروويف/i,
-    exclude: /\b(liners?|oven (?:dish|dishes|tray|trays|pan|pans|glove|gloves|mitt|mitts)|dutch ovens?|spice blends?|spices?|seasoning|salt|pepper|kettle chips|papers?|make-a-cake|toy|play|lego|wooden|melissa|doug|bath mixers?|shower mixers?)\b/i,
+    exclude: /\b(oven baked|oven-baked|liners?|oven (?:dish|dishes|tray|trays|pan|pans|glove|gloves|mitt|mitts)|dutch ovens?|spice blends?|spices?|seasoning|salt|pepper|kettle chips|papers?|make-a-cake|toy|play|lego|wooden|melissa|doug|bath mixers?|shower mixers?)\b/i,
   },
   {
     slug: "vacuums-cleaning",
