@@ -27,7 +27,10 @@ import { resolveRequestTheme } from "@/lib/theme-server";
 const plexSans = IBM_Plex_Sans({
   variable: "--font-plex-sans",
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+  // 500 is merged into 600: the design uses 400/600/700 on shopper surfaces,
+  // and every declared weight is a face the browser can fetch. 500 would map
+  // to 400 when absent, so the utility classes are unchanged.
+  weight: ["400", "600", "700"],
   display: "swap",
   // REEA-1860 — no font <link rel=preload>. Eight woff2 files (~209 KB) were
   // fetched in the first burst alongside the render-blocking sheet and the
@@ -48,7 +51,7 @@ const plexSans = IBM_Plex_Sans({
 const plexArabic = IBM_Plex_Sans_Arabic({
   variable: "--font-plex-arabic",
   subsets: ["arabic"],
-  weight: ["400", "500", "600", "700"],
+  weight: ["400", "600", "700"],
   display: "optional",
   preload: false,
 });
