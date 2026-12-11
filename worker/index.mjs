@@ -653,6 +653,20 @@ async function main() {
   // re-resolves the offers that arrived while it ran.
   const rematchTask = (async () => {
     try {
+      // Two rows the same sellable variant, kept apart by a regional barcode or
+      // part number, are joined here (criterion 2's title-agreement rule).
+      // This reads only stored titles, axes and identities — none of it is
+      // produced by the startup backfills — so it runs BEFORE them: a deploy
+      // restarts the worker, and a repair parked behind a 30-minute backfill
+      // was never reached. It is idempotent and bounded, and it runs even
+      // while a rebuild is pending: a rebuild writes SHADOW rows and only
+      // swaps them in at the end, so waiting for it would leave every twin
+      // split on the live catalog for a day.
+      const twins = await mergeTitleTwins(db, { log, signal: shutdown.signal });
+      if (twins.merged > 0) {
+        log("title-twin-merge-done", twins);
+        await rebuildProductStats(db, log, 3, shutdown.signal);
+      }
       // The rules and aggregates from the startup backfills must be in place
       // before the matcher re-resolves offers against them.
       await catalogTask;
@@ -670,19 +684,6 @@ async function main() {
         : await restampOfferAxes(db, { log, signal: shutdown.signal });
       if (restamped.updated > 0) {
         log("axis-restamp-done", restamped);
-        await rebuildProductStats(db, log, 3, shutdown.signal);
-      }
-      // Two rows the same sellable variant, kept apart by a regional barcode or
-      // part number, are joined here (criterion 2's title-agreement rule).
-      // The repair runs even while a rebuild is pending: a rebuild is resumable
-      // and can take a day, and it re-resolves offers into SHADOW rows that are
-      // not swapped in until the end — so waiting for it would leave every
-      // twin split on the live catalog for that day. The repair is idempotent
-      // and bounded (it reads active rows and joins pairs), and the rebuild's
-      // own pass re-resolves from raw offers independently of it.
-      const twins = await mergeTitleTwins(db, { log, signal: shutdown.signal });
-      if (twins.merged > 0) {
-        log("title-twin-merge-done", twins);
         await rebuildProductStats(db, log, 3, shutdown.signal);
       }
       // A row that still holds two values of one variant axis (a generic title
