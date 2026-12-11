@@ -16,7 +16,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ProductHero from "@/components/ProductHero";
 import { resetSessionCacheForTests } from "@/lib/collect/useCollection";
-import type { CollectJob } from "@/lib/collect/types";
+import type { CollectJob } from "@/lib/ingest/types";
 import type { NormalizedProduct } from "@/types/product";
 
 // React 19 act() support for the async `use(firstStage)` render in this file.

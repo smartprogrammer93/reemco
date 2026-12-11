@@ -17,7 +17,7 @@
 import "./test-cache-dir";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { CollectJob } from "@/lib/collect/types";
+import type { CollectJob } from "@/lib/ingest/types";
 import type { NormalizedProduct } from "@/types/product";
 
 const {

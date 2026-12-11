@@ -10,8 +10,8 @@
  * `failed` subtask (AC6) rather than a product-level error, and the fetch is
  * injectable for deterministic tests.
  */
-import type { LiveOffer, RetailerSubtask } from "@/lib/collect/types";
-import { PER_RETAILER_TIMEOUT_MS } from "@/lib/collect/types";
+import type { LiveOffer, RetailerSubtask } from "@/lib/ingest/types";
+import { PER_RETAILER_TIMEOUT_MS } from "@/lib/ingest/types";
 import { searchRetailerFallback } from "@/lib/collect/search-fallback";
 import { siteOrigin } from "@/lib/site-origin";
 import { readBodyCapped } from "@/lib/collect/read-body";

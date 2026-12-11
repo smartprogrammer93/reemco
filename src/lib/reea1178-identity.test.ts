@@ -15,7 +15,7 @@
  *  - `comparison_depth.cards_multi_retailer` folded all of the above.
  *
  * The tests exercise the ONE definitions (lib/offer-integrity.ts,
- * lib/results-shelf.ts, lib/collect/canonical-product.ts) so a regression in
+ * lib/results-shelf.ts, lib/ingest/canonical-product.ts) so a regression in
  * any consumer fails here instead of on the live shelf.
  */
 import { mkdtempSync } from "node:fs";
@@ -34,7 +34,7 @@ const {
   identityClassToken,
   productSlugFor,
   uniqueGroupSlugs,
-} = await import("@/lib/collect/canonical-product");
+} = await import("@/lib/ingest/canonical-product");
 const {
   comparisonMerchantsOf,
   dedupeOfferRows,

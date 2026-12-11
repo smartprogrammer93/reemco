@@ -24,7 +24,7 @@
  */
 import type { CatalogDb } from "@/lib/catalog/db";
 import { productSlug } from "@/lib/catalog/slug";
-import { isKnownBrand } from "@/lib/collect/canonical-product";
+import { isKnownBrand } from "@/lib/ingest/canonical-product";
 import type { RawProduct } from "@/lib/retailers/types";
 import {
   createLocalAdjudicator,

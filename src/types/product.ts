@@ -92,7 +92,7 @@ export interface PriceOffer {
   savings?: import("@/lib/savings").OfferSavings;
   /**
    * REEA-963 — the query-time sanity verdict for THIS offer (the cohort pass
-   * in lib/collect/price-sanity.ts). Absent on surfaces that never ran the
+   * in lib/ingest/price-sanity.ts). Absent on surfaces that never ran the
    * pass (catalog feed seeds, suggestion pills).
    */
   sanity?: OfferSanity;

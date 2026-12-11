@@ -14,8 +14,8 @@
  * still sets `maxDuration = 60` as headroom on platforms that support it —
  * the budgets above are enforced here regardless.
  */
-import type { CollectJob, LiveOffer, RetailerSubtask } from "@/lib/collect/types";
-import { OVERALL_BUDGET_MS, isStaleCollectingJob, normalizedListingUrlOf } from "@/lib/collect/types";
+import type { CollectJob, LiveOffer, RetailerSubtask } from "@/lib/ingest/types";
+import { OVERALL_BUDGET_MS, isStaleCollectingJob, normalizedListingUrlOf } from "@/lib/ingest/types";
 import { shelfStampsWithinTtl } from "@/lib/crawl-shelf";
 import { effectivePriceKwd } from "@/lib/format";
 import type { NormalizedProduct } from "@/types/product";

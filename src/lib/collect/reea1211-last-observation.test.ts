@@ -9,7 +9,7 @@
  * seeds it — labelled as an earlier run's answer, never as this run's.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { CollectJob } from "@/lib/collect/types";
+import type { CollectJob } from "@/lib/ingest/types";
 import type { NormalizedProduct } from "@/types/product";
 
 const mocks = vi.hoisted(() => ({ findLastCompleted: vi.fn() }));

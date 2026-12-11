@@ -19,10 +19,10 @@ import {
   type CatalogOffer,
   type CatalogProductDetail,
 } from "@/lib/catalog/product-read";
-import type { CollectJob } from "@/lib/collect/types";
+import type { CollectJob } from "@/lib/ingest/types";
 import type { StagedProductCollection } from "@/lib/collect/runner";
 import { shelfProductCollection } from "@/lib/collect/runner";
-import type { LiveOffer } from "@/lib/collect/types";
+import type { LiveOffer } from "@/lib/ingest/types";
 import type { NormalizedProduct, PriceOffer } from "@/types/product";
 
 /** A stamped catalog row, shaped as the offer the PDP renderer already reads. */

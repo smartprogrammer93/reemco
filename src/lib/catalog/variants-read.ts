@@ -19,7 +19,7 @@
  */
 import type { CatalogDb } from "@/lib/catalog/db";
 import { modelSignatureOf } from "@/lib/catalog/colour-variants";
-import { canonicalFields } from "@/lib/collect/canonical-product";
+import { canonicalFields } from "@/lib/ingest/canonical-product";
 import { normalizeStorage } from "@/lib/product/variant-options";
 
 /** The most variants a single picker will paint. */

@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NormalizedProduct } from "@/types/product";
-import { OVERALL_BUDGET_MS } from "@/lib/collect/types";
+import { OVERALL_BUDGET_MS } from "@/lib/ingest/types";
 
 const cacheDir = mkdtempSync(join(tmpdir(), "reemco-staged-test-"));
 process.env.COLLECT_CACHE_DIR = cacheDir;

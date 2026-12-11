@@ -15,7 +15,7 @@
  * observed, and a product with no other evidence is left alone.
  */
 import type { CatalogDb } from "@/lib/catalog/db";
-import { medianOf } from "@/lib/collect/price-sanity";
+import { medianOf } from "@/lib/ingest/price-sanity";
 import { enqueueReview } from "@/lib/match/review";
 import type { PriceRules } from "@/lib/retailers/price-rules";
 import { DEFAULT_PLACEHOLDER_BELOW_KWD } from "@/lib/retailers/price-rules";

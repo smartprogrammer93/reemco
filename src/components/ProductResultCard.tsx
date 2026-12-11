@@ -30,7 +30,7 @@ import {
   foldRetailerRows,
   visibleShelfOffers,
 } from "@/lib/results-offers";
-import { canonicalKey, gradeBadgeLabel } from "@/lib/collect/canonical-product";
+import { canonicalKey, gradeBadgeLabel } from "@/lib/ingest/canonical-product";
 // REEA-1450 — the card prints the server-derived Kuwait-first market tier.
 import { marketTierOf } from "@/lib/market-tier";
 import { ageSeconds, collectedClock, localizedAgeFromStamp } from "@/lib/relative-time";

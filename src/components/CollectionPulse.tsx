@@ -4,7 +4,7 @@ import {
   normalizedListingUrlOf,
   type CollectJob,
   type LiveOffer,
-} from "@/lib/collect/types";
+} from "@/lib/ingest/types";
 import { effectivePrice, effectivePriceKwd, formatPrimaryPrice } from "@/lib/format";
 import type { Coupon } from "@/types/product";
 import OfferCard from "@/components/OfferCard";

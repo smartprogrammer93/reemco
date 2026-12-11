@@ -18,7 +18,7 @@ import {
   type StructuredDataSnapshot,
 } from "@/lib/structured-data";
 import { visibleShelfOffers } from "@/lib/results-offers";
-import type { LiveOffer } from "@/lib/collect/types";
+import type { LiveOffer } from "@/lib/ingest/types";
 import type { Coupon, NormalizedProduct, PriceOffer } from "@/types/product";
 
 const NOW = Date.parse("2026-11-25T12:00:00.000Z");

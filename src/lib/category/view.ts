@@ -17,7 +17,7 @@
  * Pure: the caller passes the one server clock read (`nowMs`) so no locale
  * formatting or clock read happens during client render (React #418 rule).
  */
-import { canonicalFields } from "@/lib/collect/canonical-product";
+import { canonicalFields } from "@/lib/ingest/canonical-product";
 import { displayCardTitle } from "@/lib/display-title";
 import { proxiedImageSrc } from "@/lib/image-proxy";
 import { categoryBySlug } from "@/lib/categories";

@@ -17,8 +17,8 @@ import { matchAttributes, sameSkuForCatalog } from "./attributes";
 import { joinBlock } from "./join-guard";
 import { identityConflictBlocks } from "./resolve";
 import { specificModelCode, twinAxesCompatible, twinTitleScore } from "./merge-twins";
-import { deviceCategoryOf } from "@/lib/collect/category-guard";
-import { isConsumableTitle } from "@/lib/collect/canonical-product";
+import { deviceCategoryOf } from "@/lib/ingest/category-guard";
+import { isConsumableTitle } from "@/lib/ingest/canonical-product";
 import { titleProductClasses } from "@/lib/scope-gate";
 import type { MatchIdentity, MatchIdentityKind } from "./identity";
 

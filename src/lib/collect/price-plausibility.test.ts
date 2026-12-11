@@ -22,7 +22,7 @@ const { groupHits, groupHitsAll } = await import("@/lib/collect/live-search");
 const { visibleShelfOffers } = await import("@/lib/results-offers");
 const { HOME_MARKET } = await import("@/lib/market");
 const { isPossibleMismatchOffer } = await import("@/lib/sanity-verdict");
-const { canonicalFields } = await import("@/lib/collect/canonical-product");
+const { canonicalFields } = await import("@/lib/ingest/canonical-product");
 
 
 function hit(

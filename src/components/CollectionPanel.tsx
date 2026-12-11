@@ -13,7 +13,7 @@
  */
 import { Suspense, useEffect, useState, use } from "react";
 import { useCollection, type CollectionPhase } from "@/lib/collect/useCollection";
-import type { CollectJob, LiveOffer } from "@/lib/collect/types";
+import type { CollectJob, LiveOffer } from "@/lib/ingest/types";
 import { absoluteStamp, localizedAgeFromStamp } from "@/lib/relative-time";
 import type { CountryCode } from "@/lib/country";
 import { marketScope, sortOffersByMarket } from "@/lib/market";

@@ -16,7 +16,7 @@ import {
   seenRangeForCard,
   type SeenRow,
 } from "@/lib/seen-range";
-import { listingIdentity, type ListingIdentity } from "@/lib/collect/canonical-product";
+import { listingIdentity, type ListingIdentity } from "@/lib/ingest/canonical-product";
 import type { NormalizedProduct } from "@/types/product";
 
 /** Fixed clock: 2026-09-10T12:00Z. */

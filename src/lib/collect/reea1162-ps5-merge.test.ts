@@ -21,7 +21,7 @@
  * their own cards, because their model line really differs.
  */
 import { describe, expect, it } from "vitest";
-import { canonicalFields, compatibleFields } from "@/lib/collect/canonical-product";
+import { canonicalFields, compatibleFields } from "@/lib/ingest/canonical-product";
 import { groupHits, groupHitsAll, type SearchHit } from "@/lib/collect/live-search";
 
 function hit(title: string, merchant: string, price: number, url?: string): SearchHit {

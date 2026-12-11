@@ -29,7 +29,7 @@
  * negative controls).
  */
 import { describe, expect, it } from "vitest";
-import { canonicalFields, compatibleFields } from "@/lib/collect/canonical-product";
+import { canonicalFields, compatibleFields } from "@/lib/ingest/canonical-product";
 import { groupHits, type SearchHit } from "@/lib/collect/live-search";
 
 function hit(title: string, merchant: string, price: number): SearchHit {

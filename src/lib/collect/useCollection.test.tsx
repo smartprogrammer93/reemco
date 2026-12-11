@@ -12,7 +12,7 @@ import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resetSessionCacheForTests, useCollection } from "@/lib/collect/useCollection";
-import type { CollectJob } from "@/lib/collect/types";
+import type { CollectJob } from "@/lib/ingest/types";
 
 type Route =
   | { match: "start"; jobId: string }

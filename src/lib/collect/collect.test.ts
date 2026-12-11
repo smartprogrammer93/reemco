@@ -7,8 +7,8 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { CollectJob } from "@/lib/collect/types";
-import { CACHE_TTL_MS, isFreshCompleted } from "@/lib/collect/types";
+import type { CollectJob } from "@/lib/ingest/types";
+import { CACHE_TTL_MS, isFreshCompleted } from "@/lib/ingest/types";
 import type { NormalizedProduct } from "@/types/product";
 
 const cacheDir = mkdtempSync(join(tmpdir(), "reemco-collect-test-"));
@@ -256,7 +256,7 @@ describe("misc", async () => {
 
 describe("stale in-flight reaping (REEA-870)", async () => {
   const { reapStaleCollectingJob } = await import("@/lib/collect/runner");
-  const { INFLIGHT_STALE_MS, isStaleCollectingJob } = await import("@/lib/collect/types");
+  const { INFLIGHT_STALE_MS, isStaleCollectingJob } = await import("@/lib/ingest/types");
 
   function collectingJob(overrides: Partial<CollectJob> = {}): CollectJob {
     return {

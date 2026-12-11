@@ -28,7 +28,7 @@ import {
   mergeCompatible,
   modelIdentityConflict,
   type CanonicalFields,
-} from "@/lib/collect/canonical-product";
+} from "@/lib/ingest/canonical-product";
 import { readSeenObservations } from "@/lib/collect/last-seen";
 import { seenRangeForCard, type SeenRow } from "@/lib/seen-range";
 

@@ -19,8 +19,8 @@
  * batch.
  */
 import type { CatalogDb } from "@/lib/catalog/db";
-import { canonicalFields, canonicalTokens, isColourToken, isConsumableTitle } from "@/lib/collect/canonical-product";
-import { deviceCategoryOf } from "@/lib/collect/category-guard";
+import { canonicalFields, canonicalTokens, isColourToken, isConsumableTitle } from "@/lib/ingest/canonical-product";
+import { deviceCategoryOf } from "@/lib/ingest/category-guard";
 import { titleProductClasses } from "@/lib/scope-gate";
 import { matchAttributes, sameSkuForCatalog } from "./attributes";
 import { joinBlock } from "./join-guard";

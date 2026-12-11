@@ -37,7 +37,7 @@
  */
 import {
   productSlugFor,
-} from "@/lib/collect/canonical-product";
+} from "@/lib/ingest/canonical-product";
 import { lastVerifiedObservation } from "@/lib/collect/last-observation";
 import { readLatestSeenSnapshots, type SeenSnapshot } from "@/lib/collect/last-seen";
 import { SITEMAP_PRODUCT_OBSERVATION_WINDOW_MS } from "@/lib/sitemap-products";

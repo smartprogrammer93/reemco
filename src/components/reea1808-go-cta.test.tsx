@@ -23,7 +23,7 @@ import { formatKwd } from "@/components/ds/format";
 import { buildResultsView } from "@/lib/results/view";
 import { resetSessionCacheForTests } from "@/lib/collect/useCollection";
 import { decodeGoToken } from "@/lib/go";
-import type { CollectJob, LiveOffer } from "@/lib/collect/types";
+import type { CollectJob, LiveOffer } from "@/lib/ingest/types";
 import type { NormalizedProduct, PriceOffer } from "@/types/product";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

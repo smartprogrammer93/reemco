@@ -28,8 +28,8 @@ import {
   lineCompatible,
   modelNumbersAgree,
   sameSkuCompatible,
-} from "@/lib/collect/canonical-product";
-import { categoryGuardAllows, deviceCategoryOf } from "@/lib/collect/category-guard";
+} from "@/lib/ingest/canonical-product";
+import { categoryGuardAllows, deviceCategoryOf } from "@/lib/ingest/category-guard";
 import { familyKeyOf, productJobOf, variantAxesOf } from "@/lib/match/variant";
 import { matchableTitle } from "@/lib/match/normalize";
 import { isAccessoryTitle } from "@/lib/relevance";

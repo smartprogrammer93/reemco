@@ -5,7 +5,7 @@ import {
   compatibleFields,
   storageFromListingUrl,
   type CanonicalFields,
-} from "@/lib/collect/canonical-product";
+} from "@/lib/ingest/canonical-product";
 // REEA-1078 S2 — dead-lane retirement for the detail page's live resolution.
 import { readRetiredLanes } from "@/lib/collect/lane-health";
 // REEA-1246 AC5 — a live slug that folds onto a catalog identity is the same

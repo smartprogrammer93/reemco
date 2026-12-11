@@ -14,7 +14,7 @@
  *
  * Every value comes from the fetched item; nothing is bundled.
  */
-import { canonicalFields } from "@/lib/collect/canonical-product";
+import { canonicalFields } from "@/lib/ingest/canonical-product";
 import type { IdentityKind, ProductIdentity } from "@/lib/retailers/types";
 import { matchableTitle } from "./normalize";
 

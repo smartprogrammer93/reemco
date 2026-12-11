@@ -22,10 +22,10 @@ const cacheDir = mkdtempSync(join(tmpdir(), "reemco-reea1817-test-"));
 process.env.COLLECT_CACHE_DIR = cacheDir;
 
 const { canonicalFields, mergeCompatible, productSlugFor } = await import(
-  "@/lib/collect/canonical-product"
+  "@/lib/ingest/canonical-product"
 );
 const { categoryGuardAllows, deviceCategoryOf } = await import(
-  "@/lib/collect/category-guard"
+  "@/lib/ingest/category-guard"
 );
 const { groupHits, groupHitsCandidates } = await import("@/lib/collect/live-search");
 const { visibleShelfOffers } = await import("@/lib/results-offers");

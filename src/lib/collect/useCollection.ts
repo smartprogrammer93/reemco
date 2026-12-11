@@ -20,7 +20,7 @@
  * never served from cache. No cookies / localStorage / cross-session ids.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { CollectJob } from "@/lib/collect/types";
+import type { CollectJob } from "@/lib/ingest/types";
 import type { CountryCode } from "@/lib/country";
 
 const POLL_INTERVAL_MS = 400;

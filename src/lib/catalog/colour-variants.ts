@@ -27,7 +27,7 @@ import {
   canonicalTokens,
   isColourToken,
   isKnownBrand,
-} from "@/lib/collect/canonical-product";
+} from "@/lib/ingest/canonical-product";
 import { departmentOf } from "@/lib/departments";
 import { normalizeStorage } from "@/lib/product/variant-options";
 

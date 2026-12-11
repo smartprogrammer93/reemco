@@ -20,7 +20,7 @@ import {
   canonicalFields,
   productSlugFor,
   storageFromListingUrl,
-} from "@/lib/collect/canonical-product";
+} from "@/lib/ingest/canonical-product";
 import { groupHits, groupHitsAll, type SearchHit } from "@/lib/collect/live-search";
 
 function hit(title: string, merchant: string, price: number, url: string): SearchHit {

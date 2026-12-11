@@ -10,7 +10,7 @@
  */
 import "./test-cache-dir";
 import { describe, expect, it } from "vitest";
-import { canonicalFields, compatibleFields } from "@/lib/collect/canonical-product";
+import { canonicalFields, compatibleFields } from "@/lib/ingest/canonical-product";
 import { groupHits } from "@/lib/collect/live-search";
 
 const hit = (o: {

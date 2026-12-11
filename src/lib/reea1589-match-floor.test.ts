@@ -12,7 +12,7 @@
  *     95 answered offers → 2 served cards, none from a Kuwait lane).
  */
 import { describe, expect, it } from "vitest";
-import { consumableMergeCompatible } from "@/lib/collect/canonical-product";
+import { consumableMergeCompatible } from "@/lib/ingest/canonical-product";
 import { groupHits, type SearchHit } from "@/lib/collect/live-search";
 import { comparisonMerchantCount } from "@/lib/offer-integrity";
 
