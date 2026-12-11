@@ -24,7 +24,13 @@
  */
 import type { CatalogDb } from "@/lib/catalog/db";
 import { productSlug } from "@/lib/catalog/slug";
-import { isKnownBrand } from "@/lib/ingest/canonical-product";
+import {
+  consumableBrandOf,
+  consumableFamilyIdentity,
+  consumableIdentityWords,
+  consumableMergeCompatible,
+  isKnownBrand,
+} from "@/lib/ingest/canonical-product";
 import type { RawProduct } from "@/lib/retailers/types";
 import {
   createLocalAdjudicator,
@@ -481,6 +487,34 @@ async function candidateRows(
       return [...family.rows, ...byCode.rows.filter((row) => !seen.has(row.id))];
     }
   }
+  // REEA-1898 — a grocery has no model line: the brand anchor is its only
+  // blocking key, and the pack size narrows it. family_key starts with that
+  // anchor for these rows, so the prefix lookup uses the family index.
+  const consumableBrand =
+    attrs.consumableCategories.length > 0 ? consumableBrandOf(attrs.title) : "";
+  if (consumableBrand !== "") {
+    const params: unknown[] = [`${consumableBrand} %`];
+    const where = ["status = 'active'", "family_key like $1"];
+    const add = (sql: string, value: unknown): void => {
+      params.push(value);
+      where.push(sql.replaceAll("$?", `$${params.length}`));
+    };
+    // The product form the title names (milk, rice, cheese, juice) is the
+    // shelf's head noun: it narrows a brand's hundreds of listings to the
+    // aisle the twin lives in without a unit spelling that could differ.
+    const form = consumableFamilyIdentity(attrs.title)?.form ?? "";
+    if (form !== "") add("family_key like $?", `%${form}%`);
+    if (axes.packSize !== "") add("(pack_size = '' or pack_size = $?)", axes.packSize);
+    if (options.rebuildVersion) add("rebuild_version = $?", options.rebuildVersion);
+    const byBrand = await db.query<CandidateRow>(
+      `select id, title_en, family_id, brand from products
+        where ${where.join(" and ")}
+        order by popularity desc, created_at desc
+        limit 120`,
+      params,
+    );
+    if (byBrand.rows.length > 0) return byBrand.rows;
+  }
   if (codeSpecific) {
     const byCode = await db.query<CandidateRow>(
       `select id, title_en, family_id, brand from products
@@ -533,6 +567,15 @@ async function candidateRows(
   return rows;
 }
 
+/** REEA-1898 — the same identity words on both sides: the shelf's subset rule
+ *  is too loose for the catalog (an Argan oil is not the plain coconut one). */
+function sameConsumableWords(aTitle: string, bTitle: string): boolean {
+  const a = consumableIdentityWords(aTitle);
+  const b = consumableIdentityWords(bTitle);
+  if (!a || !b || a.size === 0 || a.size !== b.size) return false;
+  return [...a].every((word) => b.has(word));
+}
+
 function joinConfidence(a: MatchAttributes, b: MatchAttributes): number {
   if (a.variantKey !== "" && a.variantKey === b.variantKey && a.familyKey !== "" && a.familyKey === b.familyKey) {
     return 0.95;
@@ -540,6 +583,7 @@ function joinConfidence(a: MatchAttributes, b: MatchAttributes): number {
   if (a.fields.modelNumber !== "" && a.fields.modelNumber === b.fields.modelNumber) return 0.95;
   if (a.fields.modelLine !== "" && a.fields.modelLine === b.fields.modelLine) return 0.9;
   if (a.fields.modelLine !== "" && b.fields.modelLine !== "") return 0.85;
+  if (a.consumableCategories.length > 0 && b.consumableCategories.length > 0) return 0.9;
   if (a.fields.brand !== "" && a.fields.brand === b.fields.brand) return 0.8;
   return 0.7;
 }
@@ -886,6 +930,15 @@ export async function resolveCatalogProduct(
     }
     if (joinBlock({ title: matchRaw.title }, { title: row.title_en }) !== null) continue;
     if (sameSkuForCatalog(attrs, candidateAttrs)) {
+      mergeCandidates.push({ row, attrs: candidateAttrs, score: identityScore(attrs, candidateAttrs) });
+    } else if (
+      attrs.consumableCategories.length > 0 &&
+      candidateAttrs.consumableCategories.length > 0 &&
+      consumableMergeCompatible(attrs.title, candidateAttrs.title) &&
+      sameConsumableWords(attrs.title, candidateAttrs.title)
+    ) {
+      // REEA-1898 — a grocery/pharmacy shelf has no model line; the brand
+      // anchor, the pack size and the identity words are the whole rule.
       mergeCandidates.push({ row, attrs: candidateAttrs, score: identityScore(attrs, candidateAttrs) });
     } else if (isVariantOf(attrs, candidateAttrs)) {
       familyCandidates.push({ row, attrs: candidateAttrs, score: identityScore(attrs, candidateAttrs) });
