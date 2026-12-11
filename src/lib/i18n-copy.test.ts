@@ -49,6 +49,14 @@ const SHOPPER_KEYS = [
   "retailersMany",
   "viewAtRetailer",
   "noImageFromRetailer",
+  // Pages the review found still saying "retailer" after the first sweep:
+  // the PDP metadata, the no-store-answered line, the thin-shelf line and
+  // both Privacy paragraphs.
+  "productMetaDescription",
+  "degradedCopy",
+  "thinShelfLine",
+  "privacyRecordBody",
+  "privacyLeaveBody",
 ] as const;
 
 const PLUMBING = [
