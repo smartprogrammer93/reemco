@@ -89,8 +89,13 @@ async function categoryScopes(ctx: IngestContext): Promise<number[]> {
   return scopes;
 }
 
-async function* sweepScope(ctx: IngestContext, scope: number): AsyncIterable<RawProduct> {
-  for (let page = 1; page <= MAX_PAGES; page += 1) {
+async function* sweepScope(
+  ctx: IngestContext,
+  scopeIndex: number,
+  scope: number,
+  startPage: number,
+): AsyncIterable<RawProduct> {
+  for (let page = startPage; page <= MAX_PAGES; page += 1) {
     const payload = (await readJson(
       ctx,
       `/list/?category_ids=${scope}&page=${page}&page_size=${PAGE_SIZE}`,
@@ -100,6 +105,7 @@ async function* sweepScope(ctx: IngestContext, scope: number): AsyncIterable<Raw
     ctx.log("lulu: catalog page parsed", { category: scope, page, total, items: items.length });
     if (items.length === 0) break;
     for (const item of items) yield item;
+    await ctx.saveCursor?.({ scopeIndex, page: page + 1 });
     if (total > 0 && page * PAGE_SIZE >= total) break;
     if (page * PAGE_SIZE >= MAX_RESULT_WINDOW) break;
     if ((payload.products?.length ?? 0) < PAGE_SIZE) break;
@@ -133,7 +139,17 @@ export const luluSource: RetailerSource = {
   async *listProducts(ctx: IngestContext): AsyncIterable<RawProduct> {
     const scopes = await categoryScopes(ctx);
     ctx.log("lulu: category scopes", { scopes: scopes.length });
-    for (const scope of scopes) yield* sweepScope(ctx, scope);
+    // A retry resumes at the category scope and page the interrupted attempt
+    // saved. The scope list is recomputed (a few requests) because the saved
+    // position is an index into the store's published order.
+    const saved = ctx.cursor as { scopeIndex?: unknown; page?: unknown } | undefined;
+    const savedScope =
+      typeof saved?.scopeIndex === "number" && saved.scopeIndex >= 0 ? Math.floor(saved.scopeIndex) : 0;
+    const savedPage = typeof saved?.page === "number" && saved.page >= 1 ? Math.floor(saved.page) : 1;
+    const startScope = Math.min(savedScope, Math.max(0, scopes.length - 1));
+    for (let index = startScope; index < scopes.length; index += 1) {
+      yield* sweepScope(ctx, index, scopes[index]!, index === startScope ? savedPage : 1);
+    }
   },
 
   async getProduct(ref: ProductRef, ctx: IngestContext): Promise<RawProduct | null> {

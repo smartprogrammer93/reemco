@@ -37,7 +37,10 @@ export const taw9eelSource: RetailerSource = {
   },
 
   async *listProducts(ctx: IngestContext): AsyncIterable<RawProduct> {
-    let start = 0;
+    // A retry resumes at the index offset the interrupted attempt saved,
+    // instead of re-reading the first page of a ~64k-item shelf.
+    const saved = ctx.cursor as { start?: unknown } | undefined;
+    let start = typeof saved?.start === "number" && saved.start >= 0 ? Math.floor(saved.start) : 0;
     let total = Number.POSITIVE_INFINITY;
     for (let page = 1; page <= MAX_PAGES; page += 1) {
       const response = await readSearch(ctx, `q=*&rows=${PAGE_SIZE}&start=${start}`);
@@ -51,6 +54,7 @@ export const taw9eelSource: RetailerSource = {
         yield item;
       }
       start += PAGE_SIZE;
+      await ctx.saveCursor?.({ start });
       if (start >= total) break;
     }
   },
