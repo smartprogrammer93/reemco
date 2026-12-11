@@ -152,6 +152,30 @@ describe("P1.6 — fetch once, store WebP, record provenance", () => {
     );
     expect(stillPending.rows[0].count).toBe(0);
   });
+
+  it("treats a store placeholder as no image, by its content hash", async () => {
+    const imageId = await addImage(
+      "https://cdn.taw9eel.com/media/catalog/product/cache/2/small_image/220x/placeholder/default/Taw9eel_1.png",
+    );
+    const placeholder = readFileSync(path.join(__dirname, "fixtures", "taw9eel-placeholder.png"));
+    const result = await processPendingImages(db, {
+      batchSize: 5,
+      dir,
+      fetchImpl: async () => response(placeholder),
+      resolve: publicResolver,
+    });
+    expect(result.failed).toBe(1);
+    expect(result.stored).toBe(0);
+    const row = await db.query<{ status: string; last_error: string }>(
+      "select status, last_error from images where id = $1",
+      [imageId],
+    );
+    expect(row.rows[0]).toEqual({ status: "failed", last_error: "placeholder" });
+    // A placeholder is permanent: the daily retry does not ask for it again.
+    await requeueStaleImageFailures(db, { max: 10, minAgeMinutes: 0 });
+    const again = await db.query<{ status: string }>("select status from images where id = $1", [imageId]);
+    expect(again.rows[0].status).toBe("failed");
+  });
 });
 
 describe("P1.6 — a store whose image host only answers the browser", () => {

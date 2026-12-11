@@ -32,6 +32,51 @@ describe("taw9eel parse", () => {
     for (const item of items) expect(item.imageUrls.length).toBeGreaterThan(0);
   });
 
+  it("drops the store's grey-9 placeholder instead of using it as a photo", () => {
+    const [item] = parseTaw9eelProducts(
+      {
+        response: {
+          numberOfProducts: 1,
+          products: [
+            {
+              sku: "P1",
+              title_en: "No photo item",
+              productUrl: "https://www.taw9eel.com/en/no-photo",
+              price: 2,
+              imageUrl: [
+                "https://cdn.taw9eel.com/media/catalog/product/cache/2/small_image/220x/9df78eab33525d08d6e5fb8d27136e95/placeholder/default/Taw9eel_1.png",
+                "https://cdn.taw9eel.com/media/catalog/product/cache/2/image/real.jpg",
+              ],
+            },
+          ],
+        },
+      },
+      options,
+    );
+    expect(item?.imageUrls).toEqual(["https://cdn.taw9eel.com/media/catalog/product/cache/2/image/real.jpg"]);
+
+    const [onlyPlaceholder] = parseTaw9eelProducts(
+      {
+        response: {
+          numberOfProducts: 1,
+          products: [
+            {
+              sku: "P2",
+              title_en: "Placeholder only",
+              productUrl: "https://www.taw9eel.com/en/placeholder-only",
+              price: 2,
+              imageUrl: [
+                "https://cdn.taw9eel.com/skin/frontend/taw9eel/default/images/catalog/product/placeholder/image.jpg",
+              ],
+            },
+          ],
+        },
+      },
+      options,
+    );
+    expect(onlyPlaceholder?.imageUrls).toEqual([]);
+  });
+
   it("records the retailer SKU and the manufacturer-style code as identities", () => {
     const items = parseTaw9eelProducts(fixture("unbxd-page.json"), options);
     const phone = items.find((item) => item.externalId === "CCPT5944-5951-T9J");

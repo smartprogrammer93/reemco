@@ -86,32 +86,35 @@ function trailingModel(title: string): string | undefined {
 }
 
 function parseCards(html: string): Card[] {
-  const anchors = [...html.matchAll(/<a\b([^>]*class="product-item-link"[^>]*)>([\s\S]{0,300}?)<\/a>/g)];
+  // The card container is the `<li class="item product product-item">`; its
+  // photo comes BEFORE the title link. Slicing from the title anchor forward
+  // gave every card the NEXT card's photo and left the last card on each page
+  // with none, so the whole card is the unit.
+  const containers = html.split(/<li\b[^>]*class="[^"]*\bproduct-item\b[^"]*"[^>]*>/).slice(1);
   const out: Card[] = [];
   const seen = new Set<string>();
-  anchors.forEach((anchor, index) => {
+  for (const segment of containers) {
+    const anchor = /<a\b([^>]*class="product-item-link"[^>]*)>([\s\S]{0,300}?)<\/a>/.exec(segment);
+    if (!anchor) continue;
     const attrs = anchor[1] ?? "";
     const href = /href="([^"]+)"/.exec(attrs)?.[1];
     const label = /title="([^"]+)"/.exec(attrs)?.[1];
     const text = decodeHtmlEntities(anchor[2].replace(/<[^>]+>/g, " "));
     const title = decodeHtmlEntities(label || text);
-    if (!href || !title) return;
+    if (!href || !title) continue;
     const url = absoluteUrl(href, "https://www.nextstore.com.kw");
-    if (!url) return;
-    const from = anchor.index ?? 0;
-    const to = anchors[index + 1]?.index ?? from + 5000;
-    const segment = html.slice(from, Math.max(to, from + 60));
+    if (!url) continue;
     const priceRaw = priceAmount(segment, "finalPrice");
-    if (!priceRaw) return;
+    if (!priceRaw) continue;
     let price: string;
     try {
       price = kwd3(priceRaw);
     } catch {
-      return;
+      continue;
     }
     const productId = /data-product-id="(\d+)"/.exec(segment)?.[1];
     const externalId = productId ?? url;
-    if (seen.has(externalId)) return;
+    if (seen.has(externalId)) continue;
     seen.add(externalId);
     const oldRaw = priceAmount(segment, "oldPrice");
     let wasPrice: string | undefined;
@@ -124,16 +127,17 @@ function parseCards(html: string): Card[] {
       }
     }
     const brand = /class="product-item-brand"[^>]*>([^<]+)</.exec(segment)?.[1];
+    const image = cardImage(segment);
     out.push({
       title,
       url,
       externalId,
       price,
       ...(wasPrice ? { wasPrice } : {}),
-      ...(cardImage(segment) ? { image: cardImage(segment) } : {}),
+      ...(image ? { image } : {}),
       ...(brand ? { brand: decodeHtmlEntities(brand) } : {}),
     });
-  });
+  }
   return out;
 }
 

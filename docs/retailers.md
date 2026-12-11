@@ -204,7 +204,10 @@ Source notes:
   enumeration, and the listing page's toolbar distinguishes a category from a
   product page. The product page's JSON-LD supplies the identifier and
   availability; the listing card has no stock marker, so the refresh is what
-  corrects it. The lane is admitted through the Kuwait egress (class (c) in the
+  corrects it. The card's photo comes before its title link, so the parser
+  reads the whole `<li class="item product product-item">` card: each product
+  keeps its own photo and the last card on a page is not left without one. The
+  lane is admitted through the Kuwait egress (class (c) in the
   egress map): the box's own address gets Cloudflare's block page on every
   path, and the hardened browser on the board's Kuwait relay renders the
   storefront (200, 200,679 B measured). The source declares `egress: "kw"`.
@@ -268,7 +271,11 @@ Source notes:
   manufacturer code, and `productId` stays a retailer-scoped SKU. The
   `estimate_delivery` text is normalized to an ETA when it states hours;
   `inchoo_warranty` is a term, not a provenance, so a bare "1 Year" stays
-  `unknown`.
+  `unknown`. The index publishes the store's grey-"9" placeholder under a
+  `/placeholder/` path for an item with no photo; the parser drops those URLs
+  and the image worker treats the placeholder's content hash as "no image", so
+  the product falls back to another store's photo or the category
+  illustration.
 - **IKEA Kuwait:** the listing service paginates a category with
   `window.offset`; the ingester stops at the category's own `metadata.max` and
   deduplicates articles seen in parent and child categories. The product page's
@@ -622,7 +629,7 @@ tests; this is the access method each declares:
 
 | Store | Egress | Access method | Source kind |
 |---|---|---|---|
-| Sephora Kuwait `sephora.me/kw-en` | `egress: "kw"`, photos `imageEgress: "direct"` | Kuwait product sitemap (`sitemap/en-KW/catalog/productSlugsCO-en_KW-*.xml`) → hardened browser per product page → schema.org Product record (KWD price, availability, photo, brand, department). The daily sweep reads a bounded 300-product head; the SKU in the sitemap URL lets it skip offers already stored in the window before paying for a browser navigation, so a deploy-interrupted sweep resumes where it stopped. When Akamai refuses the browser (a plain 403 "Access Denied", not a challenge), the free Jina reader renders the same page from its own browser and returns the HTML with the same record; the reader has its own direct polite fetcher (the store's Kuwait egress does not carry `r.jina.ai`), and the source uses it for the rest of that sweep and tries the browser again on the next one. The photos are on Sephora's global Salesforce CDN, which the box reaches directly, so they take `imageEgress: "direct"` and their clearance cookie is earned from that address; the hourly top-SKU refresh re-reads individual offers. | sitemap |
+| Sephora Kuwait `sephora.me/kw-en` | `egress: "kw"`, photos `imageEgress: "direct"` | Kuwait product sitemap (`sitemap/en-KW/catalog/productSlugsCO-en_KW-*.xml`) → hardened browser per product page → schema.org Product record (KWD price, availability, photo, brand, department). The daily sweep reads a bounded 300-product head; the SKU in the sitemap URL lets it skip offers already stored in the window before paying for a browser navigation, so a deploy-interrupted sweep resumes where it stopped. When Akamai refuses the browser (a plain 403 "Access Denied", not a challenge), the free Jina reader renders the same page from its own browser and returns the HTML with the same record; the reader has its own direct polite fetcher (the store's Kuwait egress does not carry `r.jina.ai`), and the source uses it for the rest of that sweep and tries the browser again on the next one. The photos are on Sephora's global Salesforce CDN; the static Commerce Cloud host answers the box with a red-X placeholder, so the adapter rewrites each photo to the store's image-service host (`img-product.sephora.me/dw/image/v2/BKWK_PRD`), which renders the real photo, and takes `imageEgress: "direct"`; the hourly top-SKU refresh re-reads individual offers. | sitemap |
 | stc device shop `stc.com.kw/en/devices` | direct | hardened browser once for the Akamai clearance cookie → `POST /api/client-cred` for the gateway bearer token → `dig-estoreAllDevices` JSON (90 devices, 67 priced) → `b2cSC_getProductDetailPage` per model for each storage's cash price, stock, photos and SKU. Images replay the same clearance cookie. | platform_api |
 | Zain device shop `zain.com/kw/en/shop` | `egress: "kw"` | `sitemap_new.xml` plus the shop's category grids (smartphones, tablets, TVs, watches, gaming, laptops, accessories, internet devices) read with the shop's session cookie — the sitemap is stale (its retired product URLs redirect to a brand page), while the grid names the products the shop sells today → product page with the portlet's `cpDefinitionId`, `p_auth` and availability map → `productOptions` for storage/colour → `checkCPInstance` for the cash price, SKU, MPN and GTIN. The box's own address cannot reach the origin (`www.kw.zain.com:443` connect timeout, IPv4 and IPv6 alike), so the store is opted into the Kuwait egress; its photos use the same egress. | sitemap |
 

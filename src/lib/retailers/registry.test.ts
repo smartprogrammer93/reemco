@@ -89,7 +89,9 @@ describe("Kuwait retailer registry", () => {
     // egress reads it, so the store is opted in like Sephora.
     expect(sourceFor("zain-kw")?.egress).toBe("kw");
     expect(sourceFor("stc-kw")?.needsImageClearance).toBe(true);
-    expect(sourceFor("sephora-kw")?.needsImageClearance).toBe(true);
+    // Sephora's photos are fetched from the image-service host through the
+    // adapter's own URL move, not a clearance cookie.
+    expect(sourceFor("sephora-kw")?.imageUrlRewrite).toBeTypeOf("function");
   });
 
   it("declares the Wave 2b sources with the expected source kinds", () => {

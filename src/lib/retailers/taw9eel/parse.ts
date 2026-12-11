@@ -108,6 +108,11 @@ function optionsAttributes(raw: string | undefined): Record<string, string> | un
 function imageUrls(product: UnbxdProduct): string[] {
   const out: string[] = [];
   for (const raw of product.imageUrl ?? []) {
+    // The index publishes the store's grey-"9" placeholder under a
+    // `/placeholder/` path for an item with no photo; it is not a product
+    // image, so the offer is emitted with no image and the shopper surface
+    // falls back to another store's photo or the category illustration.
+    if (/\/placeholder\//i.test(raw)) continue;
     try {
       const url = new URL(raw);
       if (url.protocol === "https:" || url.protocol === "http:") out.push(url.toString());

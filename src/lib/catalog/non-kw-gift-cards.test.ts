@@ -100,4 +100,28 @@ describe("non-Kuwait gift-card cleanup", () => {
       { external_id: "saudi-2", price_available: false, price_note: "non_kw" },
     ]);
   });
+
+  it("deletes the parked offers and archives a reactivated product for good", async () => {
+    // The matcher rebuild reactivates any archived product that still holds an
+    // offer; simulate that, then run the cleanup.
+    await db.query("update products set status = 'active' where slug = 'saudi-only'");
+    const cleanup = readdirSync(join(process.cwd(), "db/migrations")).find((file) =>
+      /_non_kw_offer_cleanup\.sql$/.test(file),
+    );
+    expect(cleanup).toBeDefined();
+    await db.exec(readFileSync(join(process.cwd(), "db/migrations", cleanup as string), "utf8"));
+
+    const offers = await db.query<{ external_id: string }>(
+      "select external_id from offers order by external_id",
+    );
+    expect(offers.rows.map((row) => row.external_id)).toEqual(["kuwait-1", "kuwait-2"]);
+    const products = await db.query<{ slug: string; status: string }>(
+      "select slug, status from products order by slug",
+    );
+    expect(products.rows).toEqual([
+      { slug: "kuwaiti", status: "active" },
+      { slug: "mixed", status: "active" },
+      { slug: "saudi-only", status: "archived" },
+    ]);
+  });
 });
