@@ -445,6 +445,29 @@ async function computeCatalogStats() {
     // another product. The matcher work (T2) reads this instead of re-deriving
     // it, and the count is the same column the shopper surfaces filter.
     const suspectByStore = await suspectOffersByStore(db);
+    // REEA-1898 — the recall number the matching ticket is graded on, per
+    // department, plus the merges the twin repair has written. Read-only.
+    const multiStoreByDepartment = await db.query(
+      `select coalesce(c.slug, 'other') as department,
+              count(*)::int as products,
+              count(*) filter (where m.stores >= 2)::int as multi_store
+         from (
+           select o.product_id, count(distinct o.retailer_id) as stores
+             from offers o join products p on p.id = o.product_id and p.status = 'active'
+            group by o.product_id
+         ) m
+         join products p2 on p2.id = m.product_id
+         left join categories c on c.id = p2.department_id and c.parent_id is null
+        group by 1
+        order by 2 desc`,
+    );
+    const merges = await db.query(
+      `select count(*)::int as total,
+              count(*) filter (where reverted_at is null)::int as active,
+              max(matcher_version) as matcher_version,
+              max(created_at) as last_at
+         from match_merges`,
+    );
     return {
       ok: true,
       catalog: {
@@ -476,6 +499,8 @@ async function computeCatalogStats() {
         })),
       },
       matcher: matcher ? { version: matcher.version, report: matcher.report, restamp, repair, family } : null,
+      multi_store_by_department: multiStoreByDepartment.rows,
+      merges: merges.rows[0] ?? null,
       integrity: violations,
       generated_at: snapshot.generatedAt,
       totals: snapshot.totals,
