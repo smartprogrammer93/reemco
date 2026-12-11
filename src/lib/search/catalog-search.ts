@@ -122,6 +122,10 @@ export interface CatalogSearchOffer {
   dropPercent: number | null;
   /** True when the store page cannot be bound to this offer's size. */
   variantUnconfirmed: boolean;
+  /** The store's own listing title and size attributes for this offer, so a
+   *  card prices each offer against its own pack, never the merged title. */
+  rawTitle: string;
+  attributes: Record<string, string>;
 }
 
 export interface CatalogSearchProduct {
@@ -266,6 +270,8 @@ interface OfferRow {
   variant_unconfirmed: boolean;
   retailer_slug: string;
   retailer_name: string;
+  raw_title: string | null;
+  raw_attributes: Record<string, string> | null;
 }
 
 interface ImageRow {
@@ -341,10 +347,20 @@ async function offerRows(
             o.was_price_kwd::text as was_price_kwd, o.in_stock,
             o.delivery_fee_kwd::text as delivery_fee_kwd, o.delivery_eta,
             o.warranty_type, o.payment_methods, o.fetched_at, o.variant_unconfirmed,
-            r.slug as retailer_slug, r.name as retailer_name
+            r.slug as retailer_slug, r.name as retailer_name,
+            ro.payload->>'title' as raw_title,
+            ro.payload->'attributes' as raw_attributes
        from offers o
        join retailers r
          on r.id = o.retailer_id and r.enabled and r.country = 'KW' and r.currency = 'KWD'
+       left join lateral (
+         select ro.payload
+           from raw_offers ro
+          where ro.retailer_id = o.retailer_id
+            and ro.external_id = o.external_id
+          order by ro.fetched_at desc
+          limit 1
+       ) ro on true
       where o.product_id = any($1::uuid[])
         and o.in_stock
         and o.price_available
@@ -423,6 +439,8 @@ function offerOf(row: OfferRow, drop: { wasPriceKwd: string; dropPercent: number
     wasPriceKwd: drop?.wasPriceKwd ?? null,
     dropPercent: drop?.dropPercent ?? null,
     variantUnconfirmed: row.variant_unconfirmed,
+    rawTitle: row.raw_title ?? "",
+    attributes: row.raw_attributes ?? {},
   };
 }
 

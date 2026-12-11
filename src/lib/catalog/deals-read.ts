@@ -15,6 +15,7 @@
 import type { CatalogDb } from "@/lib/catalog/db";
 import { boundedSet } from "@/lib/bounded-cache";
 import { CRAWL_SHELF_TTL_MS } from "@/lib/crawl-shelf";
+import { dropPercentOf } from "@/lib/catalog/kwd";
 import {
   MIN_VALIDATED_DROP_PERCENT,
   validatedDrops,
@@ -105,6 +106,12 @@ interface OfferRow {
   source_url: string;
   fetched_at: Date | string;
   warranty_type: string;
+}
+
+interface BestOfferRow extends OfferRow {
+  product_id: string;
+  retailer_slug: string;
+  retailer_name: string;
 }
 
 function isoOf(value: Date | string): string {
@@ -288,6 +295,30 @@ async function loadDeals(db: CatalogDb, options: DealsOptions): Promise<DealsRea
   const offerById = new Map(offers.rows.map((row) => [row.id, row]));
 
   const chosenProductIds = chosen.map((drop) => drop.productId);
+  // The deal names the product's current best in-stock total, not whichever
+  // offer happened to carry the validated drop: a product whose drop was
+  // observed at one store may be cheaper at another today.
+  const bestOffers = chosenProductIds.length
+    ? await db.query<BestOfferRow>(
+        `select distinct on (o.product_id)
+                o.product_id, o.id, o.price_kwd::text as price_kwd,
+                o.delivery_fee_kwd::text as delivery_fee_kwd,
+                (o.price_kwd + coalesce(o.delivery_fee_kwd, 0))::numeric(12,3)::text as total_kwd,
+                o.source_url, o.fetched_at, o.warranty_type,
+                r.slug as retailer_slug, r.name as retailer_name
+           from offers o
+           join retailers r on r.id = o.retailer_id
+            and r.enabled and r.country = 'KW' and r.currency = 'KWD'
+          where o.product_id = any($1::uuid[])
+            and o.in_stock and o.price_available and not o.suspect
+            and o.fetched_at > $2::timestamptz
+          order by o.product_id, (o.price_kwd + coalesce(o.delivery_fee_kwd, 0)) asc, o.id`,
+        [chosenProductIds, freshFrom.toISOString()],
+      )
+    : { rows: [] as BestOfferRow[] };
+  const bestOfferByProduct = new Map(
+    bestOffers.rows.map((row) => [row.product_id, row]),
+  );
   const images = chosenProductIds.length
     ? await db.query<{
         product_id: string;
@@ -336,8 +367,19 @@ async function loadDeals(db: CatalogDb, options: DealsOptions): Promise<DealsRea
   const rows: DealRow[] = [];
   for (const drop of chosen) {
     const product = productById.get(drop.productId);
-    const offer = offerById.get(drop.offerId);
-    if (!product || !offer) continue;
+    const dropOffer = offerById.get(drop.offerId);
+    if (!product || !dropOffer) continue;
+    const was = Number(drop.wasPriceKwd);
+    const best = bestOfferByProduct.get(product.id);
+    // Only a best total that is still below the observed was-price can be the
+    // deal's headline; otherwise the drop offer is the honest row.
+    const bestWins = best !== undefined && Number(best.total_kwd) < was;
+    const shown = bestWins && best ? best : dropOffer;
+    const shownTotal = Number(shown.total_kwd);
+    const shownRetailer =
+      bestWins && best
+        ? { slug: best.retailer_slug, name: best.retailer_name }
+        : { slug: drop.retailerSlug, name: drop.retailerName };
     rows.push({
       product: {
         id: product.id,
@@ -348,14 +390,14 @@ async function loadDeals(db: CatalogDb, options: DealsOptions): Promise<DealsRea
         category: categoryOf(product),
       },
       offer: {
-        id: offer.id,
-        retailer: { slug: drop.retailerSlug, name: drop.retailerName },
-        sourceUrl: offer.source_url,
-        fetchedAt: isoOf(offer.fetched_at),
-        priceKwd: offer.price_kwd,
-        deliveryFeeKwd: offer.delivery_fee_kwd,
-        totalKwd: offer.total_kwd,
-        warrantyType: offer.warranty_type,
+        id: shown.id,
+        retailer: shownRetailer,
+        sourceUrl: shown.source_url,
+        fetchedAt: isoOf(shown.fetched_at),
+        priceKwd: shown.price_kwd,
+        deliveryFeeKwd: shown.delivery_fee_kwd,
+        totalKwd: shown.total_kwd,
+        warrantyType: product.department_slug === "groceries" ? "unknown" : shown.warranty_type,
       },
       imageUrl: imageByProduct.get(product.id) ?? null,
       wasPriceKwd: drop.wasPriceKwd,
@@ -363,8 +405,8 @@ async function loadDeals(db: CatalogDb, options: DealsOptions): Promise<DealsRea
       wasObservationId: drop.wasObservationId,
       dropObservedAt: drop.dropObservedAt,
       dropObservationId: drop.dropObservationId,
-      dropPercent: drop.dropPercent,
-      savedKwd: savingOf(drop).toFixed(3),
+      dropPercent: dropPercentOf(shown.total_kwd, drop.wasPriceKwd) ?? drop.dropPercent,
+      savedKwd: (Math.round((was - shownTotal) * 1000) / 1000).toFixed(3),
       storeCount: storeCountByProduct.get(drop.productId) ?? 0,
     });
   }

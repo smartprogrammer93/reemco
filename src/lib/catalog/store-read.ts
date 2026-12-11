@@ -152,10 +152,12 @@ async function loadStore(db: CatalogDb, slug: string, options: StoreOptions): Pr
     }>(
       `select min(o.delivery_fee_kwd)::numeric(12,3)::text as delivery_from,
               array_agg(distinct pm) filter (where pm is not null) as payments,
-              bool_or(o.warranty_type = 'official') as official,
+              bool_or(o.warranty_type = 'official' and d.slug is distinct from 'groceries') as official,
               max(o.fetched_at) as updated_at
          from offers o
          join retailers r on r.id = o.retailer_id
+         join products p on p.id = o.product_id
+         left join categories d on d.id = p.department_id
          left join lateral unnest(o.payment_methods) as pm on true
         where r.slug = $2 and ${KUWAIT_RETAILER} and ${FRESH_OFFER}`,
       [now, slug],
@@ -238,7 +240,7 @@ async function loadStore(db: CatalogDb, slug: string, options: StoreOptions): Pr
       familyKey: row.family_key,
       axes: row.axes,
       stores: [],
-      official: row.has_official === true,
+      official: row.has_official === true && departmentOf(row.category_slug) !== "groceries",
       deliveryToday: row.delivery_today === true,
       wasPriceKwd: wasByProduct.get(row.id) ?? null,
     };

@@ -229,3 +229,87 @@ describe("product detail read", () => {
     expect(byModel?.product.id).toBe(id);
   });
 });
+
+describe("offer-level unit price and warranty labels", () => {
+  async function slugOf(productId: string): Promise<string> {
+    return (
+      await catalog.db.query<{ slug: string }>("select slug from products where id = $1", [
+        productId,
+      ])
+    ).rows[0].slug;
+  }
+
+  it("prices a grocery offer from its own pack, not the merged product's size", async () => {
+    const stored = await store(
+      catalog,
+      catalog.luluId,
+      rawItem({
+        externalId: "country-basmati-5kg",
+        sourceUrl: "https://gcc.luluhypermarket.com/en-kw/country-basmati-rice-5kg/p/1/",
+        title: "Country Basmati Rice",
+        brand: "Country",
+        categorySlug: "pantry",
+        attributes: { size: "5 kg" },
+        identities: [{ kind: "gtin", value: "6291000000001", scope: "global" }],
+        priceKwd: "2.890",
+        fetchedAt: ago(1),
+      }),
+    );
+    // The merged product carries the other offer's 10 kg size; the offer's own
+    // raw payload still states 5 kg and must win.
+    await catalog.db.query("update products set attributes = $1::jsonb where id = $2", [
+      JSON.stringify({ size: "10 kg" }),
+      stored.productId,
+    ]);
+    const product = await readProduct(catalog.db, await slugOf(stored.productId), { now: NOW });
+    const offer = product?.offers.find((row) => row.id === stored.offerId);
+    expect(offer?.unitPrice).toEqual({ basis: "kg", value: 0.578 });
+  });
+
+  it("does not print a grocery offer's official-agent warranty", async () => {
+    const stored = await store(
+      catalog,
+      catalog.luluId,
+      rawItem({
+        externalId: "grocery-warranty",
+        sourceUrl: "https://gcc.luluhypermarket.com/en-kw/lulu-white-rice-5-kg/p/2/",
+        title: "LuLu White Rice 5 KG",
+        brand: "LuLu",
+        categorySlug: "pantry",
+        attributes: { size: "5 kg" },
+        identities: [{ kind: "gtin", value: "6291000000002", scope: "global" }],
+        priceKwd: "2.095",
+        warrantyType: "official",
+        fetchedAt: ago(1),
+      }),
+    );
+    const product = await readProduct(catalog.db, await slugOf(stored.productId), { now: NOW });
+    const offer = product?.offers.find((row) => row.id === stored.offerId);
+    expect(offer?.warrantyType).toBe("unknown");
+    expect(offer?.unitPrice).toEqual({ basis: "kg", value: 0.419 });
+  });
+
+  it("labels a US-version import international even when the store defaults to official", async () => {
+    const stored = await store(
+      catalog,
+      catalog.blinkId,
+      rawItem({
+        externalId: "iphone-us-version",
+        sourceUrl:
+          "https://blink.com.kw/products/apple-iphone-18-pro-max-256gb-silver-us-version",
+        title: "Apple iPhone 18 Pro Max 256GB Silver US Version",
+        brand: "Apple",
+        categorySlug: "phones",
+        attributes: { storage: "256 GB" },
+        identities: [{ kind: "gtin", value: "0195950638234", scope: "global" }],
+        priceKwd: "412.900",
+        warrantyType: "official",
+        fetchedAt: ago(1),
+      }),
+    );
+    const product = await readProduct(catalog.db, await slugOf(stored.productId), { now: NOW });
+    const offer = product?.offers.find((row) => row.id === stored.offerId);
+    expect(offer?.warrantyType).toBe("international");
+    expect(offer?.unitPrice).toBeUndefined();
+  });
+});

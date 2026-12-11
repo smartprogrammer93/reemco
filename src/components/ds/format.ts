@@ -38,7 +38,7 @@ export function discountPercent(now: number, was: number): number | null {
  * listing, with its basis stated so a KD/kg is never read as a KD/L.
  */
 export function unitPriceLabel(
-  unitPrice: { basis: "kg" | "L" | "100pcs"; value: number },
+  unitPrice: { basis: "kg" | "L" | "100ml" | "100pcs"; value: number },
   locale: Locale,
 ): string {
   const basis =
@@ -47,12 +47,16 @@ export function unitPriceLabel(
         ? "كجم"
         : unitPrice.basis === "L"
           ? "لتر"
-          : "100 قطعة"
+          : unitPrice.basis === "100ml"
+            ? "100 مل"
+            : "100 قطعة"
       : unitPrice.basis === "kg"
         ? "kg"
         : unitPrice.basis === "L"
           ? "L"
-          : "100 pcs";
+          : unitPrice.basis === "100ml"
+            ? "100 ml"
+            : "100 pcs";
   return `${formatKwd(unitPrice.value, locale)} / ${basis}`;
 }
 

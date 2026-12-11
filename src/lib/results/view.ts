@@ -537,20 +537,32 @@ function toCard(
   const specs = facetSpecsOf(product.title, product.specs ?? null);
   const anyOutOfStock = lead.offers.every((offer) => offer.inStock === false);
   const familyOffers = group.members.flatMap((member) => member.offers);
-  const hasOfficial = familyOffers.some((offer) => isOfficialWarranty(warrantyOf(offer)));
+  // Grocery offers carry no warranty label, even on a live fallback row whose
+  // source stamped one.
+  const hasOfficial =
+    product.department !== "groceries" &&
+    familyOffers.some((offer) => isOfficialWarranty(warrantyOf(offer)));
   const hasDeliveryToday = familyOffers.some((offer) => isDeliveryToday(deliveryOf(offer)));
   const pct =
     claimedWas !== undefined && best !== null ? discountPercent(best.price, claimedWas) ?? 0 : 0;
-  // Grocery, beauty and pharmacy compare by weight, volume or count. The unit
-  // price rides the same fresh offers the card's "from" figure comes from, so
-  // the two numbers on the card reconcile when checked by hand.
+  // Grocery, beauty and pharmacy compare by weight, volume or count. On the
+  // catalog path the unit price is the one the OFFER states for its own pack,
+  // so a card whose product merges a 2 kg and a 5 kg bag divides the from
+  // price by the pack that price actually buys, never the merged title's. A
+  // live fallback row carries no per-offer pack, so it keeps the title read.
   const unitPrice =
     best && isUnitPriceDepartment(product.department)
-      ? lowestUnitPrice(
-          lead.offers.map((offer) => ({ priceKwd: effectiveKwdOfOffer(offer), title: product.title })),
-          product.specs,
-        )
+      ? catalog
+        ? best.unitPrice ?? null
+        : lowestUnitPrice(
+            lead.offers.map((offer) => ({
+              priceKwd: effectiveKwdOfOffer(offer),
+              title: product.title,
+            })),
+            product.specs,
+          )
       : null;
+  const offerPack = catalog ? best?.packLabel : undefined;
 
   return {
     id: product.productId,
@@ -587,7 +599,7 @@ function toCard(
     color: fields.color || specs.color || undefined,
     screen: specs.screen ?? undefined,
     capacity: specs.capacity ?? undefined,
-    packSize: specs.size ?? undefined,
+    packSize: offerPack ?? specs.size ?? undefined,
     gender: specs.gender ?? undefined,
     storageOptions: storage.size > 0 ? [...storage] : undefined,
     colorOptions: colors.size > 0 ? [...colors] : undefined,
