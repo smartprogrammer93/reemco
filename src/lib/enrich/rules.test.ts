@@ -761,7 +761,7 @@ describe("reviewer sample classes", () => {
     expect(
       categoryFromTitle("Corsair iCUE Link QX140 RGB 140 mm Pwm Case Fan Starter Kit With iCUE Link System Hub"),
     ).toBe("gaming");
-    expect(categoryFromTitle("Dr. Marcus Pump Spray Car Freshener")).toBe("home");
+    expect(categoryFromTitle("Dr. Marcus Pump Spray Car Freshener")).toBe("home-decor");
     expect(categoryFromTitle("Fresh Balsam")).toBe("home");
     expect(categoryFromTitle("Golf Set of 2 Men's Boxer White")).toBe("fashion-men");
     expect(categoryFromTitle("Korkmaz Browni 28 cm Granite Frypan, A2919")).toBe("kitchen-dining");
