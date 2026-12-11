@@ -746,6 +746,7 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "washers dryers": "washing-machines",
     "shower gel accessories": "personal-care",
     "lenses earrings": "broad",
+    "for her": "broad",
     "baby food formula": "mother-baby",
     "diapers wipes potty": "mother-baby",
     "diapers and wipes": "mother-baby",
@@ -776,6 +777,11 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "rice cooker": "kitchen-appliances",
   },
   boutiqaat: {
+    "espadrilles": "shoes",
+    "dessert stands trays": "kitchen-dining",
+    "lighting studio": "electronics",
+    "brooches": "watches-jewellery",
+    "health fitness care accessories": "sports",
     "coffee makers grinders": "kitchen-appliances",
     "kitchen accessories": "kitchen-dining",
     "beach essentials": "sports",
@@ -849,6 +855,7 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "peripherals w g": "broad",
   },
   xcite: {
+    "gardening camping": "home",
     "personal": "personal-care",
     "costumes dress up": "toys-games",
     "decorative accessories": "home-decor",
@@ -901,6 +908,7 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     fabrics: "home",
   },
   "home-centre": {
+    "household homefragrance airrevitalisersandhumidifiers": "appliances",
     "kids school essentials stationery": "broad",
     "home fitness functional yoga": "sports",
   },
@@ -925,6 +933,7 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "small appliances": "broad",
   },
   blink: {
+    "wall light": "lighting",
     "office supplies": "broad",
     "accessories chairs gaming zone": "furniture",
   },
