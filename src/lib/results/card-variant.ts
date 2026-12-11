@@ -19,7 +19,7 @@
 import { canonicalFields } from "@/lib/ingest/canonical-product";
 
 /** The retailer-title separators that introduce a variant/attribute clause. */
-const CLAUSE_SEP = /\s+[-–—]\s+|\s*\|\s*/;
+const CLAUSE_SEP = /\s+[-–—]\s+|\s*[|/]\s*/;
 
 /** Seller promo tails are not a variant: drop them before the descriptor. */
 const PROMO_TAIL_RE =
@@ -58,30 +58,51 @@ function compact(value: string, maxTokens: number): string {
 
 /**
  * The progressively more specific tokens this row can show to tell it apart
- * from a sibling that shares its visible title. The shortest one wins; the
- * full retailer tail and the manufacturer code are the escalation path.
+ * from a sibling that shares its visible title. The shortest meaningful one
+ * wins: the retailer's own colour clause ("Deep Blue", "Night Black"), then
+ * the clause after a shared colourway, then the shortest remaining clause (the
+ * Greenland case, where the colour is not in the catalog's vocabulary), then
+ * the manufacturer code and the full tail as the escalation path.
  */
-function descriptorCandidates(rawTitle: string, displayTitle: string): string[] {
-  if (normalize(rawTitle) === normalize(displayTitle)) return [];
+function descriptorCandidates(
+  rawTitle: string,
+  displayTitle: string,
+  sharedColours: ReadonlySet<string>,
+): string[] {
+  const displayNorm = normalize(displayTitle);
+  if (normalize(rawTitle) === displayNorm) return [];
+  const fields = canonicalFields(rawTitle);
   const clauses = rawTitle
     .split(CLAUSE_SEP)
     .map((clause) => clause.trim())
-    .filter(Boolean);
-  const last = clauses[clauses.length - 1] ?? "";
+    .filter(Boolean)
+    .slice(1)
+    .filter((clause) => !PROMO_TAIL_RE.test(clause))
+    .filter((clause) => !displayNorm.includes(normalize(clause)))
+    .map((clause) => ({ text: clause, short: compact(clause, 6) }))
+    .filter((clause) => clause.short !== "");
   const out: string[] = [];
-  // The last clause is the retailer's colourway/model-code tail in the live
-  // feed ("Glacier GP69PLBU6769", "Clear GP63CL006747").
-  if (last && !PROMO_TAIL_RE.test(last) && normalize(last) !== normalize(displayTitle)) {
-    out.push(compact(last, 6));
+  const colourIndex = fields.color
+    ? clauses.findIndex((clause) => clause.text.toLowerCase().includes(fields.color))
+    : -1;
+  if (colourIndex >= 0) {
+    const colourClause = clauses[colourIndex].short;
+    if (!sharedColours.has(fields.color)) out.push(colourClause);
+    // A colourway shared by two rows is told apart by the clause after it
+    // ("Cosmic Orange · 5G" vs "Cosmic Orange · Dual E-Sim").
+    for (const next of clauses.slice(colourIndex + 1)) {
+      out.push(`${colourClause} · ${next.short}`);
+    }
   }
-  // The clauses after the head also carry the device target ("iPhone 17 Pro
-  // Max"), so they are the next step when two rows share a colourway.
-  const rest = clauses.slice(1).join(" · ");
-  if (rest && normalize(rest) !== normalize(last)) out.push(compact(rest, 10));
-  const model = canonicalFields(rawTitle).modelNumber;
-  if (model) out.push(model.toUpperCase());
+  const byLength = [...clauses].sort(
+    (a, b) =>
+      a.short.split(/\s+/).length - b.short.split(/\s+/).length ||
+      a.short.length - b.short.length,
+  );
+  for (const clause of byLength) out.push(clause.short);
+  if (fields.modelNumber) out.push(fields.modelNumber.toUpperCase());
   out.push(compact(rawTitle, 12));
-  return [...new Set(out.filter(Boolean))];
+  return [...new Set(out)];
 }
 
 function appendVariant(title: string, descriptor: string): string {
@@ -113,8 +134,18 @@ export function disambiguateCardTitles(
       continue;
     }
     const used = new Set<string>();
+    // A colourway two rows share needs the next clause on both, so neither
+    // card is left with the bare colour.
+    const colourCounts = new Map<string, number>();
+    for (const card of group) {
+      const colour = canonicalFields(card.rawTitle).color;
+      if (colour) colourCounts.set(colour, (colourCounts.get(colour) ?? 0) + 1);
+    }
+    const sharedColours = new Set(
+      [...colourCounts].filter(([, count]) => count > 1).map(([colour]) => colour),
+    );
     group.forEach((card, index) => {
-      const candidates = descriptorCandidates(card.rawTitle, card.title);
+      const candidates = descriptorCandidates(card.rawTitle, card.title, sharedColours);
       let descriptor: string | undefined;
       for (const candidate of candidates) {
         if (!used.has(normalize(appendVariant(card.title, candidate)))) {
