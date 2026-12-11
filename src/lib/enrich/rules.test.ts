@@ -281,7 +281,7 @@ describe("measured sample classes", () => {
     expect(categoryFromTitle("Dabbous Korean Bear Xxl 2-Ply Embossed Blanket, 220 x 240 cm, Assorted")).toBe("bedding-bath");
     expect(categoryFromTitle("Ikon Rechargeable 3-in-1 Fly Swatter, IK-CF007")).toBe("home");
     expect(categoryFromTitle("Cannon Striped With Bamboo Poly Resin Bath Accessories 2 Piece")).toBe("home");
-    expect(categoryFromTitle("Sot of 12 Oil Pastels Junior Colors by Camel")).toBe("home");
+    expect(categoryFromTitle("Sot of 12 Oil Pastels Junior Colors by Camel")).toBe("stationery-books");
     expect(categoryFromTitle("HP 203A Black Original LaserJet Toner Cartridge")).toBe("electronics-accessories");
     expect(categoryFromTitle("Chanel Rouge Allure Luminous Intense Lip Colour - 96 Excentrique")).toBe("beauty");
     expect(categoryFromTitle("Chrissie Soothing Aftersun Face & Body Fluid Gel 150 ml")).toBe("beauty");
