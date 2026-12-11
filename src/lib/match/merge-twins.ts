@@ -176,6 +176,12 @@ async function mergeProductRows(
 /** REEA-1898 — one spelling of a consumable's sellable identity: the brand
  *  anchor, the product's identity words and the pack size. Two offers with
  *  different keys are different products ("Laban" is not "Milk"). */
+/** The pack size a consumable title states, as one comparable spelling. */
+function consumableSizeOf(title: string): string {
+  const pack = parseSizePack(title);
+  return pack ? `${pack.basis}:${Math.round(pack.total)}` : "";
+}
+
 export function consumableIdentityKey(title: string): string {
   const brand = consumableBrandOf(title);
   const words = consumableIdentityWords(title);
@@ -248,11 +254,25 @@ export async function splitConsumableMixes(
     if (!isConsumableTitle(entry.title)) continue;
     const ownerKey = consumableIdentityKey(entry.title);
     if (ownerKey === "") continue;
+    // Split only a real identity difference: the product words differ, or both
+    // sides state a pack size and the sizes differ. A size the store kept in a
+    // structured attribute (so its title states none) is not a different
+    // product, and the partial-match rule must not turn it into one.
+    const ownerWords = consumableIdentityWords(entry.title);
+    if (!ownerWords) continue;
+    const ownerSize = consumableSizeOf(entry.title);
     const groups = new Map<string, typeof entry.offers>();
     for (const offer of entry.offers) {
       const title = typeof offer.payload?.title === "string" ? offer.payload.title : "";
-      const key = title === "" ? "" : consumableIdentityKey(title);
-      if (key === "" || key === ownerKey) continue;
+      if (title === "") continue;
+      const words = consumableIdentityWords(title);
+      if (!words) continue;
+      const sameWords = words.size === ownerWords.size && [...words].every((word) => ownerWords.has(word));
+      const offerSize = consumableSizeOf(title);
+      const sizeDiffers = ownerSize !== "" && offerSize !== "" && ownerSize !== offerSize;
+      if (sameWords && !sizeDiffers) continue;
+      const key = consumableIdentityKey(title);
+      if (key === "") continue;
       const list = groups.get(key) ?? [];
       list.push(offer);
       groups.set(key, list);
