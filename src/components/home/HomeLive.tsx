@@ -37,8 +37,7 @@ export function FreshnessFallback() {
   );
 }
 
-const bar =
-  "rounded-sm bg-surface-sunken animate-shimmer bg-[linear-gradient(90deg,var(--color-surface-sunken)_0%,var(--color-sand-100)_40%,var(--color-surface-sunken)_80%)] bg-[length:400%_100%]";
+const bar = "rounded-sm rc-skeleton-bar";
 
 /** Skeleton shapes at final dimensions: no spinner, no layout shift (H-16). */
 export function HomeLiveSkeleton({ locale }: { locale: Locale }) {

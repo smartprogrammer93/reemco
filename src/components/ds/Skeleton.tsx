@@ -1,6 +1,6 @@
 import type { Locale } from "./format";
 
-const bar = "rounded-sm bg-surface-sunken animate-shimmer bg-[linear-gradient(90deg,var(--color-surface-sunken)_0%,var(--color-sand-100)_40%,var(--color-surface-sunken)_80%)] bg-[length:400%_100%] dark:bg-[linear-gradient(90deg,var(--color-surface-raised)_0%,var(--color-line)_40%,var(--color-surface-raised)_80%)]";
+const bar = "rounded-sm rc-skeleton-bar";
 
 /**
  * Skeleton — results/PDP/category loading.

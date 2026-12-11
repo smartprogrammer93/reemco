@@ -274,6 +274,40 @@
   }
 }
 
+/* Skeleton bar (docs/design/components.md §12): one primitive for the plate
+ * and text bars of every loading skeleton, so a streamed page does not repeat
+ * the same gradient utility on every span (the results document carried about
+ * 60 KB of duplicated markup that way). Geometry, height and radius stay
+ * utility classes on the element. */
+.rc-skeleton-bar {
+  background-image: linear-gradient(
+    90deg,
+    var(--color-surface-sunken) 0%,
+    var(--color-sand-100) 40%,
+    var(--color-surface-sunken) 80%
+  );
+  background-size: 400% 100%;
+  animation: rc-shimmer 1.6s linear infinite;
+}
+:where(.dark, [data-theme="dark"]) .rc-skeleton-bar {
+  background-image: linear-gradient(
+    90deg,
+    var(--color-surface-raised) 0%,
+    var(--color-line) 40%,
+    var(--color-surface-raised) 80%
+  );
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .rc-skeleton-bar {
+    background-image: linear-gradient(
+      90deg,
+      var(--color-surface-raised) 0%,
+      var(--color-line) 40%,
+      var(--color-surface-raised) 80%
+    );
+  }
+}
+
 /* Base rules the component library depends on. Unlayered by design (see the
  * file header): the legacy sheet is unlayered too, so a layered rule here
  * would lose to it. */

@@ -192,7 +192,7 @@ describe("REEA-1372 AC4 — the served strip counts match the painted shelf", ()
 
   it("REEA-1478 — a pending first paint states the check, not a false 0 answered", () => {
     const html = renderToStaticMarkup(<CollectionStrip laneTotal={21} loading />);
-    expect(html).toContain("Checking stores…");
+    expect(html).toContain("Loading products…");
     expect(html).not.toContain("21 STORES");
     expect(html).not.toContain("0 / 21 ANSWERED");
     expect(html).not.toContain("COLLECTING");
