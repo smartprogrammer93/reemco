@@ -378,6 +378,7 @@ async function imageRows(db: CatalogDb, ids: readonly string[]): Promise<Map<str
     `select distinct on (product_id) product_id, source_url, stored_path, sha
        from images
       where product_id = any($1::uuid[])
+        and status <> 'failed'
       order by product_id, (stored_path is null) asc, position asc`,
     [ids],
   );
