@@ -25,8 +25,9 @@ import { normalizeStorage } from "@/lib/product/variant-options";
 /** The most variants a single picker will paint. */
 export const MAX_FAMILY_VARIANTS = 6;
 
-/** Rows read before the picker's six are chosen. */
-const CANDIDATE_LIMIT = 40;
+/** Rows read before the picker's six are chosen: one model's colour rows can
+ *  exceed the old 40-row slice, and the colour a shopper wants may sit past it. */
+const CANDIDATE_LIMIT = 200;
 
 export interface FamilyVariantRow {
   id: string;
@@ -39,6 +40,8 @@ interface CandidateRow extends FamilyVariantRow {
   bundle: boolean;
   category_id: string | null;
   axes: Record<string, string | boolean> | null;
+  /** True when the row has a fresh sellable aggregate (a live offer). */
+  has_offer: boolean;
 }
 
 type CurrentRow = CandidateRow & {
@@ -96,6 +99,7 @@ function pickVariants(
       const storage = normalizeStorage(candidate.storage) ?? "";
       const colour = candidate.color;
       const score =
+        (row.has_offer ? 8 : 0) +
         (currentStorage !== "" && storage === currentStorage ? 2 : 0) +
         (colour !== "" && !seenColours.has(colour) ? 2 : 0) +
         (storage !== "" && !seenStorages.has(storage) ? 1 : 0);
@@ -123,10 +127,12 @@ export async function readFamilyVariantRows(
 ): Promise<FamilyVariantRow[]> {
   const bounded = Math.min(Math.max(limit, 1), MAX_FAMILY_VARIANTS);
   const current = await db.query<CurrentRow>(
-    `select id, slug, coalesce(display_title, title_en) as title_en, family_id, family_key,
-            accessory, bundle, category_id, axes
-       from products
-      where id = $1::uuid and status <> 'archived'`,
+    `select p.id, p.slug, coalesce(p.display_title, p.title_en) as title_en,
+            p.family_id, p.family_key, p.accessory, p.bundle, p.category_id, p.axes,
+            coalesce(s.lowest_total_at > now() - interval '48 hours', false) as has_offer
+       from products p
+       left join product_stats s on s.product_id = p.id
+      where p.id = $1::uuid and p.status <> 'archived'`,
     [productId],
   );
   const row = current.rows[0];
@@ -134,8 +140,10 @@ export async function readFamilyVariantRows(
   if (row.family_id) {
     const { rows } = await db.query<CandidateRow>(
       `select p.id, p.slug, coalesce(p.display_title, p.title_en) as title_en,
-              p.accessory, p.bundle, p.category_id, p.axes
+              p.accessory, p.bundle, p.category_id, p.axes,
+              coalesce(s.lowest_total_at > now() - interval '48 hours', false) as has_offer
          from products p
+         left join product_stats s on s.product_id = p.id
         where p.status = 'active'
           and (p.id = $1::uuid or p.family_id = $1::uuid)
         order by p.id
@@ -152,8 +160,10 @@ export async function readFamilyVariantRows(
         where id = $1::uuid
      )
      select p.id, p.slug, coalesce(p.display_title, p.title_en) as title_en,
-            p.accessory, p.bundle, p.category_id, p.axes
+            p.accessory, p.bundle, p.category_id, p.axes,
+            coalesce(s.lowest_total_at > now() - interval '48 hours', false) as has_offer
        from products p
+       left join product_stats s on s.product_id = p.id
        cross join current c
       where p.status = 'active'
         and (
@@ -187,7 +197,9 @@ export interface FamilyVariantSummaryRow {
  * storage chip. A family of six shipped six complete products to the browser
  * (the iPhone PDP was 216 KB against a 76 KB budget). One read over
  * `product_stats` gives the picker what it actually needs; opening a variant
- * is a normal navigation to that variant's own page.
+ * is a normal navigation to that variant's own page. When the aggregate is
+ * older than the freshness window, the row's own cheapest fresh offer answers
+ * instead, so a valid chip is not disabled by a stale stat.
  */
 export async function readFamilyVariantSummaries(
   db: CatalogDb,
@@ -197,13 +209,24 @@ export async function readFamilyVariantSummaries(
   if (ids.length === 0) return [];
   const { rows } = await db.query<FamilyVariantSummaryRow>(
     `select p.id, p.slug, p.attributes, coalesce(p.display_title, p.title_en) as title_en,
-            case when s.lowest_total_at > $2::timestamptz - make_interval(hours => 48)
-                 then s.lowest_total_kwd::numeric(12,3)::text
-                 else null
-            end as best_total_kwd,
+            coalesce(
+              case when s.lowest_total_at > $2::timestamptz - make_interval(hours => 48)
+                   then s.lowest_total_kwd::numeric(12,3)::text
+              end,
+              offer.min_total
+            ) as best_total_kwd,
             coalesce(s.store_count, 0)::int as store_count
        from products p
        left join product_stats s on s.product_id = p.id
+       left join lateral (
+         select min((o.price_kwd + coalesce(o.delivery_fee_kwd, 0)))::numeric(12,3)::text as min_total
+           from offers o
+           join retailers r on r.id = o.retailer_id
+          where o.product_id = p.id
+            and o.in_stock and o.price_available and not o.suspect
+            and r.enabled and r.country = 'KW' and r.currency = 'KWD'
+            and o.fetched_at > $2::timestamptz - make_interval(hours => 48)
+       ) offer on true
       where p.status = 'active' and p.id = any($1::uuid[])`,
     [[...ids], now.toISOString()],
   );
