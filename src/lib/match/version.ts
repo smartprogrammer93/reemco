@@ -6,4 +6,4 @@
  * It lives in its own module so the repair lane can read it without importing
  * the rebuild module that calls the repair.
  */
-export const MATCHER_VERSION = 19;
+export const MATCHER_VERSION = 20;

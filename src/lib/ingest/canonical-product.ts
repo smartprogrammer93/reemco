@@ -1516,6 +1516,14 @@ const SIZE_AR_RE = /(\d+(?:\.\d+)?)\s*(مل|لتر|جم|غرام|كجم|كغ|م�
 /** A bare apostrophe-s pack count ("24's"). */
 const COUNT_S_RE = /(\d+)\s*'s\b/gi;
 
+/** The audience a product is for. A stated audience on both sides must agree;
+ *  one side naming it is the same product ("For Him" is not a line word). */
+const AUDIENCE_WORDS: Readonly<Record<string, string>> = {
+  men: "men", man: "men", him: "men", male: "men", gents: "men",
+  women: "women", woman: "women", her: "women", female: "women", ladies: "women",
+  unisex: "unisex", boys: "boys", boy: "boys", girls: "girls", girl: "girls",
+};
+
 /** Stop words that carry no identity in a consumable title. */
 const CONSUMABLE_STOP: ReadonlySet<string> = new Set([
   "the", "and", "for", "with", "of", "in", "on", "to", "from", "by", "per",
@@ -1526,12 +1534,15 @@ const CONSUMABLE_STOP: ReadonlySet<string> = new Set([
   // are not identity words.
   "pure", "natural", "classic", "supreme", "deluxe", "advanced",
   "essential", "free", "bonus", "selected", "finest",
+  "follow", "up", "frozen", "moussant",
+  // The audience a fragrance/body product is for is not its line.
+  "men", "women", "man", "woman", "him", "her", "unisex", "ladies", "gents",
 ]);
 
 function consumableTokens(
   title: string,
   requireClass = true,
-): { brand: string; sizes: ConsumableSize[]; variants: Set<string>; forms: Set<string> } | null {
+): { brand: string; sizes: ConsumableSize[]; variants: Set<string>; forms: Set<string>; audience: Set<string> } | null {
   const classes = [...titleProductClasses(title)].filter((id) => CONSUMABLE_CLASS_IDS.has(id));
   if (requireClass && classes.length === 0) return null;
   const foldedRaw = foldArabicForMatch(normalizedTitle(title))
@@ -1539,7 +1550,9 @@ function consumableTokens(
     .replace(/\beau de parfum\b/g, " edp ")
     .replace(/\beau de toilette\b/g, " edt ")
     .replace(/\beau de cologne\b/g, " edc ")
-    .replace(/\bparfum\b/g, " edp ");
+    .replace(/\bparfum\b/g, " edp ")
+    // "Stage 2" and "2" name the same follow-up formula stage.
+    .replace(/\bstage\s*(\d{1,2})\b/g, " $1 ");
   const sizes = parseConsumableSizes(foldedRaw);
   // Remove the pack-size spans BEFORE tokenising, so "24's", "24tablets" and
   // "24 tablets" all leave no stray "24"/"s"/"24tablets" identity word behind.
@@ -1553,9 +1566,15 @@ function consumableTokens(
   const raw = withoutSizes.split(" ").filter(Boolean);
   const forms = new Set<string>();
   const variants = new Set<string>();
+  const audience = new Set<string>();
   let brand = "";
   for (const token of raw) {
     if (token.length === 1 && /[a-z]/.test(token)) continue; // stray "s" from "24's"
+    const audienceWord = AUDIENCE_WORDS[token];
+    if (audienceWord) {
+      audience.add(audienceWord);
+      continue;
+    }
     if (CONSUMABLE_STOP.has(token) || PACK_NOISE.has(token)) continue;
     if (FORM_WORDS.has(token)) {
       forms.add(token);
@@ -1575,7 +1594,7 @@ function consumableTokens(
     variants.add(token);
   }
   if (brand === "" && variants.size === 0 && forms.size === 0) return null;
-  return { brand, sizes, variants, forms };
+  return { brand, sizes, variants, forms, audience };
 }
 
 /**
@@ -1645,10 +1664,59 @@ function brandOmittedCompatible(
   return branded.variants.has(bare.brand);
 }
 
+/** The shared anchor: pack, form, audience and brand, plus each side's
+ *  identity words after a brand-omitted twin is normalised. Null when the
+ *  pair cannot be one product. */
+function consumableAnchored(
+  a: { brand: string; sizes: ConsumableSize[]; variants: Set<string>; forms: Set<string>; audience: Set<string> },
+  b: { brand: string; sizes: ConsumableSize[]; variants: Set<string>; forms: Set<string>; audience: Set<string> },
+): { aVariants: Set<string>; bVariants: Set<string> } | null {
+  // A different pack size is a different SKU ("24 tablets" ≠ "48 tablets").
+  // REEA-1674 — the comparison reads pack-form tolerance: "50 ml" / "50ml" /
+  // "1.7 oz" and "24 tablets" / "24's" are one pack, not two spellings that
+  // fork the card.
+  if (!consumableSizesAgree(a.sizes, b.sizes)) return null;
+  // A form named on both sides must agree (shampoo ≠ conditioner); a form on
+  // one side must be restated on the other, else the identity words decide.
+  if (a.forms.size > 0 && b.forms.size > 0) {
+    const sharedForm = [...a.forms].some((f) => b.forms.has(f));
+    if (!sharedForm) return null;
+  }
+  // A stated audience on both sides must agree: "Woman Extreme" is not
+  // "Extreme For Him". One side naming it is not a conflict.
+  if (a.audience.size > 0 && b.audience.size > 0) {
+    const sharedAudience = [...a.audience].some((x) => b.audience.has(x));
+    if (!sharedAudience) return null;
+  }
+  // The brand anchor: the same brand, or one store omits it. A brandless
+  // title's first identity token is then a product-line word.
+  let aVariants = a.variants;
+  let bVariants = b.variants;
+  if (a.brand !== b.brand) {
+    if (a.brand === "" || b.brand === "") {
+      // One title names no brand at all ("Shampoo 400 ml"): compare its line
+      // to the branded side's line, and let the branded side keep the anchor.
+      const bare = a.brand === "" ? aVariants : bVariants;
+      const branded = a.brand === "" ? bVariants : aVariants;
+      if (bare.size === 0) return null;
+      if (![...bare].every((token) => branded.has(token))) return null;
+    } else if (brandOmittedCompatible(a, b)) {
+      bVariants = new Set([b.brand, ...b.variants]);
+    } else if (brandOmittedCompatible(b, a)) {
+      aVariants = new Set([a.brand, ...a.variants]);
+    } else {
+      return null;
+    }
+  }
+  return { aVariants, bVariants };
+}
+
 /**
  * REEA-1589 — true when two live consumable titles name the same product under
  * the narrow grocery/pharmacy rule documented above. Pure; deterministic on the
- * two titles (no query, no catalogue, no clock).
+ * two titles (no query, no catalogue, no clock). The live shelf folds a
+ * descriptor tail ("Beauty Cream Bar") onto the shorter spelling; the catalog
+ * uses the stricter `consumableCatalogJoin`.
  */
 export function consumableMergeCompatible(
   aTitle: string,
@@ -1658,47 +1726,35 @@ export function consumableMergeCompatible(
   const a = consumableTokens(aTitle, requireClass);
   const b = consumableTokens(bTitle, requireClass);
   if (!a || !b) return false;
-  // A different pack size is a different SKU ("24 tablets" ≠ "48 tablets").
-  // REEA-1674 — the comparison reads pack-form tolerance: "50 ml" / "50ml" /
-  // "1.7 oz" and "24 tablets" / "24's" are one pack, not two spellings that
-  // fork the card.
-  if (!consumableSizesAgree(a.sizes, b.sizes)) return false;
-  // A form named on both sides must agree (shampoo ≠ conditioner); a form on
-  // one side must be restated on the other, else the identity words decide.
-  if (a.forms.size > 0 && b.forms.size > 0) {
-    const sharedForm = [...a.forms].some((f) => b.forms.has(f));
-    if (!sharedForm) return false;
-  }
-  // The brand anchor: the same brand, or one store omits it. A brandless
-  // title's first identity token is then a product-line word, and its whole
-  // line must be contained in the branded side's line.
-  let aVariants = a.variants;
-  let bVariants = b.variants;
-  if (a.brand !== b.brand) {
-    if (a.brand === "" || b.brand === "") {
-      // One title names no brand at all ("Shampoo 400 ml"): compare its line
-      // to the branded side's line, and let the branded side keep the anchor.
-      const bare = a.brand === "" ? aVariants : bVariants;
-      const branded = a.brand === "" ? bVariants : aVariants;
-      if (bare.size === 0) return false;
-      if (![...bare].every((token) => branded.has(token))) return false;
-    } else if (brandOmittedCompatible(a, b)) {
-      bVariants = new Set([b.brand, ...b.variants]);
-    } else if (brandOmittedCompatible(b, a)) {
-      aVariants = new Set([a.brand, ...a.variants]);
-    } else {
-      return false;
-    }
-  }
-  const [small, large] = aVariants.size <= bVariants.size ? [aVariants, bVariants] : [bVariants, aVariants];
-  if (small.size === 0) return false; // brand+size only: too generic to merge
-  if ([...small].every((t) => large.has(t))) return true;
-  // One store's spelling carries chrome the other omits ("Follow Up Formula
-  // Stage 2" for "2"). With the brand anchor, form and pack already agreed, a
-  // high token overlap is the same line, not a different one.
-  const shared = [...aVariants].filter((token) => bVariants.has(token)).length;
-  const union = aVariants.size + bVariants.size - shared;
+  const anchored = consumableAnchored(a, b);
+  if (!anchored) return false;
+  const [small, large] =
+    anchored.aVariants.size <= anchored.bVariants.size
+      ? [anchored.aVariants, anchored.bVariants]
+      : [anchored.bVariants, anchored.aVariants];
+  if (small.size === 0) return false; // brand+size only: too generic
+  if ([...small].every((token) => large.has(token))) return true;
+  const shared = [...anchored.aVariants].filter((token) => anchored.bVariants.has(token)).length;
+  const union = anchored.aVariants.size + anchored.bVariants.size - shared;
   return union > 0 && shared / union >= 0.75;
+}
+
+/**
+ * The catalog join for grocery/beauty/pharmacy: the identity words must be the
+ * SAME set, not a subset. An extra word is a different line ("Marinated Whole
+ * Chicken" is not "Whole Chicken"), and REEA-1898 measured the subset rule
+ * merging an Argan oil onto a plain one. Brand-omitted twins are normalised to
+ * include their first token, so "Resurfacing Retinol Serum" matches CeraVe's.
+ */
+export function consumableCatalogJoin(aTitle: string, bTitle: string): boolean {
+  const a = consumableTokens(aTitle, false);
+  const b = consumableTokens(bTitle, false);
+  if (!a || !b) return false;
+  const anchored = consumableAnchored(a, b);
+  if (!anchored) return false;
+  if (anchored.aVariants.size === 0 || anchored.bVariants.size === 0) return false;
+  if (anchored.aVariants.size !== anchored.bVariants.size) return false;
+  return [...anchored.aVariants].every((token) => anchored.bVariants.has(token));
 }
 
 /**

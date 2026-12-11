@@ -35,6 +35,9 @@ describe("consumable joins by brand + product line + pack", () => {
     expect(joins("Almarai Fresh Milk 1 L", "Nadec Fresh Milk 1 L")).toBe(false);
     expect(joins("Dove Shampoo 400ml", "Dove Conditioner 400ml")).toBe(false);
     expect(joins("Panadol 500 mg 24 tablets", "Panadol 650 mg 24 tablets")).toBe(false);
+    // A stated audience on both sides must agree; one side naming it is fine.
+    expect(joins("Hugo Boss Woman Extreme EDP for Women 75 ml", "Hugo Boss Extreme EDP For Him - 75 ml")).toBe(false);
+    expect(joins("Paco Rabanne Ultraviolet EDT For Him -100ml", "Paco Rabanne Ultraviolet EDT For Men 100ml")).toBe(true);
     expect(joins("CeraVe Moisturizing Cream 454g", "CeraVe Moisturizing Cream 250 g")).toBe(false);
   });
 

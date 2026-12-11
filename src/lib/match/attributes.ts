@@ -15,7 +15,7 @@
  */
 import {
   canonicalFields,
-  consumableMergeCompatible,
+  consumableCatalogJoin,
   isConsumableTitle,
   sameSkuCompatible,
   type CanonicalFields,
@@ -124,7 +124,7 @@ export function sameSkuForCatalog(a: MatchAttributes, b: MatchAttributes): boole
   const aConsumable = isConsumableTitle(a.title);
   const bConsumable = isConsumableTitle(b.title);
   if (!aDevice && !bDevice && (aConsumable || bConsumable)) {
-    if (consumableMergeCompatible(a.title, b.title, false)) return true;
+    if (consumableCatalogJoin(a.title, b.title)) return true;
     // When both titles name a consumable aisle the rule has decided, and a
     // different pack/form/strength must not fall back to the device rule.
     if (aConsumable && bConsumable) return false;
