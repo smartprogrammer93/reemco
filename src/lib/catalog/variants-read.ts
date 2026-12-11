@@ -40,14 +40,35 @@ interface CandidateRow extends FamilyVariantRow {
   bundle: boolean;
   category_id: string | null;
   axes: Record<string, string | boolean> | null;
-  /** True when the row has a fresh sellable aggregate (a live offer). */
-  has_offer: boolean;
+  /** The cheapest fresh sellable total, or null when the row has no live
+   *  offer. The picker's chip opens this row's page, so it must be the
+   *  cheapest of its colour, not whichever row the family read listed first. */
+  best_total: string | null;
 }
 
 type CurrentRow = CandidateRow & {
   family_id: string | null;
   family_key: string | null;
 };
+
+/** The cheapest fresh sellable total for a row: the aggregate while it is
+ *  fresh, else the row's own live offers. Same answer the picker's chip reads. */
+const bestTotalSql = `coalesce(
+  case when s.lowest_total_at > now() - interval '48 hours'
+       then s.lowest_total_kwd::numeric(12,3)::text
+  end,
+  offer.min_total
+)`;
+
+const liveOfferJoinSql = `left join lateral (
+  select min((o.price_kwd + coalesce(o.delivery_fee_kwd, 0)))::numeric(12,3)::text as min_total
+    from offers o
+    join retailers r on r.id = o.retailer_id
+   where o.product_id = p.id
+     and o.in_stock and o.price_available and not o.suspect
+     and r.enabled and r.country = 'KW' and r.currency = 'KWD'
+     and o.fetched_at > now() - interval '48 hours'
+) offer on true`;
 
 /** "bundle apple|iphone17 pro" → "iphone17 pro", so the family spellings meet. */
 function familyNormSql(column: string): string {
@@ -92,21 +113,27 @@ function pickVariants(
   while (chosen.length < Math.max(limit - 1, 0) && chosen.length < rest.length) {
     let bestIndex = -1;
     let bestScore = -1;
+    let bestPrice = Number.POSITIVE_INFINITY;
     for (let index = 0; index < rest.length; index += 1) {
       const row = rest[index];
       if (chosen.includes(row)) continue;
       const candidate = canonicalFields(row.title_en);
       const storage = normalizeStorage(candidate.storage) ?? "";
       const colour = candidate.color;
+      const live = row.best_total !== null;
+      const price = row.best_total === null ? Number.POSITIVE_INFINITY : Number(row.best_total);
       const score =
         // Every colour the family carries must get a chip, even when that
         // colour has no offer at this storage (it renders disabled).
         (colour !== "" && !seenColours.has(colour) ? 6 : 0) +
-        (row.has_offer ? 4 : 0) +
+        (live ? 4 : 0) +
         (currentStorage !== "" && storage === currentStorage ? 2 : 0) +
         (storage !== "" && !seenStorages.has(storage) ? 1 : 0);
-      if (score > bestScore) {
+      // A chip opens the cheapest live row of its colour, so a tie goes to the
+      // cheaper row — never to whichever id the family read listed first.
+      if (score > bestScore || (score === bestScore && price < bestPrice)) {
         bestScore = score;
+        bestPrice = price;
         bestIndex = index;
       }
     }
@@ -131,9 +158,10 @@ export async function readFamilyVariantRows(
   const current = await db.query<CurrentRow>(
     `select p.id, p.slug, coalesce(p.display_title, p.title_en) as title_en,
             p.family_id, p.family_key, p.accessory, p.bundle, p.category_id, p.axes,
-            coalesce(s.lowest_total_at > now() - interval '48 hours', false) as has_offer
+            ${bestTotalSql} as best_total
        from products p
        left join product_stats s on s.product_id = p.id
+       ${liveOfferJoinSql}
       where p.id = $1::uuid and p.status <> 'archived'`,
     [productId],
   );
@@ -151,9 +179,10 @@ export async function readFamilyVariantRows(
      )
      select p.id, p.slug, coalesce(p.display_title, p.title_en) as title_en,
             p.accessory, p.bundle, p.category_id, p.axes,
-            coalesce(s.lowest_total_at > now() - interval '48 hours', false) as has_offer
+            ${bestTotalSql} as best_total
        from products p
        left join product_stats s on s.product_id = p.id
+       ${liveOfferJoinSql}
        cross join current c
       where p.status = 'active'
         and (
@@ -163,7 +192,7 @@ export async function readFamilyVariantRows(
           or (c.family_id is not null and p.id = c.family_id)
           or (c.family_norm <> '' and ${familyNormSql("p.family_key")} = c.family_norm)
         )
-      order by p.id
+      order by ${bestTotalSql}::numeric asc nulls last, p.id
       limit $2`,
     [productId, CANDIDATE_LIMIT],
   );
