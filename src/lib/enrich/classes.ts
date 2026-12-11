@@ -184,7 +184,7 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
   {
     slug: "stationery-books",
     pattern: /\b(stationery|pens?|pencils?|notebooks?|notepads?|journals?|markers?|crayons?|erasers?|sharpeners?|rulers?|sticky notes?|stickers?|sticker rolls?|vinyl stickers?|acrylic paint|acrylic colou?rs?|paint markers?|colour pencils?|films?|self-adhesive films?|labels?|books?|magazines?)\b/i,
-    exclude: /\b(brow pencils?|lip pencils?|lip liners?|eye pencils?|eyeliner pencils?|pencil liners?|pencil brushes?|pencil tips?|plant labels?|barcode labels?|address labels?)\b/i,
+    exclude: /\b(brow pencils?|lip pencils?|lip liners?|eye pencils?|eyeliner pencils?|pencil liners?|pencil brushes?|pencil tips?|plant labels?|barcode labels?|address labels?|interdental brushes?|toothbrushes?|hair brushes?|clear tapes?|packaging tapes?|masking tapes?|duct tapes?)\b/i,
   },
   {
     slug: "grocery",
