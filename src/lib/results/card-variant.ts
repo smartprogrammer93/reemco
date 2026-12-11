@@ -60,23 +60,12 @@ function titleCase(value: string): string {
   return value.replace(/\b[a-z]/g, (char) => char.toUpperCase());
 }
 
-/**
- * The progressively more specific tokens this row can show to tell it apart
- * from a sibling that shares its visible title. The shortest meaningful one
- * wins: the retailer's own colour clause ("Deep Blue", "Night Black"), then
- * the clause after a shared colourway, then the shortest remaining clause (the
- * Greenland case, where the colour is not in the catalog's vocabulary), then
- * the manufacturer code and the full tail as the escalation path.
- */
-function descriptorCandidates(
-  rawTitle: string,
-  displayTitle: string,
-  sharedColours: ReadonlySet<string>,
-): string[] {
+type Clause = { text: string; short: string };
+
+/** The clauses after the head that are not promo and not already visible. */
+function clausesOf(rawTitle: string, displayTitle: string): Clause[] {
   const displayNorm = normalize(displayTitle);
-  if (normalize(rawTitle) === displayNorm) return [];
-  const fields = canonicalFields(rawTitle);
-  const clauses = rawTitle
+  return rawTitle
     .split(CLAUSE_SEP)
     .map((clause) => clause.trim())
     .filter(Boolean)
@@ -85,6 +74,26 @@ function descriptorCandidates(
     .filter((clause) => !displayNorm.includes(normalize(clause)))
     .map((clause) => ({ text: clause, short: compact(clause, 6) }))
     .filter((clause) => clause.short !== "");
+}
+
+/**
+ * The progressively more specific tokens this row can show to tell it apart
+ * from a sibling that shares its visible title. The shortest meaningful one
+ * wins: the retailer's own colour clause ("Deep Blue", "Night Black GP63…"),
+ * then the clause after a colourway two rows share, then the last clause (the
+ * Greenland case, where the colour is not in the catalog's vocabulary), then
+ * the manufacturer code and the full tail as the escalation path.
+ */
+function descriptorCandidates(
+  rawTitle: string,
+  displayTitle: string,
+  sharedColours: ReadonlySet<string>,
+  sharedColourClauses: ReadonlySet<string>,
+): string[] {
+  const displayNorm = normalize(displayTitle);
+  if (normalize(rawTitle) === displayNorm) return [];
+  const fields = canonicalFields(rawTitle);
+  const clauses = clausesOf(rawTitle, displayTitle);
   const out: string[] = [];
   const colourIndex = fields.color
     ? clauses.findIndex((clause) => clause.text.toLowerCase().includes(fields.color))
@@ -92,9 +101,10 @@ function descriptorCandidates(
   const remaining = [...clauses];
   if (colourIndex >= 0) {
     const colourClause = clauses[colourIndex].short;
-    if (!sharedColours.has(fields.color)) out.push(colourClause);
-    // A colourway shared by two rows is told apart by the clause after it
-    // ("Cosmic Orange · 5G" vs "Cosmic Orange · Dual E-Sim").
+    // The clause is the retailer's colourway and normally distinguishes the
+    // row on its own. It is skipped only when another row carries the exact
+    // same clause; then the clause after it must tell them apart.
+    if (!sharedColourClauses.has(normalize(colourClause))) out.push(colourClause);
     for (const next of clauses.slice(colourIndex + 1)) {
       out.push(`${colourClause} · ${next.short}`);
     }
@@ -122,12 +132,14 @@ function descriptorCandidates(
           !PROMO_TAIL_RE.test(token),
       );
     const lastTwo = dropped.slice(-2).join(" ");
-    if (sharedColours.has(fields.color) && lastTwo.split(/\s+/).length === 2) {
-      out.push(lastTwo);
-    } else if (!sharedColours.has(fields.color)) {
-      out.push(titleCase(fields.color));
-    }
-    for (const token of [...dropped].sort((a, b) => a.length - b.length)) out.push(token);
+    const colourName =
+      sharedColours.has(fields.color) && lastTwo.split(/\s+/).length === 2
+        ? lastTwo
+        : titleCase(fields.color);
+    out.push(colourName);
+    const shortestDropped = [...dropped].sort((a, b) => a.length - b.length);
+    for (const token of shortestDropped) out.push(`${colourName} · ${token}`);
+    for (const token of shortestDropped) out.push(token);
   }
   const byLength = remaining.sort(
     (a, b) =>
@@ -169,18 +181,33 @@ export function disambiguateCardTitles(
       continue;
     }
     const used = new Set<string>();
-    // A colourway two rows share needs the next clause on both, so neither
-    // card is left with the bare colour.
+    // A colourway two rows share (the same clause, not merely the same base
+    // colour) needs the clause after it on both, so neither card is left with
+    // the bare colour.
     const colourCounts = new Map<string, number>();
+    const clauseCounts = new Map<string, number>();
     for (const card of group) {
       const colour = canonicalFields(card.rawTitle).color;
-      if (colour) colourCounts.set(colour, (colourCounts.get(colour) ?? 0) + 1);
+      if (!colour) continue;
+      colourCounts.set(colour, (colourCounts.get(colour) ?? 0) + 1);
+      const clause = clausesOf(card.rawTitle, card.title).find((entry) =>
+        entry.text.toLowerCase().includes(colour),
+      );
+      if (clause) clauseCounts.set(normalize(clause.short), (clauseCounts.get(normalize(clause.short)) ?? 0) + 1);
     }
     const sharedColours = new Set(
       [...colourCounts].filter(([, count]) => count > 1).map(([colour]) => colour),
     );
+    const sharedColourClauses = new Set(
+      [...clauseCounts].filter(([, count]) => count > 1).map(([clause]) => clause),
+    );
     group.forEach((card, index) => {
-      const candidates = descriptorCandidates(card.rawTitle, card.title, sharedColours);
+      const candidates = descriptorCandidates(
+        card.rawTitle,
+        card.title,
+        sharedColours,
+        sharedColourClauses,
+      );
       let descriptor: string | undefined;
       for (const candidate of candidates) {
         if (!used.has(normalize(appendVariant(card.title, candidate)))) {
