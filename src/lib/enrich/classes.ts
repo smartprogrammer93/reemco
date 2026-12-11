@@ -179,7 +179,7 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
   {
     slug: "vitamins-supplements",
     pattern: /\b(vitamins?|supplements?|multivitamins?|probiotics?|omega 3|fish oil|collagen|mct oil|glucosamine|calcium|magnesium|zinc|b-complex|biotin|coenzyme|coq10)\b/i,
-    exclude: /\b(hair|shampoo|conditioners?|leave-in|cleansers?|cleansing|face wash|foaming wash|toners?|micellar|serums?|lotions?|creams?|masks?|balms?|shower|body wash|soaps?|facial|nozzles?|wands?|toast|bread|bakery|fortified|protein bars?|bars?|spray paints?|primer|paint|retinol|bi-phase|ampoules?|booster|steel|plated|snap hooks?|baby)\b/i,
+    exclude: /\b(hair|shampoo|conditioners?|leave-in|cleansers?|cleansing|face wash|foaming wash|toners?|micellar|serums?|lotions?|creams?|masks?|balms?|shower|body wash|soaps?|facial|nozzles?|wands?|toast|bread|bakery|fortified|protein bars?|bars?|spray paints?|primer|paint|retinol|bi-phase|ampoules?|booster|steel|plated|snap hooks?|baby|dishwashing liquids?|dish soaps?)\b/i,
   },
   {
     slug: "stationery-books",
