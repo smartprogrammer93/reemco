@@ -99,9 +99,11 @@ function pickVariants(
       const storage = normalizeStorage(candidate.storage) ?? "";
       const colour = candidate.color;
       const score =
-        (row.has_offer ? 8 : 0) +
+        // Every colour the family carries must get a chip, even when that
+        // colour has no offer at this storage (it renders disabled).
+        (colour !== "" && !seenColours.has(colour) ? 6 : 0) +
+        (row.has_offer ? 4 : 0) +
         (currentStorage !== "" && storage === currentStorage ? 2 : 0) +
-        (colour !== "" && !seenColours.has(colour) ? 2 : 0) +
         (storage !== "" && !seenStorages.has(storage) ? 1 : 0);
       if (score > bestScore) {
         bestScore = score;
