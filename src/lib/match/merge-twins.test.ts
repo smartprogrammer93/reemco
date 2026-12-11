@@ -323,3 +323,42 @@ describe("REEA-1898 model-number twins", () => {
     expect(rows[0].stores).toBe(2);
   });
 });
+
+describe("REEA-1898 grocery twins", () => {
+  it("joins two rows for the same brand and pack across stores", async () => {
+    await seedRow(xciteId, "Tilda Pure Basmati Rice 5kg", "x-1");
+    await seedRow(astoreId, "Tilda Basmati Rice Value Pack 5 kg", "a-1");
+    const result = await mergeTitleTwins(db);
+    expect(result.merged).toBe(1);
+    const { rows } = await db.query<{ stores: number }>(
+      `select count(distinct o.retailer_id)::int as stores
+         from offers o join products p on p.id = o.product_id and p.status = 'active'`,
+    );
+    expect(rows[0]?.stores).toBe(2);
+  });
+
+  it("does not fold two flavours", async () => {
+    await seedRow(xciteId, "Almarai Greek Style Yoghurt Strawberry", "x-1");
+    await seedRow(astoreId, "Almarai Greek Style Yoghurt Mango", "a-1");
+    const result = await mergeTitleTwins(db);
+    expect(result.merged).toBe(0);
+  });
+
+  it("does not fold two pack sizes", async () => {
+    await seedRow(xciteId, "Puck Cream Cheese 6 Portion 108 g", "x-1");
+    await seedRow(astoreId, "Puck Cream Cheese 24 Portion 432g", "a-1");
+    const result = await mergeTitleTwins(db);
+    expect(result.merged).toBe(0);
+  });
+
+  it("joins a new grocery offer onto a stored row", async () => {
+    await store(xciteId, raw("Tilda Pure Basmati Rice 5kg"));
+    await store(astoreId, raw("Tilda Basmati Rice Value Pack 5 kg"));
+    const { rows } = await db.query<{ product_id: string; stores: number }>(
+      `select product_id, count(distinct retailer_id)::int as stores
+         from offers group by product_id`,
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0].stores).toBe(2);
+  });
+});

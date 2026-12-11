@@ -19,7 +19,16 @@
  * batch.
  */
 import type { CatalogDb } from "@/lib/catalog/db";
-import { canonicalFields, canonicalTokens, isColourToken, isConsumableTitle } from "@/lib/ingest/canonical-product";
+import {
+  canonicalFields,
+  canonicalTokens,
+  consumableBrandOf,
+  consumableFamilyIdentity,
+  consumableIdentityWords,
+  consumableMergeCompatible,
+  isColourToken,
+  isConsumableTitle,
+} from "@/lib/ingest/canonical-product";
 import { deviceCategoryOf } from "@/lib/ingest/category-guard";
 import { titleProductClasses } from "@/lib/scope-gate";
 import { matchAttributes, sameSkuForCatalog } from "./attributes";
@@ -334,6 +343,9 @@ export async function mergeTitleTwins(
   // spellings, so those two axes are the group itself, not a refusal.
   const HEAD_SKIP: ReadonlySet<string> = new Set();
   const CODE_SKIP: ReadonlySet<string> = new Set(["model", "family"]);
+  // The stored capacity/pack stays checked: an offer that states 400 g is not
+  // its 600 g sibling even when both titles omit the size.
+  const CONSUMABLE_SKIP: ReadonlySet<string> = new Set(["model", "family", "storage", "screen"]);
 
   const mergedRows = new Set<string>();
   let merged = 0;
@@ -352,7 +364,9 @@ export async function mergeTitleTwins(
         const a = retailersByProduct.get(list[i].id) ?? new Set<string>();
         const b = retailersByProduct.get(list[j].id) ?? new Set<string>();
         if ([...a].some((retailer) => b.has(retailer))) continue;
-        if (!axisCompatible(list[i].id, list[j].id, reason === "model-code" ? CODE_SKIP : HEAD_SKIP)) continue;
+        const skip =
+          reason === "model-code" ? CODE_SKIP : reason === "consumable" ? CONSUMABLE_SKIP : HEAD_SKIP;
+        if (!axisCompatible(list[i].id, list[j].id, skip)) continue;
         if (reason === "model-code") {
           // A shared code is a spec class as often as a model: the pair must
           // also share model words, and a consumable never joins a device.
@@ -374,7 +388,22 @@ export async function mergeTitleTwins(
         }
         if (identityConflictBlocks(identitiesOf(list[i].id), identitiesByProduct.get(list[j].id) ?? [], attrs[i], attrs[j])) continue;
         if (joinBlock({ title: list[i].title_en }, { title: list[j].title_en }) !== null) continue;
-        if (!sameSkuForCatalog(attrs[i], attrs[j])) continue;
+        if (reason === "consumable") {
+          // A grocery has no model line: the brand anchor, the pack size and
+          // the identity words are the whole rule (the same one the resolver
+          // applies), so the device SKU rule does not run here.
+          if (!consumableMergeCompatible(list[i].title_en, list[j].title_en)) continue;
+          // The subset rule the shelf family fold uses lets an "Argan Coconut
+          // Hair Oil" onto a plain "Coconut Hair Oil". The catalog needs the
+          // exact identity words: same brand, same pack, same product.
+          const wordsA = consumableIdentityWords(list[i].title_en);
+          const wordsB = consumableIdentityWords(list[j].title_en);
+          if (!wordsA || !wordsB || wordsA.size === 0) continue;
+          if (wordsA.size !== wordsB.size) continue;
+          if ([...wordsA].some((word) => !wordsB.has(word))) continue;
+        } else if (!sameSkuForCatalog(attrs[i], attrs[j])) {
+          continue;
+        }
         moved += await mergeProductRows(db, list[i].id, list[j].id, list[j].title_en, reason);
         mergedRows.add(list[j].id);
         merged += 1;
@@ -420,6 +449,26 @@ export async function mergeTitleTwins(
     if (options.signal?.aborted) break;
     list.sort((a, b) => b.stores - a.stores || b.offers - a.offers);
     await mergePairs(list, "title-twin");
+  }
+  // REEA-1898 — the grocery/pharmacy shelf: brand anchor + product form is the
+  // blocking key (a grocery has no model line), and the consumable rule
+  // decides the merge. Size and pack are compared there with unit tolerance.
+  const byConsumable = new Map<string, TwinRow[]>();
+  for (const row of rows) {
+    if (!isConsumableTitle(row.title_en)) continue;
+    const brand = consumableBrandOf(row.title_en);
+    if (brand === "") continue;
+    const form = consumableFamilyIdentity(row.title_en)?.form ?? "";
+    const key = `${brand}|${form}`;
+    const list = byConsumable.get(key);
+    if (list) list.push(row);
+    else byConsumable.set(key, [row]);
+  }
+  for (const list of byConsumable.values()) {
+    if (list.length < 2 || list.length > 400) continue;
+    if (options.signal?.aborted) break;
+    list.sort((a, b) => b.stores - a.stores || b.offers - a.offers);
+    await mergePairs(list, "consumable");
   }
   // A shared long model code is its own blocking key (REEA-1898): the same
   // charger stored under two different model lines never meets in `byHead`.

@@ -1510,6 +1510,11 @@ const CONSUMABLE_STOP: ReadonlySet<string> = new Set([
   "the", "and", "for", "with", "of", "in", "on", "to", "from", "by", "per",
   "new", "original", "fresh", "premium", "quality", "best", "special",
   "offer", "price", "imported", "local",
+  // REEA-1898 — descriptors a store appends to the same pack ("Pure Basmati",
+  // "Natural Honey", "Classic"). They do not change the sellable unit, so they
+  // are not identity words.
+  "pure", "natural", "classic", "supreme", "deluxe", "advanced",
+  "essential", "free", "bonus", "selected", "finest",
 ]);
 
 function consumableTokens(title: string): { brand: string; sizes: ConsumableSize[]; variants: Set<string>; forms: Set<string> } | null {
@@ -1587,6 +1592,22 @@ export function consumableFamilyIdentity(title: string): ConsumableFamilyIdentit
 /** REEA-1674 — true when the title belongs to a consumable aisle. Used by the
  *  shelf-breadth policy so the comparison-only rule is scoped to the grocery/
  *  pharmacy shelves the ticket names, never to electronics. */
+/** REEA-1898 — the brand anchor a consumable title names (the first
+ *  identity token), or "". Groceries have no model line and no stored brand,
+ *  so this is the only blocking key the shelf offers. */
+export function consumableBrandOf(title: string): string {
+  return consumableTokens(title)?.brand ?? "";
+}
+
+/** REEA-1898 — the identity words a consumable title names (brand excluded,
+ *  pack sizes/forms/descriptors removed). Two titles are one product only when
+ *  these sets are equal; a subset allowed an Argan oil onto a plain coconut
+ *  one. */
+export function consumableIdentityWords(title: string): Set<string> | null {
+  const t = consumableTokens(title);
+  return t ? t.variants : null;
+}
+
 export function isConsumableTitle(title: string): boolean {
   return [...titleProductClasses(title)].some((id) => CONSUMABLE_CLASS_IDS.has(id));
 }
