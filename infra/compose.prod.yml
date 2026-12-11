@@ -261,24 +261,41 @@ services:
     # REEA-1845 — 2 GB shared_buffers plus parallel hash joins need real /dev/shm.
     shm_size: 2g
     pids_limit: 256
-    # REEA-1845 — the 2.6 GB catalog no longer fitted in a 2 GB container: the
-    # database sat at ~200% CPU against a 2-CPU cap and answered page queries
-    # from disk while 13 of the box's 16 cores idled. Give it the box it runs
-    # on; the ingest worker is weighted down (cpu_shares) so serving wins.
-    mem_limit: 8g
-    cpus: 6.0
-    # REEA-1845 — tuning for this box (SSD, 16 vCPU, 32 GB, catalog 2.6 GB).
+    # REEA-1845 — the catalog no longer fitted in a 2 GB container: the database
+    # sat at ~200% CPU against a 2-CPU cap and answered page queries from disk
+    # while 13 of the box's 16 cores idled. The ingest worker is weighted down
+    # (cpu_shares) so serving wins.
+    #
+    # REEA-1934 — the catalog is now 5.1 GB of tables (images 1.8 GB, products
+    # 1.5 GB, offers 836 MB), so 8 GB was the binding constraint: with the
+    # matcher pass, the re-classification backfill and thousands of queued
+    # refresh writes all running, the container reached 7.6 GiB of 8 GiB and
+    # thrashed while shopper pages queued behind it (home 29.9 s, PDPs 4.3-11.3 s
+    # measured from outside the box). 12 GB with 3 GB shared_buffers leaves room
+    # for the bounded work_mem the backfill needs. The service ceilings now sum
+    # to app 6g + ingest 6g + db 12g + proxy 256m + redis 512m = 24.8 GB, inside
+    # the 32 GB host.
+    mem_limit: 12g
+    cpus: 10.0
+    # REEA-1845 — tuning for this box (SSD, 16 vCPU, 32 GB).
     # shared_buffers/effective_cache_size keep the working set in cache instead
     # of DataFileRead; random_page_cost 1.1 matches SSD. jit=off: JIT was
     # spending 2.7 s of a 9.6 s page query on compilation.
+    #
+    # REEA-1934 — work_mem is a per-plan-node allowance, so it is bounded
+    # against max_connections (100): 100 x 16 MB = 1.6 GB worst case, plus at
+    # most 8 parallel workers x 16 MB per node, on top of 3 GB shared_buffers
+    # and 512 MB maintenance_work_mem — about 5.3 GB, well inside the 12 GB cap.
+    # The old 24 MB allowance across the rebuild's concurrent batches is what
+    # pushed the container to its 8 GB ceiling.
     command:
       - postgres
       - -c
-      - shared_buffers=2GB
+      - shared_buffers=3GB
       - -c
-      - effective_cache_size=6GB
+      - effective_cache_size=9GB
       - -c
-      - work_mem=24MB
+      - work_mem=16MB
       - -c
       - maintenance_work_mem=512MB
       - -c
@@ -344,6 +361,12 @@ services:
       # far above any healthy batch and far below "starving the shoppers".
       DATABASE_URL: postgres://reemco:${REEMCO_DB_PASSWORD:?set REEMCO_DB_PASSWORD in /etc/reemco/db.env}@postgres:5432/reemco?options=-c%20statement_timeout%3D300000
       REEMCO_INGEST_QUEUE: ingest
+      # REEA-1934 — the refresh lane is enqueued no faster than the pool drains
+      # it. 1,200 jobs per 10-minute tick (7,200/h) against a measured ~2,800/h
+      # drain left a 7k backlog of refresh writes competing with the matcher for
+      # the database. 300/tick is 1,800/h across the 19 non-incremental stores
+      # (~95 SKUs/store/hour), so the queue drains and the write load falls.
+      REEMCO_INGEST_REFRESH_JOBS: "300"
       # Durable liveness marker read by the box/board: the queue consumer is
       # running and when it last completed a job.
       REEMCO_INGEST_HEARTBEAT: /data/ingest/heartbeat.json

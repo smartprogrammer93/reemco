@@ -51,13 +51,21 @@ const MAX_JOB_SLOTS = Math.max(1, Math.min(12, Number(process.env.REEMCO_INGEST_
  * sweep for sources that publish one (Shopify `updated_at_min`). Stores
  * without a delta feed keep the bounded per-SKU refresh.
  */
+// REEA-1934 — the refresh lane must be enqueued no faster than the pool can
+// drain it. 1,200 per 10-minute tick (7,200/h) against a measured ~2,800/h
+// drain held a 7k backlog of refresh writes that competed with the matcher
+// and the backfill for the database; the compose file sets the lower rate.
+const REFRESH_JOBS_PER_TICK = Math.max(
+  50,
+  Math.min(5_000, Number(process.env.REEMCO_INGEST_REFRESH_JOBS) || 1_200),
+);
 const SCHEDULE_OPTIONS = {
   fullIntervalHours: 24,
   deltaIntervalHours: 1,
   // REEA-1891 — 120 per 10-minute tick was 720/hour across 28 stores, so
   // Lulu got ~26/hour against its 167/hour target. Raise the cap; the pool
   // drains it under each store's own politeness budget.
-  maxRefreshJobs: 1_200,
+  maxRefreshJobs: REFRESH_JOBS_PER_TICK,
 };
 
 const now = () => new Date().toISOString();
