@@ -103,6 +103,35 @@ describe("wishlist and compare screens", () => {
     expect(screen.getByText(/Saved on this device\. 2 products\./)).toBeTruthy();
   });
 
+  it("re-reads the current price and states the change since saving", async () => {
+    seed({ wishlist: [item("a", { price: 429.9 })] });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() =>
+        Promise.resolve({
+          ok: true,
+          json: async () => ({ prices: { a: { total: 399.9, storeCount: 7 } } }),
+        }),
+      ),
+    );
+    render(<WishlistBody locale="en" />);
+    await waitFor(() => expect(screen.getByText(/Down KD 30\.000 since you saved it/)).toBeTruthy());
+    expect(screen.getByText("KD 399.900")).toBeTruthy();
+    expect(screen.getByText(/Saved on this device\. 1 product\./)).toBeTruthy();
+  });
+
+  it("keeps the saved price and says so when the check fails", async () => {
+    seed({ wishlist: [item("a", { price: 429.9 })] });
+    vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new Error("offline"))));
+    render(<WishlistBody locale="en" />);
+    await waitFor(() =>
+      expect(
+        screen.getByText(/Couldn't check the price just now — showing the saved price/),
+      ).toBeTruthy(),
+    );
+    expect(screen.getByText("KD 429.900")).toBeTruthy();
+  });
+
   it("shows the empty state with one next action when nothing is saved", async () => {
     render(<WishlistBody locale="en" />);
     await waitFor(() => expect(screen.getByText("Nothing saved yet.")).toBeTruthy());

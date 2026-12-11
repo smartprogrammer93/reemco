@@ -40,6 +40,11 @@ const en = {
   wishlistClear: "Clear wishlist",
   wishlistClearConfirm: "Clear every saved product?",
   wishlistNoPrice: "Price unavailable",
+  wishlistPriceChecking: "Checking the price…",
+  wishlistPriceDrop: "Down {amount} since you saved it",
+  wishlistPriceRise: "Up {amount} since you saved it",
+  wishlistPriceSame: "Same price as when you saved it",
+  wishlistPriceUnknown: "Couldn't check the price just now — showing the saved price",
 
   compareTitle: "Compare products",
   compareLead: "Up to {n} products, side by side.",
@@ -128,6 +133,11 @@ const ar: typeof en = {
   wishlistClear: "إفراغ المفضلة",
   wishlistClearConfirm: "هل تريد إزالة كل المنتجات المحفوظة؟",
   wishlistNoPrice: "السعر غير متاح",
+  wishlistPriceChecking: "جارٍ التحقق من السعر…",
+  wishlistPriceDrop: "انخفض {amount} منذ حفظه",
+  wishlistPriceRise: "ارتفع {amount} منذ حفظه",
+  wishlistPriceSame: "السعر كما هو منذ حفظه",
+  wishlistPriceUnknown: "تعذّر التحقق من السعر الآن — هذا هو السعر المحفوظ",
 
   compareTitle: "مقارنة المنتجات",
   compareLead: "حتى {n} منتجات جنبًا إلى جنب.",

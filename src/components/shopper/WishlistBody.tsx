@@ -1,8 +1,11 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { EmptyState, ProductCard, Skeleton } from "@/components/ds";
+import { formatKwd } from "@/components/ds/format";
 import { fillCopy, shopperCopy } from "@/lib/shopper-copy";
 import { savedProductHref } from "@/lib/shopper-list";
+import { savedPriceChange, type LivePrice } from "@/lib/wishlist-price";
 import type { Locale } from "@/lib/i18n";
 import { useHydrated } from "./useHydrated";
 import { useShopperLists } from "./useShopperLists";
@@ -12,6 +15,12 @@ import { useShopperLists } from "./useShopperLists";
  * the server render paints the design system's skeleton and the browser fills
  * it in after mount — never a false "nothing saved" first paint, and never a
  * layout shift (the skeleton shape matches the card).
+ *
+ * A saved price is the price the shopper saw, not today's price. Once the list
+ * is on screen the page re-reads the catalog for those ids (`/api/prices`,
+ * 48 h freshness) and states the change against the saved number. A failed or
+ * stale check keeps the saved price and says so — never a stale number
+ * presented as current.
  */
 export default function WishlistBody({ locale }: { locale: Locale }) {
   const t = shopperCopy(locale);
@@ -19,6 +28,35 @@ export default function WishlistBody({ locale }: { locale: Locale }) {
   const mounted = useHydrated();
 
   const items = lists.wishlist;
+  const idsKey = items.map((item) => item.id).join(",");
+  const [live, setLive] = useState<Record<string, LivePrice>>({});
+  // Keyed to the ids it answered for: a changed list is "checking" again
+  // without a synchronous setState in the effect.
+  const [checkedKey, setCheckedKey] = useState("");
+  const checking = checkedKey !== idsKey;
+
+  useEffect(() => {
+    if (!mounted || idsKey === "") return;
+    const controller = new AbortController();
+    fetch(`/api/prices?ids=${encodeURIComponent(idsKey)}`, { signal: controller.signal })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { prices?: Record<string, LivePrice> } | null) => {
+        if (!data?.prices) return;
+        const next: Record<string, LivePrice> = {};
+        for (const [id, price] of Object.entries(data.prices)) {
+          if (price && Number.isFinite(price.total)) next[id] = price;
+        }
+        setLive(next);
+      })
+      .catch(() => {
+        // Offline or aborted: the saved price stands, and the line says so.
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setCheckedKey(idsKey);
+      });
+    return () => controller.abort();
+  }, [mounted, idsKey]);
+
   const lead =
     items.length === 1 ? t.wishlistLeadOne : fillCopy(t.wishlistLead, { n: items.length });
 
@@ -60,26 +98,43 @@ export default function WishlistBody({ locale }: { locale: Locale }) {
         </div>
       ) : (
         <ul className="mt-5 grid list-none grid-cols-2 gap-3 p-0 lg:grid-cols-4 lg:gap-5" aria-label={t.wishlistTitle}>
-          {items.map((item, index) => (
-            <li key={item.id} className="min-w-0">
-              <ProductCard
-                locale={locale}
-                productId={item.id}
-                href={savedProductHref(locale, item)}
-                title={item.title}
-                price={item.price}
-                was={item.was}
-                stores={[]}
-                storeCount={item.storeCount}
-                imageSrc={item.imageSrc}
-                imageAlt={item.title}
-                fallbackSrc={item.fallbackSrc ?? "/design/categories/home.svg"}
-                priority={index < 4}
-                official={item.official}
-                deliveryToday={item.deliveryToday}
-              />
-            </li>
-          ))}
+          {items.map((item, index) => {
+            const price = live[item.id] ?? null;
+            const change = savedPriceChange(item.price, price);
+            const text = checking
+              ? t.wishlistPriceChecking
+              : change.kind === "drop"
+                ? fillCopy(t.wishlistPriceDrop, { amount: formatKwd(change.amount, locale) })
+                : change.kind === "rise"
+                  ? fillCopy(t.wishlistPriceRise, { amount: formatKwd(change.amount, locale) })
+                  : change.kind === "same"
+                    ? t.wishlistPriceSame
+                    : t.wishlistPriceUnknown;
+            const tone = change.kind === "drop" && !checking ? "text-deal-600" : "text-ink-subtle";
+            return (
+              <li key={item.id} className="min-w-0">
+                <ProductCard
+                  locale={locale}
+                  productId={item.id}
+                  href={savedProductHref(locale, item)}
+                  title={item.title}
+                  price={price?.total ?? item.price}
+                  was={item.was}
+                  stores={[]}
+                  storeCount={price?.storeCount ?? item.storeCount}
+                  imageSrc={item.imageSrc}
+                  imageAlt={item.title}
+                  fallbackSrc={item.fallbackSrc ?? "/design/categories/home.svg"}
+                  priority={index < 4}
+                  official={item.official}
+                  deliveryToday={item.deliveryToday}
+                />
+                <p className={`mt-1.5 min-h-[32px] text-[11.5px] font-medium leading-[1.4] ${tone}`}>
+                  {text}
+                </p>
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>
