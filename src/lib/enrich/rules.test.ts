@@ -371,7 +371,7 @@ describe("measured sample classes", () => {
   });
 
   it("places the seed-20261225 fresh-sample classes where a shopper looks", () => {
-    expect(categoryFromTitle("Aqua Leisure Crabby Swim Mask for Kids")).toBe("home");
+    expect(categoryFromTitle("Aqua Leisure Crabby Swim Mask for Kids")).toBe("sports");
     expect(categoryFromTitle("Argan Oil Leave-In Conditioning Repair Cream - 453g")).toBe("beauty");
     expect(categoryFromTitle("Cosrx One Step Original Clear Pad – 70 Pads")).toBe("skincare");
     expect(categoryFromTitle("Uppfylld Cheese slicer")).toBe("home");
