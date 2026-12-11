@@ -16,6 +16,7 @@ import ShareMenu from "@/components/ShareMenu";
 import { categoryArtOf } from "@/lib/category-art";
 import { categoryHref } from "@/lib/categories";
 import { departmentOf } from "@/lib/departments";
+import { colourKey, colourLabel } from "@/lib/catalog/variant-labels";
 import type { CatalogOffer, CatalogProductDetail } from "@/lib/catalog/product-read";
 import { paintedOffers, suspectOffersOf } from "@/lib/product/offers";
 import type { HistoryWindow, PriceHistoryRead } from "@/lib/catalog/history-read";
@@ -405,13 +406,58 @@ function Alert({
   );
 }
 
+/**
+ * The fold's colour value: a multi-word official name ("Deep Blue", "Cosmic
+ * Orange") becomes the base colour the card counts, so the picker cannot show
+ * one colour twice or claim a different count from the card.
+ */
+function foldColourKey(value: string | undefined): string {
+  if (!value) return "";
+  const direct = colourKey(value);
+  if (direct) return direct;
+  for (const token of value.toLowerCase().split(/[^a-z]+/)) {
+    const key = colourKey(token);
+    if (key) return key;
+  }
+  return "";
+}
+
 function valuesOf(variants: CatalogVariantSummary[], key: "storage" | "size" | "colour"): string[] {
+  if (key === "colour") {
+    return [
+      ...new Set(
+        variants
+          .map((variant) => foldColourKey(variant.axes.colour))
+          .filter((value): value is string => Boolean(value)),
+      ),
+    ];
+  }
   return [...new Set(variants.map((variant) => variant.axes[key]).filter((value): value is string => Boolean(value)))];
 }
 
-function availableFor(variants: CatalogVariantSummary[], key: "storage" | "size" | "colour", value: string): boolean {
+function matchesAxis(
+  variant: CatalogVariantSummary,
+  axis: string,
+  value: string,
+): boolean {
+  if (axis === "colour") return foldColourKey(variant.axes.colour) === value;
+  return variant.axes[axis as keyof CatalogVariantSummary["axes"]] === value;
+}
+
+/** A chip is available only when a variant keeping every OTHER current axis has
+ *  a fresh offer; the picker never crosses storage to find one. */
+function availableFor(
+  variants: CatalogVariantSummary[],
+  current: Record<string, string>,
+  key: "storage" | "size" | "colour",
+  value: string,
+): boolean {
+  const others = Object.entries(current).filter(([axis]) => axis !== key);
   return variants.some(
-    (variant) => variant.axes[key] === value && variant.bestTotalKwd !== null,
+    (variant) =>
+      variant.bestTotalKwd !== null &&
+      matchesAxis(variant, key, value) &&
+      others.every(([axis, axisValue]) => matchesAxis(variant, axis, axisValue)),
   );
 }
 
@@ -422,9 +468,9 @@ function swatchOf(value: string): string {
   return "#d6c7b4";
 }
 
-/** The page this chip opens: a variant that keeps every other axis the shopper
- *  is looking at and has a fresh offer; otherwise the first row with that
- *  value. An unavailable value has no page and stays a disabled chip. */
+/** The page this chip opens: the variant that keeps every other axis the
+ *  shopper is looking at and has a fresh offer. A value with no such row has
+ *  no page and stays a disabled chip. */
 function hrefFor(
   variants: CatalogVariantSummary[],
   current: Record<string, string>,
@@ -432,16 +478,13 @@ function hrefFor(
   value: string,
   locale: Locale,
 ): string | undefined {
-  if (!availableFor(variants, key, value)) return undefined;
   const others = Object.entries(current).filter(([axis]) => axis !== key);
-  const exact = variants.find(
+  const target = variants.find(
     (variant) =>
-      variant.axes[key] === value &&
       variant.bestTotalKwd !== null &&
-      others.every(([axis, axisValue]) => variant.axes[axis as keyof CatalogVariantSummary["axes"]] === axisValue),
+      matchesAxis(variant, key, value) &&
+      others.every(([axis, axisValue]) => matchesAxis(variant, axis, axisValue)),
   );
-  const target = exact ??
-    variants.find((variant) => variant.axes[key] === value && variant.bestTotalKwd !== null);
   return target ? localeHref(locale, `/product/${encodeURIComponent(target.slug)}`) : undefined;
 }
 
@@ -462,7 +505,7 @@ function buildGroups(
       options: storage.map((value) => ({
         value,
         label: value,
-        disabled: !availableFor(variants, "storage", value),
+        disabled: !availableFor(variants, current, "storage", value),
         reason: copy.variantUnavailable,
         href: hrefFor(variants, current, "storage", value, locale),
       })),
@@ -477,7 +520,7 @@ function buildGroups(
       options: size.map((value) => ({
         value,
         label: value,
-        disabled: !availableFor(variants, "size", value),
+        disabled: !availableFor(variants, current, "size", value),
         reason: copy.variantUnavailable,
         href: hrefFor(variants, current, "size", value, locale),
       })),
@@ -491,9 +534,12 @@ function buildGroups(
       kind: "swatch",
       options: colour.map((value) => ({
         value,
-        label: value,
+        label:
+          locale === "ar"
+            ? colourLabel(value, locale)
+            : value.charAt(0).toUpperCase() + value.slice(1),
         swatch: swatchOf(value),
-        disabled: !availableFor(variants, "colour", value),
+        disabled: !availableFor(variants, current, "colour", value),
         reason: copy.variantUnavailable,
         href: hrefFor(variants, current, "colour", value, locale),
       })),
@@ -532,10 +578,11 @@ export function CatalogPdpView({
 }) {
   const copy = productCopy(locale);
   const selected = variant;
+  const currentColour = foldColourKey(selected.options.colour);
   const current: Record<string, string> = {
     ...(selected.options.storage ? { storage: selected.options.storage } : {}),
     ...(selected.options.size ? { size: selected.options.size } : {}),
-    ...(selected.options.colour ? { colour: selected.options.colour } : {}),
+    ...(currentColour ? { colour: currentColour } : {}),
   };
   const groups = buildGroups(variants, current, locale, copy);
   // The headline is the buybox offer; never fall back to a suspect listing.

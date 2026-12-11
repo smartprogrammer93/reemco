@@ -35,11 +35,40 @@ export interface FamilyVariantRow {
 
 interface CandidateRow extends FamilyVariantRow {
   title_en: string;
+  accessory: boolean;
+  bundle: boolean;
+  category_id: string | null;
+  axes: Record<string, string | boolean> | null;
 }
+
+type CurrentRow = CandidateRow & {
+  family_id: string | null;
+  family_key: string | null;
+};
 
 /** "bundle apple|iphone17 pro" → "iphone17 pro", so the family spellings meet. */
 function familyNormSql(column: string): string {
   return `regexp_replace(regexp_replace(lower(coalesce(${column}, '')), '^bundle ', ''), '^[a-z0-9]+\\|', '')`;
+}
+
+/**
+ * A picker sibling is the same product, not merely the same family key: the
+ * matcher's key spans accessories, bundles and grades. Only rows with the
+ * current row's accessory flag, bundle state, condition grade and category can
+ * be a colour or storage of this product.
+ */
+function sameProduct(current: CurrentRow, candidate: CandidateRow, productId: string): boolean {
+  if (candidate.id === productId) return true;
+  if (modelSignatureOf(candidate.title_en) !== modelSignatureOf(current.title_en)) return false;
+  if (candidate.accessory !== current.accessory) return false;
+  const candidateBundle = candidate.bundle === true || candidate.axes?.bundle === true;
+  const currentBundle = current.bundle === true || current.axes?.bundle === true;
+  if (candidateBundle !== currentBundle) return false;
+  if (canonicalFields(candidate.title_en).grade !== canonicalFields(current.title_en).grade) {
+    return false;
+  }
+  if (candidate.category_id !== current.category_id) return false;
+  return true;
 }
 
 /**
@@ -93,8 +122,9 @@ export async function readFamilyVariantRows(
   limit = MAX_FAMILY_VARIANTS,
 ): Promise<FamilyVariantRow[]> {
   const bounded = Math.min(Math.max(limit, 1), MAX_FAMILY_VARIANTS);
-  const current = await db.query<CandidateRow & { family_id: string | null; family_key: string | null }>(
-    `select id, slug, coalesce(display_title, title_en) as title_en, family_id, family_key
+  const current = await db.query<CurrentRow>(
+    `select id, slug, coalesce(display_title, title_en) as title_en, family_id, family_key,
+            accessory, bundle, category_id, axes
        from products
       where id = $1::uuid and status <> 'archived'`,
     [productId],
@@ -103,7 +133,8 @@ export async function readFamilyVariantRows(
   if (!row) return [];
   if (row.family_id) {
     const { rows } = await db.query<CandidateRow>(
-      `select p.id, p.slug, coalesce(p.display_title, p.title_en) as title_en
+      `select p.id, p.slug, coalesce(p.display_title, p.title_en) as title_en,
+              p.accessory, p.bundle, p.category_id, p.axes
          from products p
         where p.status = 'active'
           and (p.id = $1::uuid or p.family_id = $1::uuid)
@@ -111,11 +142,7 @@ export async function readFamilyVariantRows(
         limit $2`,
       [row.family_id, CANDIDATE_LIMIT],
     );
-    const signature = modelSignatureOf(row.title_en);
-    const sameModel = rows.filter(
-      (candidate) =>
-        candidate.id === productId || modelSignatureOf(candidate.title_en) === signature,
-    );
+    const sameModel = rows.filter((candidate) => sameProduct(row, candidate, productId));
     return pickVariants(row, sameModel, bounded);
   }
   const { rows } = await db.query<CandidateRow>(
@@ -124,7 +151,8 @@ export async function readFamilyVariantRows(
          from products
         where id = $1::uuid
      )
-     select p.id, p.slug, coalesce(p.display_title, p.title_en) as title_en
+     select p.id, p.slug, coalesce(p.display_title, p.title_en) as title_en,
+            p.accessory, p.bundle, p.category_id, p.axes
        from products p
        cross join current c
       where p.status = 'active'
@@ -137,10 +165,7 @@ export async function readFamilyVariantRows(
       limit $2`,
     [productId, CANDIDATE_LIMIT],
   );
-  const signature = modelSignatureOf(row.title_en);
-  const sameModel = rows.filter(
-    (candidate) => candidate.id === productId || modelSignatureOf(candidate.title_en) === signature,
-  );
+  const sameModel = rows.filter((candidate) => sameProduct(row, candidate, productId));
   return pickVariants(row, sameModel, bounded);
 }
 

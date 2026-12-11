@@ -435,6 +435,92 @@ describe("catalog product page variants", () => {
     expect(chip).toBeTruthy();
     expect(chip?.getAttribute("title")).toBe("Out of stock at Kuwait stores");
   });
+
+  it("one chip per colour, matching the fold, and never crossing storage", () => {
+    const painted: CatalogProductDetail = {
+      ...detail,
+      product: {
+        ...detail.product,
+        specs: { ...detail.product.specs, storage: "256GB", colour: "Deep Blue" },
+      },
+    };
+    const variants: CatalogVariantSummary[] = [
+      {
+        id: detail.product.id,
+        slug: detail.product.slug,
+        axes: { storage: "256 GB", colour: "Deep Blue" },
+        bestTotalKwd: "431.400",
+        storeCount: 3,
+      },
+      {
+        id: "blue-256",
+        slug: "phone-blue-256",
+        axes: { storage: "256 GB", colour: "Blue" },
+        bestTotalKwd: "430.000",
+        storeCount: 2,
+      },
+      {
+        id: "orange-256",
+        slug: "phone-orange-256",
+        axes: { storage: "256 GB", colour: "Cosmic Orange" },
+        bestTotalKwd: "430.000",
+        storeCount: 2,
+      },
+      {
+        id: "orange-512",
+        slug: "phone-orange-512",
+        axes: { storage: "512 GB", colour: "Orange" },
+        bestTotalKwd: "520.000",
+        storeCount: 1,
+      },
+      {
+        id: "silver-512",
+        slug: "phone-silver-512",
+        axes: { storage: "512 GB", colour: "Silver" },
+        bestTotalKwd: "530.000",
+        storeCount: 1,
+      },
+      {
+        id: "blue-512",
+        slug: "phone-blue-512",
+        axes: { storage: "512 GB", colour: "Blue" },
+        bestTotalKwd: "531.400",
+        storeCount: 1,
+      },
+    ];
+    const { container } = render(
+      <CatalogPdp
+        detail={painted}
+        history={history}
+        variants={variants}
+        similar={similar}
+        locale="en"
+        nowMs={NOW_MS}
+      />,
+    );
+    const colourGroup = container.querySelector('[aria-label="Colour"]') as HTMLElement;
+    const chips = [...colourGroup.querySelectorAll('[role="radio"]')];
+    // "Deep Blue" and "Blue" are one colour; Cosmic Orange and Silver are the
+    // others, so the card's three colours and the picker agree.
+    expect(chips).toHaveLength(3);
+    expect(colourGroup.textContent).toContain("Blue");
+    expect(colourGroup.textContent).toContain("Orange");
+    expect(colourGroup.textContent).toContain("Silver");
+    expect(colourGroup.textContent).not.toContain("Deep Blue");
+    const blue = chips.find((chip) => chip.textContent?.includes("Blue"))!;
+    expect(blue.tagName).toBe("A");
+    expect(blue.getAttribute("aria-current")).toBe("page");
+    const orange = chips.find((chip) => chip.textContent?.includes("Orange"))!;
+    expect(orange.getAttribute("href")).toBe("/product/phone-orange-256");
+    // Silver has no 256 GB offer; the 512 GB Silver row must not be borrowed.
+    const silver = chips.find((chip) => chip.textContent?.includes("Silver"))!;
+    expect(silver.tagName).toBe("BUTTON");
+    expect(silver.getAttribute("aria-disabled")).toBe("true");
+    const storage512 = [...container.querySelectorAll('[aria-label="Storage"] [role="radio"]')].find(
+      (chip) => chip.textContent?.includes("512 GB"),
+    );
+    expect(storage512?.getAttribute("href")).toBe("/product/phone-blue-512");
+  });
 });
 
 function jsonLdOf(container: HTMLElement): Record<string, unknown> | null {
