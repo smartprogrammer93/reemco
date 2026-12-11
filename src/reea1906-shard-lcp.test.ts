@@ -4,8 +4,9 @@ import { describe, expect, it } from "vitest";
 
 /**
  * REEA-1906 items 5-6: shard the suite across three matrix legs, and sample the
- * mobile LCP three times on a pull request while main/nightly keep five. The
- * required check stays `gate`, so neither change weakens the merge bar.
+ * mobile LCP five times on every run. A three-run pull-request sample made p75
+ * the maximum of three, so one noisy paint failed the gate. The required check
+ * stays `gate`, so the merge bar is unchanged.
  */
 const workflow = readFileSync(join(process.cwd(), ".github/workflows/deploy-selfhosted.yml"), "utf8");
 const lcp = readFileSync(join(process.cwd(), "scripts/lcp-gate.mjs"), "utf8");
@@ -27,8 +28,10 @@ describe("test shards", () => {
 });
 
 describe("LCP sampling on pull requests", () => {
-  it("sets LCP_RUNS=3 for a pull request and 5 otherwise", () => {
-    expect(workflow).toContain("LCP_RUNS: ${{ github.event_name == 'pull_request' && 3 || 5 }}");
+  it("samples the paint budget five times on every run", () => {
+    expect(workflow).toContain("LCP_RUNS: 5");
+    // The three-run pull-request sample is gone: p75 of three is the maximum.
+    expect(workflow).not.toContain("github.event_name == 'pull_request' && 3 || 5");
   });
 
   it("keeps the script's five-run default and budget", () => {
