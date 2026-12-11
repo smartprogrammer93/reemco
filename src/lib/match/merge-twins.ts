@@ -38,7 +38,7 @@ import { perfumeBlockKey, perfumeOf, samePerfume } from "./perfume";
 import { rawFromPayload } from "./repair";
 import { createProduct } from "./resolve";
 import { parseSizePack } from "@/lib/catalog/pack";
-import { identityConflictBlocks } from "./resolve";
+import { identityConflict, identityConflictBlocks } from "./resolve";
 import type { MatchIdentity, MatchIdentityKind } from "./identity";
 import { MATCHER_VERSION } from "./version";
 import { refreshProductStats } from "@/lib/catalog/product-stats";
@@ -457,6 +457,12 @@ export async function mergeTitleTwins(
       seed(row.id, "capacity", attrs.axes.capacity);
       seed(row.id, "storage", attrs.axes.storage);
       seed(row.id, "pack", attrs.axes.packSize);
+      // The accessory's own brand is read from the row's title + brand column.
+      // The per-offer axes carry each retailer's vendor string instead, so one
+      // row can hold three spellings of one house ("dji", "new market general
+      // trading company credit", "new market credit") and the union refuses
+      // every pair. The row-level value is the evidence.
+      seed(row.id, "vendor", attrs.axes.vendor);
     }
   }
   for (let i = 0; i < rows.length; i += 500) {
@@ -475,7 +481,7 @@ export async function mergeTitleTwins(
       const axes = row.axes ?? {};
       const set = axesByProduct.get(row.product_id) ?? {};
       for (const key of [
-        "capacity", "storage", "model", "screen", "pack", "job", "count", "vendor", "stage",
+        "capacity", "storage", "model", "screen", "pack", "job", "count", "stage",
         "connectivity", "edition", "shade", "form", "connector", "network", "os", "cpu",
         "generation", "denomination",
       ]) {
@@ -516,6 +522,13 @@ export async function mergeTitleTwins(
 
   const axisCompatible = (aId: string, bId: string, skip: ReadonlySet<string>): boolean =>
     twinAxesCompatible(axesByProduct.get(aId) ?? {}, axesByProduct.get(bId) ?? {}, skip);
+  // Both rows state one and the same value of a hard variant axis. A row that
+  // carries several values of it (a stale mix) does not count.
+  const statesSame = (aId: string, bId: string, key: string): boolean => {
+    const a = [...new Set(axesByProduct.get(aId)?.[key] ?? [])];
+    const b = [...new Set(axesByProduct.get(bId)?.[key] ?? [])];
+    return a.length === 1 && b.length === 1 && a[0] === b[0];
+  };
   // The head pass still refuses a differing stored model code or family. The
   // code pass is grouped on that code, and it deliberately spans model-line
   // spellings, so those two axes are the group itself, not a refusal.
@@ -557,7 +570,17 @@ export async function mergeTitleTwins(
         // when its title states the same variant as a card that already holds
         // that store's second listing (Blink lists the same PS5 twice), the
         // shared store is the same console listed twice, not a different one.
-        if (a.size > 1 && b.size > 1 && [...a].some((retailer) => b.has(retailer))) continue;
+        // The same holds for two multi-store rows: Wibi lists the same 1 TB
+        // Disc console twice under two Shopify ids, so the pair is the same
+        // product when both rows state the same storage (or capacity).
+        const sharedStore = a.size > 1 && b.size > 1 && [...a].some((retailer) => b.has(retailer));
+        if (
+          sharedStore &&
+          !statesSame(list[i].id, list[j].id, "storage") &&
+          !statesSame(list[i].id, list[j].id, "capacity")
+        ) {
+          continue;
+        }
         const skip =
           reason === "model-code"
             ? CODE_SKIP
@@ -586,7 +609,23 @@ export async function mergeTitleTwins(
           if (classesA.size > 0 && classesB.size > 0 && ![...classesA].some((id) => classesB.has(id))) continue;
           if (twinTitleScore(list[i].title_en, list[j].title_en, specificModelCode(list[i].model_number)) < 2) continue;
         }
-        if (identityConflictBlocks(identitiesOf(list[i].id), identitiesByProduct.get(list[j].id) ?? [], attrs[i], attrs[j])) continue;
+        // A regional barcode or part number is not identity when the two
+        // titles state the same hard form: the same Disc console is sold under
+        // Sony's CFI-2116A01Y/CFI-2016A01Y and a retailer's own AC10606, and
+        // the twin exists to join exactly those. A GTIN disagreement still
+        // refuses: a barcode is the sellable SKU itself, not a regional label.
+        if (identityConflictBlocks(identitiesOf(list[i].id), identitiesByProduct.get(list[j].id) ?? [], attrs[i], attrs[j])) {
+          const gtinConflict = identityConflict(
+            identitiesOf(list[i].id).filter((identity) => identity.kind === "gtin"),
+            identitiesByProduct.get(list[j].id) ?? [],
+          );
+          // The pair's own titles state one form (read with the current
+          // rules); a stored offer axis written by an older rule set may be
+          // absent or spell the shelf class, so it is not the evidence here.
+          const sameForm =
+            attrs[i].axes.form !== "" && attrs[i].axes.form === attrs[j].axes.form;
+          if (gtinConflict || !sameForm) continue;
+        }
         const block = joinBlock({ title: list[i].title_en }, { title: list[j].title_en });
         if (reason === "perfume") {
           // Same house, same line, same concentration and volume; a tester or
