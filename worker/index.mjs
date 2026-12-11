@@ -653,45 +653,42 @@ async function main() {
   // re-resolves the offers that arrived while it ran.
   const rematchTask = (async () => {
     try {
-      // Two rows the same sellable variant, kept apart by a regional barcode or
-      // part number, are joined here (criterion 2's title-agreement rule).
-      // This reads only stored titles, axes and identities — none of it is
-      // produced by the startup backfills — so it runs BEFORE them: a deploy
-      // restarts the worker, and a repair parked behind a 30-minute backfill
-      // was never reached. It is idempotent and bounded, and it runs even
-      // while a rebuild is pending: a rebuild writes SHADOW rows and only
-      // swaps them in at the end, so waiting for it would leave every twin
-      // split on the live catalog for a day.
-      const twins = await mergeTitleTwins(db, { log, signal: shutdown.signal });
-      if (twins.merged > 0) {
-        log("title-twin-merge-done", twins);
-        await rebuildProductStats(db, log, 3, shutdown.signal);
+      const pending = await matcherState(db);
+      const rebuildPending =
+        pending === null || pending.version < MATCHER_VERSION || pending.report?.status !== "ok";
+      // The repair lane and the rebuild re-decide the same rows. While a
+      // rebuild is pending its swap replaces the repair's work, so the rebuild
+      // starts at once: the twin scan reads the whole catalog, and it used to
+      // consume the window a deploy leaves before the pass reached a chunk.
+      // With no rebuild pending the repair runs as before, and the rebuild
+      // reads only stored payloads, identities and aliases — none of the
+      // commercial/price backfills or the aggregates `catalogTask` writes — so
+      // it also starts beside that task instead of behind it.
+      if (!rebuildPending) {
+        // Two rows the same sellable variant, kept apart by a regional barcode
+        // or part number, are joined here (criterion 2's title-agreement rule).
+        // This reads only stored titles, axes and identities.
+        const twins = await mergeTitleTwins(db, { log, signal: shutdown.signal });
+        if (twins.merged > 0) {
+          log("title-twin-merge-done", twins);
+          await rebuildProductStats(db, log, 3, shutdown.signal);
+        }
+        // The repair only merges. A legacy merge can hold an offer whose own
+        // fetched title names a different consumable ("Laban" on a "Milk"
+        // card), so the split half runs here too: the offer keeps its own
+        // title and gets its own product, linked to the same family.
+        const consumableSplit = await splitConsumableMixes(db, { log, signal: shutdown.signal });
+        if (consumableSplit.moved > 0) {
+          log("consumable-split-done", consumableSplit);
+          await rebuildProductStats(db, log, 3, shutdown.signal);
+        }
       }
-      // The repair only merges. A legacy merge can hold an offer whose own
-      // fetched title names a different consumable ("Laban" on a "Milk" card),
-      // so the split half runs here too: the offer keeps its own title and gets
-      // its own product, linked to the same family.
-      const consumableSplit = await splitConsumableMixes(db, { log, signal: shutdown.signal });
-      if (consumableSplit.moved > 0) {
-        log("consumable-split-done", consumableSplit);
-        await rebuildProductStats(db, log, 3, shutdown.signal);
-      }
-      // The rebuild reads only the stored raw payloads, identities and
-      // aliases: none of the commercial or price backfills and none of the
-      // aggregates `catalogTask` writes. It starts beside them instead of
-      // behind them. Waiting for that task used to cost the pass its whole
-      // window: the backfills scan ~370k offers and a deploy restarted the
-      // worker before the rebuild reached its first chunk, so it sat mid-pass
-      // for hours.
       // Repair the stored evidence BEFORE the long re-resolution. The rebuild
       // takes hours, but every reader (the integrity SQL, the split, the twin
       // repair, the audit) must see axesOf() keys now, and the axis mixes must
       // be split now. A clean catalog makes each pass a no-op.
       // A full re-resolution rewrites every offer evidence anyway, so the
       // one-time re-stamp would only delay it by an hour on 310k offers.
-      const pending = await matcherState(db);
-      const rebuildPending =
-        pending === null || pending.version < MATCHER_VERSION || pending.report?.status !== "ok";
       const restamped = rebuildPending
         ? { scanned: 0, updated: 0 }
         : await restampOfferAxes(db, { log, signal: shutdown.signal });

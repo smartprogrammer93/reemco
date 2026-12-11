@@ -58,6 +58,15 @@ describe("ingest worker startup", () => {
     expect(between("const rematchTask", "const fetchers")).not.toContain("await catalogTask;");
   });
 
+  it("starts a pending rebuild before the repair lane that would replace it", () => {
+    // The twin scan reads the whole catalog; running it first consumed the
+    // window a deploy leaves, so the rebuild never reached a chunk.
+    const task = between("const rematchTask", "const fetchers");
+    expect(task.indexOf("const rebuildPending")).toBeGreaterThan(-1);
+    expect(task.indexOf("const rebuildPending")).toBeLessThan(task.indexOf("const twins = await mergeTitleTwins"));
+    expect(task).toMatch(/if \(!rebuildPending\) \{/);
+  });
+
   it("keeps the one-shot modes on the old ordering", () => {
     expect(worker).toContain('if (mode !== "") await backfillCatalog();');
   });
