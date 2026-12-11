@@ -131,6 +131,26 @@ describe("disambiguateCardTitles", () => {
     expect(resolved.get("5g")?.variantChip).toBe("Cosmic Orange · 5G");
   });
 
+  it("reads the colour from a space-separated attribute list", () => {
+    const resolved = disambiguateCardTitles([
+      {
+        id: "space",
+        title: "Apple iPhone 17 Pro Max 1 TB",
+        rawTitle: "Apple iPhone 17 Pro Max 6.9 Inch 1 TB 5G Cosmic Orange",
+      },
+      {
+        id: "slash",
+        title: "Apple iPhone 17 Pro Max 1 TB",
+        rawTitle:
+          "Apple iPhone 17 Pro Max - 1 TB / Cosmic Orange / Nano Physical SIM + E-Sim",
+      },
+    ]);
+    expect(resolved.get("space")?.variantChip).toBe("Cosmic Orange");
+    expect(resolved.get("slash")?.variantChip).toBe(
+      "Cosmic Orange · Nano Physical SIM + E-Sim",
+    );
+  });
+
   it("falls back to the store when two rows share every title token", () => {
     const resolved = disambiguateCardTitles([
       { id: "a", title: "Anker Power Bank", rawTitle: "Anker Power Bank", store: "Xcite" },
