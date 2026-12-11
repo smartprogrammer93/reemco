@@ -731,7 +731,7 @@ export const en = {
   ogImageAlt: "{title} — prices in Kuwait",
   /** The branded browse card's alt: the page name and the site, no price claim. */
   ogBrandImageAlt: "{title} — Reemco",
-  ogImageBestLabel: "Best effective price",
+  ogImageBestLabel: "Best total price",
   ogImageRetailers: "{n} stores compared in Kuwait",
   ogImageRetailersOne: "1 store compared in Kuwait",
   ogImageSpread: "Price spread",

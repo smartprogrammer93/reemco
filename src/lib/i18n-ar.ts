@@ -561,7 +561,7 @@ export const ar: typeof en = {
   ogCollecting: "الأسعار مفحوصة لدى كل متجر",
   ogImageAlt: "{title} — أسعار في الكويت",
   ogBrandImageAlt: "{title} — ريمكو",
-  ogImageBestLabel: "أفضل سعر فعلي",
+  ogImageBestLabel: "أفضل سعر إجمالي",
   ogImageRetailers: "{n} متاجر في الكويت",
   ogImageRetailersOne: "متجر واحد في الكويت",
   ogImageSpread: "مدى الأسعار",
