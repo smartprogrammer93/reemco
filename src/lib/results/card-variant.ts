@@ -89,6 +89,7 @@ function descriptorCandidates(
   const colourIndex = fields.color
     ? clauses.findIndex((clause) => clause.text.toLowerCase().includes(fields.color))
     : -1;
+  const remaining = [...clauses];
   if (colourIndex >= 0) {
     const colourClause = clauses[colourIndex].short;
     if (!sharedColours.has(fields.color)) out.push(colourClause);
@@ -97,6 +98,15 @@ function descriptorCandidates(
     for (const next of clauses.slice(colourIndex + 1)) {
       out.push(`${colourClause} · ${next.short}`);
     }
+    remaining.splice(colourIndex, 1);
+  } else if (clauses.length > 0) {
+    // The last clause is the retailer's colourway/model-code tail in the live
+    // feed ("Clear", "Clear GP63CL006747", "Glacier GP69PLBU6769"). It wins
+    // over the device-target clause, so a colourway is never shown as a bare
+    // compatibility string.
+    const last = clauses[clauses.length - 1];
+    if (!PROMO_TAIL_RE.test(last.text)) out.push(last.short);
+    remaining.pop();
   } else if (fields.color && !displayNorm.includes(fields.color)) {
     // A space-separated attribute list ("… 6.9 Inch 1 TB 5G Cosmic Orange")
     // has no clause separator to find the colour clause in. Use the retailer's
@@ -119,7 +129,7 @@ function descriptorCandidates(
     }
     for (const token of [...dropped].sort((a, b) => a.length - b.length)) out.push(token);
   }
-  const byLength = [...clauses].sort(
+  const byLength = remaining.sort(
     (a, b) =>
       a.short.split(/\s+/).length - b.short.split(/\s+/).length ||
       a.short.length - b.short.length,
