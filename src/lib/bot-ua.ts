@@ -49,6 +49,9 @@ const BOT_TOKENS: readonly string[] = [
   "vercel",
   "healthcheck",
   "health-check",
+  // Our own probes name their role (Working Rules B5: `Reemco-<Role>/1.0`), so
+  // a review/QA/security probe is never counted as a shopper click or view.
+  "reemco-",
 ];
 
 /** Fetchers that name no bot token but are still not shoppers. */

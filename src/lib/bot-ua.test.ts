@@ -34,6 +34,15 @@ describe("isBotUserAgent", () => {
     expect(isBotUserAgent("Lighthouse/128")).toBe(true);
   });
 
+  it("counts Reemco's own role-named probes as bots", () => {
+    // Working Rules B5: agents name their role `Reemco-<Role>/1.0`, so those
+    // review/QA/security requests never count as shopper traffic.
+    expect(isBotUserAgent("Reemco-Review/1.0")).toBe(true);
+    expect(isBotUserAgent("Reemco-Security/1.0")).toBe(true);
+    expect(isBotUserAgent("Reemco-QA/1.0")).toBe(true);
+    expect(isBotUserAgent("reemco-health/1.0")).toBe(true);
+  });
+
   it("treats a missing or empty UA as a bot (health pingers omit it)", () => {
     expect(isBotUserAgent(null)).toBe(true);
     expect(isBotUserAgent(undefined)).toBe(true);

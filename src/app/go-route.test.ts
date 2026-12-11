@@ -37,6 +37,11 @@ describe("/go/<offer> click-out (Recovery Plan §5.4)", () => {
     expect(bot.status).toBe(302);
     expect(appendEvents).not.toHaveBeenCalled();
 
+    // REEA-1920 — a review probe names its role and must not inflate clicks.
+    const review = await call(TOKEN, { "user-agent": "Reemco-Review/1.0" });
+    expect(review.status).toBe(302);
+    expect(appendEvents).not.toHaveBeenCalled();
+
     const probe = await call(TOKEN, { "x-reemco-probe": "1" });
     expect(probe.status).toBe(302);
     expect(appendEvents).not.toHaveBeenCalled();
