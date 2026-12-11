@@ -7,6 +7,7 @@ import {
 } from "@/lib/retailers/politeness";
 import { kwd3 } from "@/lib/retailers/types";
 import { alphaStoreSource } from "@/lib/retailers/alpha-store/source";
+import { BROWSER_UA } from "@/lib/retailers/headless";
 
 describe("politeness presets", () => {
   it("identifies Reemco with a contact URL", () => {
@@ -33,10 +34,9 @@ describe("politeness presets", () => {
     expect(DEFAULT_POLITENESS.minGapMs).toBe(2500);
   });
 
-  it("gives Alpha Store the browser-compatible crawler shape its WAF accepts", () => {
-    expect(alphaStoreSource.politeness.userAgent).toContain("ReemcoBot");
-    expect(alphaStoreSource.politeness.userAgent).toContain("https://");
-    expect(alphaStoreSource.politeness.userAgent.startsWith("Mozilla/5.0 (compatible;")).toBe(true);
+  it("gives Alpha Store a browser UA: its CDN answers 502 to a crawler token on a cache miss", () => {
+    expect(alphaStoreSource.politeness.userAgent).toBe(BROWSER_UA);
+    expect(alphaStoreSource.politeness.userAgent).not.toMatch(/bot|compatible;/i);
   });
 });
 

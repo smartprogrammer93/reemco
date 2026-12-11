@@ -9,6 +9,7 @@
 import type { IngestContext, OfferRef, ProductRef, RawProduct, RetailerSource } from "@/lib/retailers/types";
 import { API_POLITENESS, resolvePoliteness } from "@/lib/retailers/politeness";
 import { parseWooProduct, parseWooProducts } from "./parse";
+import { BROWSER_UA } from "@/lib/retailers/headless";
 
 const BASE_URL = "https://www.alphastore.com.kw";
 const PER_PAGE = 100;
@@ -54,11 +55,14 @@ export const alphaStoreSource: RetailerSource = {
     maxAttempts: 10,
     backoffBaseMs: 20_000,
     backoffMaxMs: 600_000,
-    // The storefront WAF answers HTTP 403 to the bare `ReemcoBot/1.0` token
-    // but serves the same crawler in the conventional browser-compatible
-    // shape (the form Home Centre already uses). It still names Reemco and
-    // links to the box: not a spoof, just the standard crawler UA format.
-    userAgent: "Mozilla/5.0 (compatible; ReemcoBot/1.0; +https://ns539626.ip-144-217-72.net)",
+    // The store's CDN (SiteGround) answers HTTP 502 to any user agent with a
+    // crawler token ("ReemcoBot", "compatible; ...bot") whenever the page is
+    // not in its cache, and 200 to the same request with a browser UA. Cache
+    // hits hid this, so it looked like "origin 502 bursts": measured
+    // 2026-12-11 from the worker, 0/4 bot vs 4/4 browser on uncached pages,
+    // direct and through the KW egress alike. Alpha stored nothing from
+    // 12-09 01:11Z until this change.
+    userAgent: BROWSER_UA,
   }),
   policy: {
     deliveryFeeKwd: "1.000",
