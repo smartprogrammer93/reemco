@@ -380,7 +380,12 @@ export async function mergeTitleTwins(
   // The head pass still refuses a differing stored model code or family. The
   // code pass is grouped on that code, and it deliberately spans model-line
   // spellings, so those two axes are the group itself, not a refusal.
-  const HEAD_SKIP: ReadonlySet<string> = new Set();
+  // The stored `family` axis is a label derived from the title, not a
+  // sellable unit: a row that absorbed two spellings of one family (the same
+  // console written "slim disc" and "disc slim") carries both values, and
+  // refusing it would keep every later twin apart. The pair is already grouped
+  // by the canonical signature; `joinBlock` and `sameSkuForCatalog` decide it.
+  const HEAD_SKIP: ReadonlySet<string> = new Set(["family"]);
   const CODE_SKIP: ReadonlySet<string> = new Set(["model", "family"]);
   // The stored capacity/pack stays checked: an offer that states 400 g is not
   // its 600 g sibling even when both titles omit the size.
