@@ -769,6 +769,7 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "fresh fish": "fresh",
     "scooters rideons": "toys-games",
     "health monitors": "medical-devices",
+    "power automotive": "electronics-accessories",
     "backup bararies new": "electronics-accessories",
     "nursery strollers car seats": "mother-baby",
     "sports": "broad",
@@ -797,6 +798,7 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "rice cooker": "kitchen-appliances",
   },
   boutiqaat: {
+    "tracksuits": "fashion-women",
     "bottoms": "fashion-women",
     "curling irons": "hair",
     "smart scale": "personal-care",
@@ -1017,6 +1019,7 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "accessories for extractor hoods": "kitchen-appliances",
   },
   zayoom: {
+    "appliances new home essentials organizers": "home",
     "travel essential": "bags",
     "bakhour": "fragrance",
   },

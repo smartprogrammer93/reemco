@@ -237,7 +237,7 @@ describe("measured sample classes", () => {
   it("keeps a food box, a pet aisle, a sports ball and a hair mask off the wrong shelf", () => {
     expect(categoryFromTitle("Al Baraka Premium Box- Sukkari Dates")).toBe("fresh");
     expect(categoryFromTitle("Arkemuza Smooth Mask 500 ML")).toBe("beauty");
-    expect(categoryFromTitle("Fc Barcaleona Ball - 5 Standard")).toBe("home");
+    expect(categoryFromTitle("Fc Barcaleona Ball - 5 Standard")).toBe("sports");
   });
 
   it("reads a medical monitor as pharmacy, not gaming", () => {
