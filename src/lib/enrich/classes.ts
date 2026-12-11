@@ -31,6 +31,25 @@ export const WASHER_EXCLUDE =
   /\b(dishwashers?|pressure washers?|power washers?|window washers?|car washers?|car wash(?:es|ing)?|car care|bottle washers?|glass washers?|fruit washers?|vegetable washers?|washer fluids?|washer jets?|robot|washing powders?|washing liquids?|washing up|detergents?|fabric softeners?|dryer sheets?|dryer balls?|hair dryers?|hair stylers?|hand dryers?)\b|صحون/i;
 
 /**
+ * Smart-watch signals: a watch with one of these is an electronics device;
+ * every other watch is fashion jewellery. `band` and `sim` count only next to
+ * a watch/band noun, so "Band-Aid" and "Dual SIM" stay out. The named devices
+ * never say "watch" in their titles.
+ */
+export const SMART_WATCH_RE =
+  /\b(smart ?watch(?:es)?|smartwatch(?:es)?|smart ?bands?|fitness (?:trackers?|bands?|watches?)|activity trackers?|health trackers?|fitness wearables?|wearables?|wear ?os|watchos|apple watch|galaxy watch|huawei watch|galaxy fit\w*|amazfit|garmin|fitbit|mi band|xiaomi band|honor band|huawei band)\b|\b(?:watch(?:es)?|bands?)\b.*\b(?:smart|fitness|gps|sim|tracker|wearable)\b|\b(?:smart|fitness|gps|sim|tracker|wearable)\b.*\b(?:watch(?:es)?|bands?)\b|ساعة ذكية/i;
+
+/** Straps, bands and rings that are not watches. */
+export const WATCH_ACCESSORY_RE =
+  /\b(swim rings?|pool rings?|gymnastic rings?|key ?rings?|keychains?|watch bands?|watch straps?|nato straps?|replacement straps?|watch chargers?|band ?-?aid|hair bands?|rubber bands?|resistance bands?|exercise bands?|gym bands?|sweat ?bands?|armbands?|headbands?|hip ?up|strengthening|abdomen)\b/i;
+
+/** A strap or band keeps the watch shelf it was already on. A "strap for"
+ *  only counts when it names a watch maker, so a phone case's strap and a VR
+ *  head strap stay out. */
+export const WATCH_STRAP_RE =
+  /\b(watch bands?|watch straps?|nato straps?|replacement straps?|classic band|band \d|sport bands?|silicone bands?|alpine loop|solo loop|sport loop|ocean band)\b|\b(?:bands?|straps?)\s+for\b.*\b(?:apple watch|galaxy watch|huawei watch|garmin|fitbit|whoop|watch|gt\d)\b/i;
+
+/**
  * The strong classes, ordered from the most specific device to the most
  * generic consumable. The first match wins, so "coffee machine" is a kitchen
  * appliance while "flat white" falls through to the food rules.
@@ -107,8 +126,19 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
   },
   {
     slug: "watches",
-    pattern: /\b(smartwatch(?:es)?|smart ?watches?|smart ?bands?|fitness trackers?|activity trackers?|health trackers?|wearables?|fitness wearables?|apple watch|galaxy watch|huawei watch|amazfit|garmin|wristwatch|watch(?:es)?)\b|ساعة/i,
-    exclude: /\b(swim rings?|pool rings?|gymnastic rings?|key ?rings?|keychains?)\b/i,
+    pattern: WATCH_STRAP_RE,
+    exclude:
+      /\b(swim rings?|pool rings?|key ?rings?|keychains?|watch chargers?|band ?-?aid|hair bands?|rubber bands?|resistance bands?|exercise bands?|gym bands?|sweat ?bands?|armbands?|headbands?|hip ?up|strengthening)\b/i,
+  },
+  {
+    slug: "watches",
+    pattern: SMART_WATCH_RE,
+    exclude: WATCH_ACCESSORY_RE,
+  },
+  {
+    slug: "watches-jewellery",
+    pattern: /\b(watch(?:es)?|wrist ?watch(?:es)?|wristwatch|ساعة)\b/i,
+    exclude: new RegExp(`(?:${SMART_WATCH_RE.source})|(?:${WATCH_ACCESSORY_RE.source})`, "i"),
   },
   {
     slug: "cameras",

@@ -21,8 +21,10 @@ import { fallbackCategory, isBroadCategory, refineWithin } from "./refine";
 import {
   CLOTHING_CONTEXT,
   FASHION_BLOCKERS,
+  SMART_WATCH_RE,
   WASHER_EXCLUDE,
   WASHER_RE,
+  WATCH_ACCESSORY_RE,
   strongClassFromTitle,
 } from "./classes";
 import { storeDecision } from "./source-map";
@@ -875,6 +877,26 @@ export function enrichItem(input: EnrichmentInput): EnrichmentResult {
       category = refine(fromBrand);
       categorySource = "title_rule";
     }
+  }
+
+  // Watches are one shelf in two departments: a smart signal keeps the watch
+  // in Electronics; an analogue or fashion watch goes to Fashion › Watches &
+  // jewellery. A store leaf that says only "watches" cannot decide that axis,
+  // so the title decides it here. A title with no watch noun (a Casio
+  // calculator) keeps the shelf the rules already chose.
+  const smartWatch = SMART_WATCH_RE.test(input.title);
+  const watchLeaf = store?.category === "watches";
+  if (
+    category === "watches" &&
+    !smartWatch &&
+    !WATCH_ACCESSORY_RE.test(input.title) &&
+    (watchLeaf || /\bwatch(?:es)?\b/i.test(input.title))
+  ) {
+    category = "watches-jewellery";
+    categorySource = "title_rule";
+  } else if (category === "watches-jewellery" && smartWatch) {
+    category = "watches";
+    categorySource = "title_rule";
   }
 
   return {
