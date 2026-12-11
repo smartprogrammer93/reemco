@@ -54,7 +54,7 @@ interface NoonProductLd {
   gtin12?: string;
   gtin14?: string;
   gtin8?: string;
-  additionalProperty?: Array<{ name?: string; value?: string }>;
+  additionalProperty?: Array<{ name?: string; value?: string | number | boolean }>;
   offers?: NoonOffer;
 }
 
@@ -216,6 +216,18 @@ function deliveryFee(offer: NoonOffer): string | undefined {
   return kwd3(amount.toFixed(3));
 }
 
+/**
+ * A schema.org PropertyValue's name/value is sometimes a JSON number on noon's
+ * live pages (e.g. `{"name":"RAM Size","value":12}`), so a bare `.trim()` threw
+ * `property.value?.trim is not a function` and failed the whole refresh item.
+ * Scalars become text; objects (QuantitativeValue and friends) are skipped.
+ */
+function propertyText(value: unknown): string | undefined {
+  if (typeof value === "string") return value.trim() || undefined;
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  return undefined;
+}
+
 /** Parse one product page's schema.org Product record into a catalog item. */
 export function parseNoonProductPage(
   html: string,
@@ -250,7 +262,9 @@ export function parseNoonProductPage(
 
   const attributes: Record<string, string> = {};
   for (const property of product.additionalProperty ?? []) {
-    if (property.name?.trim() && property.value?.trim()) attributes[property.name.trim()] = property.value.trim();
+    const name = propertyText(property.name);
+    const value = propertyText(property.value);
+    if (name && value) attributes[name] = value;
   }
   if (product.color?.trim()) attributes.Color = product.color.trim();
   if (product.model?.trim()) attributes.Model = product.model.trim();

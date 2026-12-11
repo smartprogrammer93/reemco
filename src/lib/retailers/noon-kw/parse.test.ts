@@ -85,6 +85,14 @@ describe("noon Kuwait parse", () => {
     expect(parseNoonProductPage(html, options)).toBeNull();
   });
 
+  it("reads numeric additionalProperty values as text instead of failing the item", () => {
+    const html = `<script type="application/ld+json">{"@type":"Product","name":"X","sku":"N1","url":"https://www.noon.com/kuwait-en/x/N1/p/","offers":{"price":10,"priceCurrency":"KWD","availability":"https://schema.org/InStock"},"additionalProperty":[{"name":"RAM Size","value":12},{"name":"Battery Size","value":"5000 mAh"},{"name":"Bundle","value":{"@type":"QuantitativeValue","value":1}}]}</script>`;
+    const item = parseNoonProductPage(html, options);
+    expect(item?.attributes?.["RAM Size"]).toBe("12");
+    expect(item?.attributes?.["Battery Size"]).toBe("5000 mAh");
+    expect(item?.attributes?.Bundle).toBeUndefined();
+  });
+
   it("returns null when a product page has no Product record", () => {
     expect(parseNoonProductPage("<html></html>", options)).toBeNull();
     expect(parseNoonPlp("<html></html>", options)).toHaveLength(0);
