@@ -113,4 +113,53 @@ describe("family variant rows", () => {
     expect(ids).toContain(silver.id);
     expect(ids).not.toContain(fit4.id);
   });
+
+  it("keeps bundles, accessories, other grades and other categories out of the picker", async () => {
+    for (const [externalId, title] of [
+      ["plain-blue", "Apple iPhone 17 Pro 256GB Deep Blue"],
+      ["plain-silver", "Apple iPhone 17 Pro 256GB Silver"],
+      ["bundle-orange", "Bundle Offer - Apple iPhone 17 Pro 256GB Cosmic Orange"],
+      ["case-midnight", "UNIQ iPhone 17 Pro MagSafe Case Midnight"],
+      ["renewed", "Apple Renewed - iPhone 17 Pro 256GB Gold"],
+      ["other-category", "Apple iPhone 17 Pro 256GB Blue"],
+    ] as const) {
+      await store(
+        catalog,
+        catalog.blinkId,
+        rawItem({
+          externalId,
+          sourceUrl: `https://blink.com.kw/products/${externalId}`,
+          title,
+          attributes: {},
+          identities: [{ kind: "mpn", value: externalId.toUpperCase(), scope: "global" }],
+        }),
+      );
+    }
+    await catalog.db.query(
+      "update products set family_id = null, family_key = 'apple|iphone17 pro' where title_en in ('Apple iPhone 17 Pro 256GB Deep Blue','Apple iPhone 17 Pro 256GB Silver','Bundle Offer - Apple iPhone 17 Pro 256GB Cosmic Orange','UNIQ iPhone 17 Pro MagSafe Case Midnight','Apple Renewed - Apple iPhone 17 Pro 256GB Gold','Apple iPhone 17 Pro 256GB Blue')",
+    );
+    await catalog.db.query(
+      "update products set accessory = true where title_en like 'UNIQ%'",
+    );
+    await catalog.db.query(
+      "update products set bundle = true where title_en like 'Bundle Offer%'",
+    );
+    await catalog.db.query(
+      "update products set category_id = null where title_en = 'Apple iPhone 17 Pro 256GB Blue'",
+    );
+    const rows = await catalog.db.query<{ id: string; title_en: string }>(
+      "select id, title_en from products",
+    );
+    const byTitle = new Map(rows.rows.map((row) => [row.title_en, row.id]));
+    const blue = byTitle.get("Apple iPhone 17 Pro 256GB Deep Blue")!;
+    const silver = byTitle.get("Apple iPhone 17 Pro 256GB Silver")!;
+    const variants = await readFamilyVariantRows(catalog.db, blue);
+    const ids = variants.map((row) => row.id);
+    expect(ids).toContain(blue);
+    expect(ids).toContain(silver);
+    expect(ids).not.toContain(byTitle.get("Bundle Offer - Apple iPhone 17 Pro 256GB Cosmic Orange"));
+    expect(ids).not.toContain(byTitle.get("UNIQ iPhone 17 Pro MagSafe Case Midnight"));
+    expect(ids).not.toContain(byTitle.get("Apple Renewed - Apple iPhone 17 Pro 256GB Gold"));
+    expect(ids).not.toContain(byTitle.get("Apple iPhone 17 Pro 256GB Blue"));
+  });
 });
