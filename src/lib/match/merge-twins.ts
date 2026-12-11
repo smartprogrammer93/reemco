@@ -485,7 +485,12 @@ export async function mergeTitleTwins(
   // console written "slim disc" and "disc slim") carries both values, and
   // refusing it would keep every later twin apart. The pair is already grouped
   // by the canonical signature; `joinBlock` and `sameSkuForCatalog` decide it.
-  const HEAD_SKIP: ReadonlySet<string> = new Set(["family"]);
+  // `family` and `form` are read from the title by the current rule set; a row
+  // ingested before a rule change carries the older spelling ("gaming-console"
+  // beside "gaming-console-disc"), and refusing it would keep every later twin
+  // apart. The pair's own titles are still compared by joinBlock and
+  // sameSkuForCatalog, which read them with the current rules.
+  const HEAD_SKIP: ReadonlySet<string> = new Set(["family", "form"]);
   const CODE_SKIP: ReadonlySet<string> = new Set(["model", "family"]);
   // The stored capacity/pack stays checked: an offer that states 400 g is not
   // its 600 g sibling even when both titles omit the size.
