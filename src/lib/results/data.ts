@@ -1,19 +1,16 @@
 /**
  * The ONE data-access entry point for the results screen.
  *
- * It reads the catalog search service (Recovery Plan §3.1): Postgres only, no
- * retailer fetch on the request path, no live fan-out. The catalog answer is
- * shaped as the same `LiveSearchStages` the rest of the app already consumes,
- * so the page's metrics tail, structured-data fold and renderer do not move.
+ * It reads the catalog search service: Postgres only, no retailer fetch on the
+ * request path, no live fan-out. The catalog answer is shaped as the same
+ * `LiveSearchStages` the rest of the app already consumes, so the page's
+ * metrics fold, structured-data fold and renderer do not move.
  *
- * A host without a catalog (local dev / preview) keeps the live path; a failed
- * catalog read serves an honest empty answer instead of reopening the live
- * fan-out on the request path.
+ * A failed or missing catalog read serves an honest empty answer. The live
+ * fan-out is retired: a host without a catalog (local dev) renders the empty
+ * state, and a scoped search never falls back to unscoped live rows.
  */
-import {
-  collectLiveResultsStagedAdmitted,
-  type LiveSearchStages,
-} from "@/lib/collect/live-search";
+import type { LiveSearchStages } from "@/lib/collect/live-search";
 import type { ServeKind } from "@/lib/metrics";
 import type { LiveSearchResult } from "@/lib/collect/coverage";
 import { catalogDb } from "@/lib/catalog/db";
@@ -36,7 +33,7 @@ export type ResultsSourceOptions = {
   store?: string | null;
 };
 
-function singleStage(snapshot: LiveSearchResult, serveKind: ServeKind = "warm"): LiveSearchStages {
+function singleStage(snapshot: LiveSearchResult, serveKind: ServeKind = "cold"): LiveSearchStages {
   const resolved = Promise.resolve(snapshot);
   return {
     stages: [resolved],
@@ -53,10 +50,12 @@ export async function getResultsSource(
   query: string,
   opts: ResultsSourceOptions = {},
 ): Promise<ResultsSource> {
-  // No catalog on this host (local dev / preview without DATABASE_URL): keep
-  // the live path so the page still works. Production always has a catalog.
+  // No catalog on this host (local dev / preview without DATABASE_URL): serve
+  // the honest empty answer. Production always has a catalog.
   if (!process.env.DATABASE_URL) {
-    return collectLiveResultsStagedAdmitted(query, opts);
+    return singleStage(
+      catalogUnavailableSnapshot(query, new Error("catalog unavailable: no DATABASE_URL")),
+    );
   }
   const now = new Date();
   try {
@@ -85,11 +84,8 @@ export async function getResultsSource(
   } catch (error) {
     // A failed catalog read must not silently unscoped a scoped search: the
     // page would still print "Searching in Grocery" over another department's
-    // live rows. A scoped search therefore serves the honest empty catalog
-    // answer; only an unscoped search reopens the live fan-out.
-    if (opts.dept || opts.store) {
-      return singleStage(catalogUnavailableSnapshot(query, error));
-    }
-    return collectLiveResultsStagedAdmitted(query, opts);
+    // rows. Every read serves the honest empty catalog answer; there is no
+    // live fan-out to reopen.
+    return singleStage(catalogUnavailableSnapshot(query, error));
   }
 }
