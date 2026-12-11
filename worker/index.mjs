@@ -108,7 +108,7 @@ const [
     releaseOrphanedImageClaims,
   },
   { runMatcherRematchIfNeeded, restampOfferAxes, splitAxisMixes, integrityViolations, matcherState, MATCHER_VERSION },
-  { mergeTitleTwins },
+  { mergeTitleTwins, splitConsumableMixes },
   { autoResolveRuleDecided, pruneReviewQueue },
   { closeOrphanedRuns },
   { dispatchPriceAlerts },
@@ -665,6 +665,15 @@ async function main() {
       const twins = await mergeTitleTwins(db, { log, signal: shutdown.signal });
       if (twins.merged > 0) {
         log("title-twin-merge-done", twins);
+        await rebuildProductStats(db, log, 3, shutdown.signal);
+      }
+      // The repair only merges. A legacy merge can hold an offer whose own
+      // fetched title names a different consumable ("Laban" on a "Milk" card),
+      // so the split half runs here too: the offer keeps its own title and gets
+      // its own product, linked to the same family.
+      const consumableSplit = await splitConsumableMixes(db, { log, signal: shutdown.signal });
+      if (consumableSplit.moved > 0) {
+        log("consumable-split-done", consumableSplit);
         await rebuildProductStats(db, log, 3, shutdown.signal);
       }
       // The rules and aggregates from the startup backfills must be in place

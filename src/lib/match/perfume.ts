@@ -56,6 +56,14 @@ const LINE_NOISE: ReadonlySet<string> = new Set([
   "him", "her", "for", "homme", "femme", "unisex", "unisexe", "pour",
   "ml", "l", "oz", "litre", "litres", "liter", "liters",
   "pc", "pcs", "piece", "pieces", "set", "gift", "box", "coffret",
+  // House-name words a retailer prefixes to the same bottle: "Christian Dior"
+  // and "Dior" are one house, so the prefix is not part of the flanker line.
+  "christian", "yves", "saint", "laurent", "dolce", "gabbana", "paco",
+  "rabanne", "carolina", "herrera", "jean", "paul", "gaultier", "tom", "ford",
+  "hugo", "boss", "calvin", "klein", "maison", "martin", "margiela", "jo",
+  "malone", "swiss", "arabian", "haramain", "paris", "corner", "ard",
+  "zaafaran", "elie", "saab", "narciso", "rodriguez", "francis", "kurkdjian",
+  "by", "kilian", "acqua", "di", "parma",
 ]);
 
 /** A size span in the title ("100 ml", "1.7 oz", "3.4fl oz"). */
