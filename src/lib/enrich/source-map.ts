@@ -764,6 +764,7 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     pharmacy: "broad",
   },
   lulu: {
+    "health monitors": "medical-devices",
     "home baking and sweeteners": "pantry",
     "cooking dining": "kitchen-dining",
     "baby food drinks": "broad",
@@ -775,6 +776,11 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "rice cooker": "kitchen-appliances",
   },
   boutiqaat: {
+    "coffee makers grinders": "kitchen-appliances",
+    "kitchen accessories": "kitchen-dining",
+    "beach essentials": "sports",
+    "serving trays": "kitchen-dining",
+    "pajama sets": "fashion-women",
     "ballerinas": "shoes",
     "heaters fans": "appliances",
     "bangles cuff": "watches-jewellery",
@@ -843,6 +849,7 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "peripherals w g": "broad",
   },
   xcite: {
+    "personal": "personal-care",
     "costumes dress up": "toys-games",
     "decorative accessories": "home-decor",
     "baby toddler": "toys-games",
@@ -895,6 +902,7 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   },
   "home-centre": {
     "kids school essentials stationery": "broad",
+    "home fitness functional yoga": "sports",
   },
   "ace-hardware": {
     "miscellaneous kitchen utensils and gadgets": "kitchen-dining",
@@ -922,9 +930,13 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   },
   "ikea-kw": {
     "usb chargers": "electronics-accessories",
+    "accessories for extractor hoods": "kitchen-appliances",
   },
   zayoom: {
     "travel essential": "bags",
+  },
+  quadra: {
+    "figure": "toys-games",
   },
   aivi: {
     travel: "broad",
