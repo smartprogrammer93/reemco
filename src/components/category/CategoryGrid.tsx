@@ -59,6 +59,7 @@ export function CategoryGrid({
               href={localeHref(locale, card.href)}
               brand={card.brand}
               variant={[card.storage, card.color].filter(Boolean).join(" · ") || undefined}
+              variantCount={card.variantCount}
               title={card.title}
               price={card.price}
               was={card.was}

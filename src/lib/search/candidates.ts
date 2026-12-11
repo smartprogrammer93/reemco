@@ -46,6 +46,8 @@ export interface CandidateRow {
   brand: string | null;
   category_slug: string | null;
   family_id: string | null;
+  family_key: string | null;
+  axes: Record<string, string | boolean> | null;
   popularity: number | string;
   attributes: Record<string, string> | null;
   fts_rank: number | string;
@@ -54,7 +56,7 @@ export interface CandidateRow {
 }
 
 const CANDIDATE_COLUMNS = `p.id, p.slug, p.title_en, coalesce(p.display_title, p.title_en) as display_title, p.accessory, p.bundle, p.title_ar, p.brand,
-            c.slug as category_slug, p.family_id, p.popularity, p.attributes`;
+            c.slug as category_slug, p.family_id, p.family_key, p.axes, p.popularity, p.attributes`;
 
 const KUWAIT_RETAILER = `r.enabled and r.country = 'KW' and r.currency = 'KWD'`;
 

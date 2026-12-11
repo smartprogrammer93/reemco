@@ -468,7 +468,7 @@ function toCard(
   const product = lead.product;
   const fields = canonicalFields(product.title);
   const storage = new Set<string>();
-  const colors = new Set<string>();
+  const colors = new Set<string>(product.colourOptions ?? []);
   for (const member of group.members) {
     const f = canonicalFields(member.product.title);
     if (f.storage) storage.add(f.storage);
@@ -573,7 +573,9 @@ function toCard(
     ...(catalog && claimedWas !== undefined ? { was: claimedWas } : {}),
     stores,
     storeCount,
-    variantCount: storage.size + colors.size > 1 ? Math.max(storage.size, colors.size) : undefined,
+    variantCount:
+      product.variantCount ??
+      (storage.size + colors.size > 1 ? Math.max(storage.size, colors.size) : undefined),
     variantLabel: variantLabelOf(storage, colors, locale),
     outOfStock: anyOutOfStock,
     official: hasOfficial,

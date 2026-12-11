@@ -4,17 +4,86 @@
  *
  * A family head is a product with `family_id` null; its variants are product
  * rows whose `family_id` points at the head. A variant page resolves the same
- * root, so both spellings of the family return the same set. A product with no
- * family rows returns just itself, and the page hides the picker.
+ * root, so both spellings of the family return the same set.
+ *
+ * The matcher leaves `family_id` null on many rows, including the cheapest
+ * colour of a model. Those rows resolve their siblings through the normalised
+ * `family_key` instead, so the cheapest colour's page still switches colours.
+ * Every candidate is filtered by the title's model signature, so a bad family
+ * key ("huawei|watch" holding a GT6 and a Fit 4) cannot add another model to
+ * the picker.
+ *
+ * The rows are chosen to cover the picker's axes: the current storage's
+ * colours first, then other storages, so a six-chip picker shows the colours a
+ * shopper came for instead of six arbitrary rows.
  */
 import type { CatalogDb } from "@/lib/catalog/db";
+import { modelSignatureOf } from "@/lib/catalog/colour-variants";
+import { canonicalFields } from "@/lib/collect/canonical-product";
+import { normalizeStorage } from "@/lib/product/variant-options";
 
 /** The most variants a single picker will paint. */
 export const MAX_FAMILY_VARIANTS = 6;
 
+/** Rows read before the picker's six are chosen. */
+const CANDIDATE_LIMIT = 40;
+
 export interface FamilyVariantRow {
   id: string;
   slug: string;
+}
+
+interface CandidateRow extends FamilyVariantRow {
+  title_en: string;
+}
+
+/** "bundle apple|iphone17 pro" → "iphone17 pro", so the family spellings meet. */
+function familyNormSql(column: string): string {
+  return `regexp_replace(regexp_replace(lower(coalesce(${column}, '')), '^bundle ', ''), '^[a-z0-9]+\\|', '')`;
+}
+
+/**
+ * Pick the siblings the picker shows: same-storage colours first, then other
+ * storages, then the rest. Greedy and deterministic (id order on ties).
+ */
+function pickVariants(
+  current: CandidateRow,
+  candidates: readonly CandidateRow[],
+  limit: number,
+): FamilyVariantRow[] {
+  const fields = canonicalFields(current.title_en);
+  const currentStorage = normalizeStorage(fields.storage) ?? "";
+  const seenColours = new Set<string>(fields.color ? [fields.color] : []);
+  const seenStorages = new Set<string>(currentStorage ? [currentStorage] : []);
+  const rest = candidates.filter((row) => row.id !== current.id);
+  const chosen: CandidateRow[] = [];
+  while (chosen.length < Math.max(limit - 1, 0) && chosen.length < rest.length) {
+    let bestIndex = -1;
+    let bestScore = -1;
+    for (let index = 0; index < rest.length; index += 1) {
+      const row = rest[index];
+      if (chosen.includes(row)) continue;
+      const candidate = canonicalFields(row.title_en);
+      const storage = normalizeStorage(candidate.storage) ?? "";
+      const colour = candidate.color;
+      const score =
+        (currentStorage !== "" && storage === currentStorage ? 2 : 0) +
+        (colour !== "" && !seenColours.has(colour) ? 2 : 0) +
+        (storage !== "" && !seenStorages.has(storage) ? 1 : 0);
+      if (score > bestScore) {
+        bestScore = score;
+        bestIndex = index;
+      }
+    }
+    if (bestIndex < 0) break;
+    const row = rest[bestIndex];
+    chosen.push(row);
+    const candidate = canonicalFields(row.title_en);
+    if (candidate.color) seenColours.add(candidate.color);
+    const storage = normalizeStorage(candidate.storage) ?? "";
+    if (storage) seenStorages.add(storage);
+  }
+  return [current, ...chosen].slice(0, Math.max(limit, 1)).map(({ id, slug }) => ({ id, slug }));
 }
 
 /** Family rows (head + variants) for one product id, bounded. */
@@ -23,22 +92,56 @@ export async function readFamilyVariantRows(
   productId: string,
   limit = MAX_FAMILY_VARIANTS,
 ): Promise<FamilyVariantRow[]> {
-  const { rows } = await db.query<FamilyVariantRow>(
-    `with root as (
-       select coalesce(family_id, id) as family_root
+  const bounded = Math.min(Math.max(limit, 1), MAX_FAMILY_VARIANTS);
+  const current = await db.query<CandidateRow & { family_id: string | null; family_key: string | null }>(
+    `select id, slug, coalesce(display_title, title_en) as title_en, family_id, family_key
+       from products
+      where id = $1::uuid and status <> 'archived'`,
+    [productId],
+  );
+  const row = current.rows[0];
+  if (!row) return [];
+  if (row.family_id) {
+    const { rows } = await db.query<CandidateRow>(
+      `select p.id, p.slug, coalesce(p.display_title, p.title_en) as title_en
+         from products p
+        where p.status = 'active'
+          and (p.id = $1::uuid or p.family_id = $1::uuid)
+        order by p.id
+        limit $2`,
+      [row.family_id, CANDIDATE_LIMIT],
+    );
+    const signature = modelSignatureOf(row.title_en);
+    const sameModel = rows.filter(
+      (candidate) =>
+        candidate.id === productId || modelSignatureOf(candidate.title_en) === signature,
+    );
+    return pickVariants(row, sameModel, bounded);
+  }
+  const { rows } = await db.query<CandidateRow>(
+    `with current as (
+       select id, ${familyNormSql("family_key")} as family_norm
          from products
-        where id = $1::uuid and status <> 'archived'
+        where id = $1::uuid
      )
-     select p.id, p.slug
+     select p.id, p.slug, coalesce(p.display_title, p.title_en) as title_en
        from products p
-       join root r on true
+       cross join current c
       where p.status = 'active'
-        and (p.id = r.family_root or p.family_id = r.family_root)
+        and (
+          p.id = c.id
+          or p.family_id = c.id
+          or (c.family_norm <> '' and ${familyNormSql("p.family_key")} = c.family_norm)
+        )
       order by p.id
       limit $2`,
-    [productId, Math.min(Math.max(limit, 1), MAX_FAMILY_VARIANTS)],
+    [productId, CANDIDATE_LIMIT],
   );
-  return rows;
+  const signature = modelSignatureOf(row.title_en);
+  const sameModel = rows.filter(
+    (candidate) => candidate.id === productId || modelSignatureOf(candidate.title_en) === signature,
+  );
+  return pickVariants(row, sameModel, bounded);
 }
 
 export interface FamilyVariantSummaryRow {

@@ -64,6 +64,10 @@ export interface CategoryCard {
   deliveryToday: boolean;
   storage?: string;
   color?: string;
+  /** Every colour the one card groups (REEA-1913), for the card hint and the
+   *  colour facet; absent when the card is one colour. */
+  variantCount?: number;
+  colorOptions?: string[];
   brand: string;
   /** An accessory of the category's device (a phone case on the phones
    *  shelf): labelled and ranked below the devices. */
@@ -342,6 +346,8 @@ export function toCard(product: CategoryProduct, locale: Locale): CategoryCard {
     deliveryToday: product.deliveryToday === true,
     storage: fields.storage || undefined,
     color: fields.color || undefined,
+    ...(product.variantCount !== undefined ? { variantCount: product.variantCount } : {}),
+    ...(product.colourOptions !== undefined ? { colorOptions: product.colourOptions } : {}),
     brand: product.brand?.trim() || fields.brand || "",
     ...(isAccessoryProduct(product.titleEn) ? { accessory: true } : {}),
     ...(listingKindOf(product.titleEn, product.titleAr) !== "new"
@@ -359,7 +365,10 @@ function matchesFacet(row: CategoryFilterRow, id: string, value: string): boolea
     case "storage":
       return row.storage === value;
     case "color":
-      return colourKey(row.color ?? "") === colourKey(value);
+      return (
+        colourKey(row.color ?? "") === colourKey(value) ||
+        (row.colorOptions?.some((token) => colourKey(token) === colourKey(value)) ?? false)
+      );
     case "instock":
       return value === "in";
     case "warranty":
@@ -470,8 +479,10 @@ export function buildFacets(
     if (row.storage) storages.set(row.storage, (storages.get(row.storage) ?? 0) + 1);
   }
   for (const row of others("color")) {
-    const key = colourKey(row.color ?? "");
-    if (key) colourKeys.add(key);
+    for (const value of row.colorOptions ?? (row.color ? [row.color] : [])) {
+      const key = colourKey(value);
+      if (key) colourKeys.add(key);
+    }
   }
   if (storages.size > 1) {
     facets.push({
