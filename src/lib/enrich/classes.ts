@@ -173,7 +173,7 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
   {
     slug: "makeup",
     pattern: /\b(lipsticks?|lip gloss|lip glazes?|lip glaze oil|lip oils?|lip balms?|lip colou?rs?|face powder|compact powder|loose powder|pressed powder|setting powder|powder foundation|powder blush|nail polish|nail polish removers?|bronzers?|kajal|lip liners?|lip pencils?|mascara|foundation|eyeshadow|eye shadows?|eyeliner|kohl|blush|concealer|highlighter|makeup|make-up|palettes?)\b|مكياج/i,
-    exclude: /\b(highlighter pens?|stick pens?|pen highlighters?|nail polish removers? spray|washing powders?|powder detergents?|protein powders?|baking powders?|cocoa powders?|chilli powders?|milk powders?|curry powders?|spice powders?|drinking powders?|drink powders?)\b/i,
+    exclude: /\b(highlighter pens?|stick pens?|pen highlighters?|textliner|chisel tip|markers?|nail polish removers? spray|washing powders?|powder detergents?|protein powders?|baking powders?|cocoa powders?|chilli powders?|milk powders?|curry powders?|spice powders?|drinking powders?|drink powders?)\b/i,
   },
   {
     slug: "personal-care",

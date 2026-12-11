@@ -800,6 +800,7 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   },
   boutiqaat: {
     "cardigans sweaters": "fashion-women",
+    "costumes dress up": "toys-games",
     "skirts": "fashion-women",
     "mom baby": "mother-baby",
     "anklets": "watches-jewellery",
@@ -970,6 +971,7 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     fabrics: "home",
   },
   "home-centre": {
+    "costumes": "toys-games",
     "kids schoolessentials schoolbags": "bags",
     "household homefragrance airrevitalisersandhumidifiers": "appliances",
     "household general accessories electronics": "appliances",
