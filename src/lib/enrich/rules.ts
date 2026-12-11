@@ -362,9 +362,10 @@ export function isAccessoryForCategory(title: string, category: CategoryDecision
 
 /** Words that mark a company/distributor/store name rather than a product
  *  brand. "Trading", "Est.", "W.L.L", "General Trading", "Brothers" are the
- *  Kuwaiti distributor shapes measured in the catalog. */
+ *  Kuwaiti distributor shapes measured in the catalog; "Consignment",
+ *  "Credit" and "Services" are the supplier shapes measured in the catalog. */
 const SELLER_WORDS =
-  /\b(trading|est|estab|establishment|est\.|co|company|llc|l\.l\.c|ltd|limited|pty|w\.l\.l|group|general trading|imports?|exports?|agencies|agency|brothers|sons|industries|industrial|enterprises?|stores?|markets?|supermarket|hypermarket|distribution|distributors?|holding|investment)\b/i;
+  /\b(trading|est|estab|establishment|est\.|co|company|llc|l\.l\.c|ltd|limited|pty|w\.l\.l|group|general trading|imports?|exports?|agencies|agency|brothers|sons|industries|industrial|enterprises?|stores?|markets?|supermarket|hypermarket|distribution|distributors?|holding|investment|consignment|credit|services)\b/i;
 
 /** A brand field that holds an aisle word or a house label rather than a brand
  *  ("Telecom" is Best's aisle; "Essentials" is a store label). */
@@ -437,6 +438,30 @@ function brandInTitle(title: string): string | null {
   return null;
 }
 
+/** Leading title words that describe the product, not the brand ("Premium
+ *  Outdoor Foldable Chair" is not made by Premium). */
+const GENERIC_LEAD_WORDS = new Set([
+  "premium", "new", "original", "genuine", "authentic", "wireless", "portable",
+  "universal", "rechargeable", "adjustable", "foldable", "waterproof", "silicone",
+  "stainless", "plastic", "digital", "electric", "smart", "mini", "ultra", "pro",
+  "max", "plus", "the", "for", "with", "set", "pack", "multi", "heavy", "duty",
+  "assorted", "classic", "luxury", "soft", "hard", "clear", "large", "small",
+  "medium", "double", "single", "cotton", "leather", "metal", "wooden", "glass",
+  "ceramic", "paper", "disposable", "reusable", "kitchen", "home", "office",
+  "baby", "kids", "men", "women", "unisex", "sport", "sports", "outdoor",
+  "indoor", "travel", "gaming", "led", "usb", "type",
+]);
+
+/** The brand a seller-named row's title starts with ("Momax 1-Power…"), or
+ *  null when the lead word describes the product. */
+function leadTitleBrand(title: string): string | null {
+  const token = title.trim().split(/\s+/)[0] ?? "";
+  const clean = token.replace(/[^A-Za-z0-9&+.-]+$/g, "");
+  if (clean.length < 3 || !/^[A-Za-z]/.test(clean)) return null;
+  if (GENERIC_LEAD_WORDS.has(clean.toLowerCase())) return null;
+  return clean;
+}
+
 /** Title-case a shouting brand ("AL ANDALUS" → "Al Andalus"); a known brand
  *  keeps its curated spelling. */
 function brandCasing(value: string): string {
@@ -490,6 +515,14 @@ export function resolveProductBrand(input: {
   }
   if (fieldIsReal) {
     return { brand: brandCasing(field), source: "retailer_field" };
+  }
+
+  // The field named the seller, not the product: take the title's lead word
+  // when it is a brand, so a consignment row shows "Momax", not "Al Nahar
+  // Plus (Consignment)".
+  if (field !== "") {
+    const lead = leadTitleBrand(input.title);
+    if (lead) return { brand: brandCasing(lead), source: "title" };
   }
 
   const gtin = (input.gtin ?? "").replace(/\D/g, "");
