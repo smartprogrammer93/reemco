@@ -799,6 +799,7 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "rice cooker": "kitchen-appliances",
   },
   boutiqaat: {
+    "cardigans sweaters": "fashion-women",
     "skirts": "fashion-women",
     "mom baby": "mother-baby",
     "anklets": "watches-jewellery",
