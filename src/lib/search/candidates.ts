@@ -127,7 +127,11 @@ export async function exactCandidateRows(
   const identityParam = identityIds.length > 0 ? bind(identityIds) : "";
   const identity = identityIds.length > 0 ? `p.id = any(${identityParam}::uuid[])` : "false";
   const brandParam = bind(brandFilter);
-  const brandGuard = `(${brandParam}::text is null or lower(p.brand) = lower(${brandParam}) or lower(p.brand) like lower(${brandParam}) || ' %')`;
+  // A null catalog brand is unknown, not another brand: the candidate already
+  // carries the query's brand token in its title or attributes (the tsquery
+  // requires it), so an MSI product whose brand field the ingester left empty
+  // must not disappear from an "MSI HS01" query.
+  const brandGuard = `(${brandParam}::text is null or p.brand is null or lower(p.brand) = lower(${brandParam}) or lower(p.brand) like lower(${brandParam}) || ' %')`;
   const deptParam = department === null ? "" : bind(department);
   const { rows } = await db.query<CandidateRow>(
     `select ${CANDIDATE_COLUMNS},
@@ -164,7 +168,11 @@ export async function trigramCandidateRows(
   };
   const textParam = bind(query.normalized);
   const brandParam = bind(brandFilter);
-  const brandGuard = `(${brandParam}::text is null or lower(p.brand) = lower(${brandParam}) or lower(p.brand) like lower(${brandParam}) || ' %')`;
+  // A null catalog brand is unknown, not another brand: the candidate already
+  // carries the query's brand token in its title or attributes (the tsquery
+  // requires it), so an MSI product whose brand field the ingester left empty
+  // must not disappear from an "MSI HS01" query.
+  const brandGuard = `(${brandParam}::text is null or p.brand is null or lower(p.brand) = lower(${brandParam}) or lower(p.brand) like lower(${brandParam}) || ' %')`;
   const deptParam = department === null ? "" : bind(department);
   const { rows } = await db.query<CandidateRow>(
     `select ${CANDIDATE_COLUMNS},
@@ -221,7 +229,11 @@ export async function legacyCandidateRows(
   const identityParam = identityIds.length > 0 ? bind(identityIds) : "";
   const identity = identityIds.length > 0 ? `p.id = any(${identityParam}::uuid[])` : "false";
   const brandParam = bind(brandFilter);
-  const brandGuard = `(${brandParam}::text is null or lower(p.brand) = lower(${brandParam}) or lower(p.brand) like lower(${brandParam}) || ' %')`;
+  // A null catalog brand is unknown, not another brand: the candidate already
+  // carries the query's brand token in its title or attributes (the tsquery
+  // requires it), so an MSI product whose brand field the ingester left empty
+  // must not disappear from an "MSI HS01" query.
+  const brandGuard = `(${brandParam}::text is null or p.brand is null or lower(p.brand) = lower(${brandParam}) or lower(p.brand) like lower(${brandParam}) || ' %')`;
   const deptParam = department === null ? "" : bind(department);
   const { rows } = await db.query<CandidateRow>(
     `select ${CANDIDATE_COLUMNS},
