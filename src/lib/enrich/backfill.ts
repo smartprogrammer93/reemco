@@ -10,8 +10,7 @@
  */
 import type { CatalogDb } from "@/lib/catalog/db";
 import { ENRICHMENT_VERSION } from "./taxonomy";
-import { storeDecision } from "./source-map";
-import { enrichItem } from "./rules";
+import { decideProduct, offerPathVote } from "./eval";
 import { decisionKey, type CategoryClassifier } from "./llm";
 
 export interface BackfillOptions {
@@ -51,39 +50,6 @@ interface PendingRow {
   latest_path: string | null;
   latest_retailer: string | null;
   gtin: string | null;
-}
-
-/**
- * The store offer whose path wins the product's department: a weighted vote
- * over every offer (a specific leaf weighs 3, a bucket 1, a store default 0.5),
- * the title's strong class breaking a tie. Deterministic by retailer and path,
- * so two runs on the same offers cannot flip the department.
- */
-function chooseOfferPath(pairs: { retailer: string; path: string }[] | null): {
-  retailer: string | null;
-  path: string | null;
-} {
-  if (!pairs || pairs.length === 0) return { retailer: null, path: null };
-  const weights = new Map<string, { department: string; weight: number; retailer: string; path: string }>();
-  for (const pair of pairs) {
-    const decision = storeDecision(pair.retailer, pair.path);
-    if (!decision) continue;
-    const weight = decision.broad ? 1 : decision.fromDefault ? 0.5 : 3;
-    const key = `${decision.department}|${pair.retailer}|${pair.path}`;
-    const current = weights.get(key);
-    weights.set(key, {
-      department: decision.department,
-      weight: (current?.weight ?? 0) + weight,
-      retailer: pair.retailer,
-      path: pair.path,
-    });
-  }
-  const ranked = [...weights.values()].sort((a, b) => {
-    if (b.weight !== a.weight) return b.weight - a.weight;
-    if (a.retailer !== b.retailer) return a.retailer.localeCompare(b.retailer);
-    return a.path.localeCompare(b.path);
-  });
-  return { retailer: ranked[0]?.retailer ?? null, path: ranked[0]?.path ?? null };
 }
 
 interface OtherRow {
@@ -302,29 +268,27 @@ async function runRulesPass(
     if (rows.length === 0) return;
     const decided = rows.map((row) => {
       // The majority of the product's offers decides the path (review finding
-      // 5), not the newest one.
-      const chosen = chooseOfferPath(row.source_pairs);
-      const retailerSlug = chosen.retailer ?? row.latest_retailer;
-      const sourceCategory = chosen.path ?? row.latest_path;
-      const enrichment = enrichItem({
+      // 5), not the newest one. decideProduct is the same function the offline
+      // evaluator runs over the snapshot.
+      const decision = decideProduct({
         title: row.title_en,
         brandField: row.brand,
         gtin: row.gtin,
-        retailerSlug,
-        retailerName: retailerSlug,
-        sourceCategory,
+        sourcePairs: row.source_pairs,
+        latestPath: row.latest_path,
+        latestRetailer: row.latest_retailer,
       });
-      if (enrichment.category === "other") result.other += 1;
+      if (decision.category === null) result.other += 1;
       else result.categorised += 1;
       return {
         id: row.id,
-        displayTitle: enrichment.displayTitle,
-        category: enrichment.category === "other" ? "" : enrichment.category,
-        categorySource: enrichment.categorySource,
-        sourceCategory,
-        accessory: enrichment.accessory,
-        brand: enrichment.brand,
-        brandSource: enrichment.brandSource,
+        displayTitle: decision.displayTitle,
+        category: decision.category ?? "",
+        categorySource: decision.source,
+        sourceCategory: decision.path,
+        accessory: decision.accessory,
+        brand: decision.brand,
+        brandSource: decision.brandSource,
         version: ENRICHMENT_VERSION,
       };
     });
