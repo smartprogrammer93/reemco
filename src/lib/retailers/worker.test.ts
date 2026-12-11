@@ -31,6 +31,35 @@ function fixture(name: string): unknown {
   return JSON.parse(readFileSync(join(process.cwd(), "src/lib/retailers/blink/fixtures", name), "utf8"));
 }
 
+/**
+ * A manual clock for the sweep watchdog: a test advances simulated time so a
+ * ten-minute stall is proven without waiting ten real minutes.
+ */
+function manualClock() {
+  let now = 0;
+  let sequence = 0;
+  const timers = new Map<number, { at: number; fire: () => void }>();
+  return {
+    setTimeout(fire: () => void, ms: number) {
+      sequence += 1;
+      timers.set(sequence, { at: now + ms, fire });
+      return sequence;
+    },
+    clearTimeout(handle: unknown) {
+      timers.delete(handle as number);
+    },
+    advance(ms: number) {
+      now += ms;
+      for (const [id, timer] of [...timers]) {
+        if (timer.at <= now) {
+          timers.delete(id);
+          timer.fire();
+        }
+      }
+    },
+  };
+}
+
 /** One listing item a fake paged source yields. */
 function rawProduct(externalId: string): RawProduct {
   return {
@@ -734,5 +763,90 @@ describe("ingest worker", () => {
     expect(run.rows[0].status).toBe("partial");
     expect(run.rows[0].notes).toContain("worker restart");
     expect(run.rows[0].finished_at).not.toBeNull();
+  });
+
+  it("keeps a sweep that yields past the old 15-minute cap running to the end", async () => {
+    // A manual clock: the sweep is slow but every item it stores re-arms the
+    // watchdog, so a 60-minute sweep is progress, not a stall.
+    const clock = manualClock();
+    const source: RetailerSource = {
+      ...blinkSource,
+      async *listProducts() {
+        for (let index = 0; index < 12; index += 1) {
+          yield rawProduct(`slow-${index}`);
+          clock.advance(5 * 60 * 1000);
+        }
+      },
+    };
+    await enqueueDueJobs(db, { now: new Date("2026-12-06T09:00:00Z") });
+    const outcomes = await runDueJobs(db, [source], {
+      maxJobs: 1,
+      sweepWatchdog: { clock },
+    });
+    expect(outcomes[0]?.status).toBe("ok");
+    expect(outcomes[0]?.counters.itemsSeen).toBe(12);
+    expect(outcomes[0]?.counters.offersUpserted).toBe(12);
+    const run = await db.query<{ status: string; notes: string | null }>(
+      "select status, notes from ingest_runs",
+    );
+    expect(run.rows[0].status).toBe("ok");
+    expect(run.rows[0].notes).toBeNull();
+  });
+
+  it("fails a stalled sweep as sweep_stalled and resumes it from the saved cursor", async () => {
+    const clock = manualClock();
+    let stalledOnce = false;
+    const pages: RawProduct[][] = [
+      [rawProduct("page-1-a"), rawProduct("page-1-b"), rawProduct("page-1-c")],
+      [rawProduct("page-2-a"), rawProduct("page-2-b")],
+    ];
+    const source: RetailerSource = {
+      ...blinkSource,
+      async *listProducts(ctx) {
+        const saved = ctx.cursor as { page?: unknown } | undefined;
+        const start = typeof saved?.page === "number" && saved.page >= 1 ? Math.floor(saved.page) : 1;
+        for (let page = start; page <= pages.length; page += 1) {
+          for (const item of pages[page - 1]!) yield item;
+          await ctx.saveCursor?.({ page: page + 1 });
+          // The store stops answering: no response and no stored item for
+          // eleven minutes. The watchdog aborts instead of parking the slot.
+          if (page === 1 && !stalledOnce) {
+            stalledOnce = true;
+            clock.advance(11 * 60 * 1000);
+          }
+        }
+      },
+    };
+    await enqueueDueJobs(db, { now: new Date("2026-12-06T09:00:00Z") });
+    const first = await runDueJobs(db, [source], {
+      maxJobs: 1,
+      maxJobAttempts: 3,
+      sweepWatchdog: { clock },
+    });
+    expect(first[0]?.status).toBe("failed");
+    expect(first[0]?.blocked403).toBe(false);
+    const run = await db.query<{ status: string; notes: string | null }>(
+      "select status, notes from ingest_runs",
+    );
+    expect(run.rows[0].status).toBe("failed");
+    expect(run.rows[0].notes).toContain("sweep_stalled");
+    // The job is requeued with the cursor the sweep saved, never marked done.
+    const job = await db.query<{ status: string; cursor: { page?: number } | null; attempts: number }>(
+      "select status, cursor, attempts from ingest_jobs",
+    );
+    expect(job.rows[0].status).toBe("queued");
+    expect(job.rows[0].cursor).toEqual({ page: 2 });
+    expect(job.rows[0].attempts).toBe(1);
+
+    // The next attempt resumes at page 2 and completes the shelf. The failed
+    // job was requeued with the retry delay, so claim it after that delay.
+    const second = await runDueJobs(db, [source], {
+      maxJobs: 1,
+      sweepWatchdog: { clock },
+      now: () => new Date(Date.now() + 10 * 60 * 1000),
+    });
+    expect(second[0]?.status).toBe("ok");
+    expect(second[0]?.counters.itemsSeen).toBe(2);
+    expect((await db.query("select 1 from offers")).rows).toHaveLength(5);
   });
 });
