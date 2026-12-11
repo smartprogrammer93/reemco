@@ -439,7 +439,7 @@ async function loadDepartmentSummaries(
   }>(
     `select d.slug, d.name_en, d.name_ar,
             count(*)::int as product_count,
-            count(*) filter (where s.store_count >= 2)::int as multi_store_count
+            count(*) filter (where s.fresh_store_count >= 2)::int as multi_store_count
        from products p
        join categories d on d.id = p.department_id
        join product_stats s on s.product_id = p.id
