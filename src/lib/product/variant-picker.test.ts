@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { variantAxesOf } from "@/lib/product/variant-options";
 import { foldColourKey, pickerTargetFor, valuesOf, type PickerVariant } from "@/lib/product/variant-picker";
 
 /**
@@ -99,5 +100,58 @@ describe("variant picker targets", () => {
     expect(foldColourKey("Deep Blue")).toBe("blue");
     expect(valuesOf([orange, silverPlain], "colour")).toEqual(["orange", "silver"]);
     expect(valuesOf([orange, silverPlain], "storage")).toEqual(["256 GB"]);
+  });
+});
+
+/**
+ * REEA-1929 — the Moto G77 family, from the catalog rows as production had
+ * them. Every row is 8 GB RAM / 256 GB storage. The old title read took the
+ * first capacity token (the RAM), so the 6.78-inch Black Olive row showed an
+ * "8 GB" storage chip and the Black chip on the Green 256 GB page skipped it
+ * for the pricier Black row.
+ */
+describe("Moto G77 storage and colour chips", () => {
+  const green = variant({
+    id: "green",
+    slug: "motorola-moto-g77-256gb-8gb-ram-5g-green-g77-5g-8-256-b3e3960c",
+    axes: variantAxesOf(
+      { "Storage Capacity": "256 GB", Ram: "8 GB", Color: "Green" },
+      "MOTOROLA MOTO G77 256GB 8GB RAM 5G GREEN G77 5G+ 8+256",
+    ),
+    bestTotalKwd: "79.900",
+  });
+  const blackExpensive = variant({
+    id: "black-79900",
+    slug: "motorola-moto-g77-256gb-8gb-ram-5g-black-g77-5g-8-256-c61d3305",
+    axes: variantAxesOf(
+      { "Storage Capacity": "256 GB", Ram: "8 GB", Color: "Black" },
+      "MOTOROLA MOTO G77 256GB 8GB RAM 5G BLACK G77 5G+ 8+256",
+    ),
+    bestTotalKwd: "79.900",
+  });
+  const blackOlive = variant({
+    id: "black-olive-72900",
+    slug: "motorola-moto-g77-8gb-256gb-6-78-5g-pantone-black-olive-mobile-b18731d4",
+    axes: variantAxesOf(
+      null,
+      'Motorola Moto G77 - 8GB / 256GB / 6.78" / 5G / Pantone Black Olive - Mobile',
+    ),
+    bestTotalKwd: "72.900",
+  });
+
+  it("shows one 256 GB storage chip, never the 8 GB RAM", () => {
+    expect(valuesOf([green, blackExpensive, blackOlive], "storage")).toEqual(["256 GB"]);
+    expect(blackOlive.axes.storage).toBe("256 GB");
+  });
+
+  it("opens the cheapest live Black 256 GB row, not the pricier one", () => {
+    const target = pickerTargetFor(
+      [green, blackExpensive, blackOlive],
+      { storage: "256 GB", colour: "green" },
+      "colour",
+      "black",
+    );
+    expect(target?.id).toBe("black-olive-72900");
+    expect(target?.bestTotalKwd).toBe("72.900");
   });
 });
