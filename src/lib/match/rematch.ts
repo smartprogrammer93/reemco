@@ -201,7 +201,7 @@ async function counts(db: CatalogDb): Promise<CatalogCounts> {
 
 /** The variant axes one product may hold only one stated value of. */
 const AXIS_KEYS = [
-  "capacity", "storage", "model", "screen", "pack", "bundle", "job", "count",
+  "capacity", "storage", "model", "screen", "pack", "size", "bundle", "job", "count",
   "vendor", "stage", "connectivity", "edition", "shade", "family", "form",
   "connector", "network", "os", "cpu", "generation", "set", "denomination",
 ] as const;
