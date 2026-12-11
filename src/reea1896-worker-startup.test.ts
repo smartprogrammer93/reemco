@@ -48,8 +48,14 @@ describe("ingest worker startup", () => {
     const started = worker.indexOf('log("worker-started"');
     expect(started).toBeGreaterThan(-1);
     expect(started).toBeLessThan(worker.indexOf(QUEUE_START));
-    // The matcher and the integrity repair must not overtake the backfills.
-    expect(between("const rematchTask", "const fetchers")).toContain("await catalogTask;");
+  });
+
+  it("starts the matcher rebuild beside the backfills, not behind them", () => {
+    // The rebuild reads only stored payloads, identities and aliases, so the
+    // commercial/price backfills are not a prerequisite. Awaiting them starved
+    // the pass: the backfills scan ~370k offers, and a deploy restarted the
+    // worker before the rebuild reached its first chunk.
+    expect(between("const rematchTask", "const fetchers")).not.toContain("await catalogTask;");
   });
 
   it("keeps the one-shot modes on the old ordering", () => {
