@@ -100,7 +100,7 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
     slug: "gaming",
     pattern: /\b(playstation|ps[45]|xbox|nintendo|switch|gaming|consoles?|controllers?|gamepads?|board games?|chess|monopoly|steam deck|(?:case|pc|cooling|rgb|\d{2,3}\s?mm)\s?fans?)\b|بلايستيشن|قيمنق/i,
     exclude:
-      /\b(gaming chairs?|gaming desks?|gaming mobiles?|gaming phones?|cables?|light switches?|wall switches?|switch plates?|switch covers?|console tables?|console units?|tv consoles?|media consoles?)\b/i,
+      /\b(gaming chairs?|gaming desks?|gaming mobiles?|gaming phones?|cables?|light switches?|wall switches?|switch plates?|switch covers?|console tables?|console units?|tv consoles?|media consoles?|mixers?|audio mixers?)\b/i,
   },
   {
     slug: "electronics-accessories",
