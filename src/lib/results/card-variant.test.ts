@@ -131,6 +131,30 @@ describe("disambiguateCardTitles", () => {
     expect(resolved.get("5g")?.variantChip).toBe("Cosmic Orange · 5G");
   });
 
+  it("never appends a unit or boolean from a space-separated title", () => {
+    const resolved = disambiguateCardTitles([
+      {
+        id: "space",
+        title: "Apple iPhone 17 Pro Max 1 TB",
+        rawTitle:
+          "Apple iPhone 17 Pro Max 6.9 Inch 1 TB 5G Cosmic Orange 6.9 inches Yes",
+      },
+      {
+        id: "slash",
+        title: "Apple iPhone 17 Pro Max 1 TB",
+        rawTitle:
+          "Apple iPhone 17 Pro Max - 1 TB / Cosmic Orange / Nano Physical SIM + E-Sim",
+      },
+    ]);
+    // The space-separated row's own colour window wins, not its "inches Yes"
+    // tail; both rows still stay distinguishable.
+    const spaceChip = resolved.get("space")?.variantChip;
+    expect(spaceChip).toContain("Cosmic Orange");
+    expect(spaceChip).not.toMatch(/inches|Yes/i);
+    expect(resolved.get("slash")?.variantChip).not.toBe(spaceChip);
+    expect(new Set([...resolved.values()].map((entry) => entry.title)).size).toBe(2);
+  });
+
   it("reads the colour from a space-separated attribute list", () => {
     const resolved = disambiguateCardTitles([
       {
