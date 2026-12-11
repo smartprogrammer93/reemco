@@ -146,9 +146,13 @@ There is exactly one deploy path: push to `main` and let
    `/d/electronics/phones`, `/results?q=iphone` and a seeded product page **as
    served** at 375 px. Measured with the committed gate catalog on 2026-12-10:
    233,022 / 98,100 / 108,797 / 157,459 / 104,891 bytes; the published budgets
-   are 244,000 bytes for home, 106,000 bytes for a department, 116,000 bytes
+   are 252,000 bytes for home, 115,000 bytes for a department, 124,000 bytes
    for a category, 176,000 bytes for search and 115,000 bytes for a product
-   page (~10 % headroom). The department page grew when it started painting the
+   page (~10 % headroom). The 2026-12-11 change that serialises the
+   client-read strings (one locale, 204 keys, 7.7 KB) into the RSC payload
+   instead of shipping both dictionaries in the shared JS chunk moved those
+   bytes from the bundle into the document; these budgets carry that shift,
+   and the JS chunk no longer carries the Arabic table. The department page grew when it started painting the
    home product card with real photos; the product page carries the photo-first
    gallery and compact offers. Before
    this the gate ran with no database, so it measured the empty catalog's

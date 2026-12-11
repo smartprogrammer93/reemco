@@ -108,9 +108,13 @@ export const SURFACES = [
   // gate had no DATABASE_URL); the real home renders 32 catalog cards and
   // measured 221 KB, so it was never a real budget. See README > Deploy gate —
   // page-weight budget.
-  { name: "home", path: "/", budgetBytes: Number(process.env.PAGE_WEIGHT_HOME_BYTES ?? 244_000), jsBudgetBytes: Number(process.env.PAGE_WEIGHT_HOME_JS_BYTES ?? 238_000) },
-  { name: "department", path: "/d/electronics", budgetBytes: Number(process.env.PAGE_WEIGHT_DEPARTMENT_BYTES ?? 106_000), jsBudgetBytes: Number(process.env.PAGE_WEIGHT_DEPARTMENT_JS_BYTES ?? 238_000) },
-  { name: "category", path: "/d/electronics/phones", budgetBytes: Number(process.env.PAGE_WEIGHT_CATEGORY_BYTES ?? 116_000), jsBudgetBytes: Number(process.env.PAGE_WEIGHT_CATEGORY_JS_BYTES ?? 252_000) },
+  // 2026-12-11: the layout now serialises the CLIENT-read strings into the RSC
+// payload (one locale, 204 keys, 7.7 KB) instead of shipping both dictionaries
+// in the JavaScript chunk. That moves bytes from the shared JS bundle into the
+// per-page document, so the document budgets below carry that 7.7 KB back.
+  { name: "home", path: "/", budgetBytes: Number(process.env.PAGE_WEIGHT_HOME_BYTES ?? 252_000), jsBudgetBytes: Number(process.env.PAGE_WEIGHT_HOME_JS_BYTES ?? 238_000) },
+  { name: "department", path: "/d/electronics", budgetBytes: Number(process.env.PAGE_WEIGHT_DEPARTMENT_BYTES ?? 115_000), jsBudgetBytes: Number(process.env.PAGE_WEIGHT_DEPARTMENT_JS_BYTES ?? 238_000) },
+  { name: "category", path: "/d/electronics/phones", budgetBytes: Number(process.env.PAGE_WEIGHT_CATEGORY_BYTES ?? 124_000), jsBudgetBytes: Number(process.env.PAGE_WEIGHT_CATEGORY_JS_BYTES ?? 252_000) },
   { name: "results", path: RESULTS_PATH, budgetBytes: Number(process.env.PAGE_WEIGHT_RESULTS_BYTES ?? 176_000), jsBudgetBytes: Number(process.env.PAGE_WEIGHT_RESULTS_JS_BYTES ?? 278_000) },
   { name: "product", path: "/product/iphone-17-pro-256gb", budgetBytes: Number(process.env.PAGE_WEIGHT_PRODUCT_BYTES ?? 115_000), jsBudgetBytes: Number(process.env.PAGE_WEIGHT_PRODUCT_JS_BYTES ?? 256_000) },
 ];

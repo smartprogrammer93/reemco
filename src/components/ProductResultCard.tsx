@@ -46,7 +46,7 @@ import { displayCardTitle, displayTitleChanged } from "@/lib/display-title";
 import { proxiedImageSrc } from "@/lib/image-proxy";
 import SafeProductImage from "@/components/SafeProductImage";
 import ProductImageFallback from "@/components/ProductImageFallback";
-import { type Locale, type Strings } from "@/lib/i18n";
+import { type Locale } from "@/lib/i18n";
 import { fill } from "@/lib/fill";
 import { clientLocale } from "@/lib/locale-pref";
 import { localeHref } from "@/lib/locale-url";
@@ -63,6 +63,7 @@ import {
 // REEA-1246 — the click carries this card's offer set to the product page.
 import { encodeClickSeed } from "@/lib/pdp-click-seed";
 import { useStrings } from "@/components/StringsProvider";
+import type { ClientStrings } from "@/lib/i18n-client";
 
 /**
  * REEA-963 R1 FR-1 — the query-time sanity verdict helpers. A flagged offer
@@ -86,7 +87,7 @@ function offerFlagged(o: PriceOffer): boolean {
 export { foldRetailerRows };
 
 /** The native title-attribute sentence for a flagged offer's reason. */
-function verifyTitleFor(reason: string | undefined, t: Strings): string {
+function verifyTitleFor(reason: string | undefined, t: ClientStrings): string {
   switch (reason) {
     case "outlier_high":
     case "outlier_low":

@@ -2,7 +2,7 @@
 
 import { createContext, useContext, type ReactNode } from "react";
 import { en } from "@/lib/i18n-en";
-import type { Strings } from "@/lib/i18n";
+import { pickClientStrings, type ClientStrings } from "@/lib/i18n-client";
 
 /**
  * The document's shopper strings.
@@ -18,19 +18,19 @@ import type { Strings } from "@/lib/i18n";
  * component rendered without the provider keeps the strings it had before this
  * change, and no test or error boundary has to know about the provider.
  */
-const StringsContext = createContext<Strings>(en);
+const StringsContext = createContext<ClientStrings>(pickClientStrings(en));
 
 export function StringsProvider({
   strings,
   children,
 }: {
-  strings: Strings;
+  strings: ClientStrings;
   children?: ReactNode;
 }) {
   return <StringsContext.Provider value={strings}>{children}</StringsContext.Provider>;
 }
 
 /** The current document's shopper strings. */
-export function useStrings(): Strings {
+export function useStrings(): ClientStrings {
   return useContext(StringsContext);
 }

@@ -1,6 +1,7 @@
-import { type Locale, type Strings } from "@/lib/i18n";
+import { type Locale } from "@/lib/i18n";
 import type { OfferStatus } from "@/lib/offer-status";
 import { useStrings } from "@/components/StringsProvider";
+import type { ClientStrings } from "@/lib/i18n-client";
 
 /**
  * REEA-1069 — Direction A status system (REEA-1055 spec §3 / token diff §2).
@@ -41,7 +42,7 @@ function StaleIcon() {
   );
 }
 
-export function statusCopy(status: OfferStatus, t: Strings) {
+export function statusCopy(status: OfferStatus, t: ClientStrings) {
   if (status === "verified") {
     return { label: t.statusVerified, tip: t.statusVerifiedTip, cls: "is-verified" };
   }

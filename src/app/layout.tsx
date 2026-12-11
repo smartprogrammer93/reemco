@@ -11,6 +11,7 @@ import { headers } from "next/headers";
 // first and let three surfaces/globals selectors resolve differently.
 import { LocaleProvider } from "@/components/LocaleLink";
 import { StringsProvider } from "@/components/StringsProvider";
+import { pickClientStrings } from "@/lib/i18n-client";
 import SiteHeader from "@/components/chrome/SiteHeader";
 import SiteFooter from "@/components/chrome/SiteFooter";
 import MobileTabBar from "@/components/chrome/MobileTabBar";
@@ -128,7 +129,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="flex min-h-full flex-col">
         <LocaleProvider locale={locale}>
-          <StringsProvider strings={t}>
+          <StringsProvider strings={pickClientStrings(t)}>
         {/* REEA-1350 (Mizan §3.15) — "Skip to results" is the first focusable
             element in the DOM, so keyboard and screen-reader shoppers can jump
             the header/nav without tabbing through it. Off-layout until focused. */}

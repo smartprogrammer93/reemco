@@ -1,9 +1,10 @@
 "use client";
 
 import { rememberShowOutOfStock } from "@/lib/stock";
-import { type Locale, type Strings } from "@/lib/i18n";
+import { type Locale } from "@/lib/i18n";
 import { fill } from "@/lib/fill";
 import { useStrings } from "@/components/StringsProvider";
+import type { ClientStrings } from "@/lib/i18n-client";
 
 /** REEA-1359 / Mizan §4.2 — the per-filter counts the chips carry.
  *  REEA-1770 — only the In stock chip is left, so only its count is carried. */
@@ -63,7 +64,7 @@ function chipAriaName(
   label: string,
   total: number | null,
   hidden: number,
-  t: Strings,
+  t: ClientStrings,
 ): string {
   let name = label;
   if (total != null) name += ` ${total}`;
