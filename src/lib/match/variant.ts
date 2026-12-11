@@ -43,6 +43,8 @@ export interface VariantAxes {
   capacity: string;
   screenSize: string;
   packSize: string;
+  /** A fashion size the title states ("m", "42", "2y", "11/12y"), or "". */
+  size: string;
   colour: string;
   bundle: boolean;
   /** The accessory/product job the title names ("case", "lens-protector"), or "". */
@@ -553,20 +555,73 @@ function cleanedModelLine(modelLine: string, colour: string): string {
     .trim();
 }
 
+/** A garment/shoe/bag/ring noun: the size axis is only read on a title that
+ *  names one, so "Size 42" on a TV is a screen class, not a clothing size. */
+const FASHION_NOUN_RE =
+  /\b(shirts?|t[- ]?shirts?|tees?|dress(?:es)?|jeans|pants|trousers|shorts|skirts?|jackets?|coats?|hoodies?|sweaters?|sweatshirts?|blouses?|tops?|polos?|abayas?|jalabiyas?|kanduras?|shoes?|sneakers?|trainers?|boots?|sandals?|slippers?|heels?|loafers?|moccasins?|flip[- ]?flops?|pyjamas?|pajamas?|underwear|briefs?|boxers?|socks?|swimsuits?|bikinis?|leggings|tights|suits?|blazers?|vests?|cardigans?|jumpsuits?|rompers?|overalls?|dungarees?|scarfs?|scarves|shawls?|gloves?|hats?|caps?|bags?|rings?)\b/i;
+
+const SIZE_LETTER = "xxs|xs|s|m|l|xl|xxl|xxxl|[2-5]xl";
+
+/**
+ * The fashion size a title states, or "" when it states none. Explicit
+ * "Size 42" / "Size M", kids ages ("2Y", "11/12 Years") and a trailing size
+ * token ("… T-Shirt Black M", the folded Shopify size option). A size word
+ * before the garment noun ("Small Logo T-Shirt", "Medium Fit Sneakers") is a
+ * descriptor, not the size, and is not read.
+ */
+function fashionSizeOf(title: string): string {
+  if (!FASHION_NOUN_RE.test(title)) return "";
+  const explicit = new RegExp(
+    `\\b(?:size|مقاس|قياس)\\s*[:#-]?\\s*(${SIZE_LETTER}|\\d{1,3}(?:\\.5)?)\\b`,
+    "i",
+  ).exec(title);
+  if (explicit) return explicit[1].toLowerCase();
+  const kidsRange = /\b(\d{1,2})\s*[/-]\s*(\d{1,2})\s*(?:y|yrs?|years?)\b/i.exec(title);
+  if (kidsRange) return `${kidsRange[1]}/${kidsRange[2]}y`;
+  const kid = /\b(\d{1,2})\s*(?:y|yrs?|years?)\b/i.exec(title);
+  if (kid) return `${kid[1]}y`;
+  const tokens = title.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().split(/\s+/);
+  const last = tokens[tokens.length - 1] ?? "";
+  if (new RegExp(`^(${SIZE_LETTER})$`).test(last)) return last;
+  if (last === "small") return "s";
+  if (last === "medium") return "m";
+  if (last === "large") return "l";
+  return "";
+}
+
+/** Remove the size token from the family's model line, so a size M and a size
+ *  L are variants of one family rather than two families. */
+function stripFashionSize(modelLine: string, size: string): string {
+  if (size === "") return modelLine;
+  return modelLine
+    .replace(
+      new RegExp(`\\bsize\\s*[:#-]?\\s*(?:${SIZE_LETTER}|\\d{1,3}(?:\\.5)?)\\b`, "gi"),
+      "",
+    )
+    .replace(new RegExp(`\\b(${SIZE_LETTER})$`, "i"), "")
+    .replace(/\b\d{1,3}(?:\.5)?\s*(?:y|yrs?|years?)$/i, "")
+    .replace(/\b\d{1,2}\s*[/-]\s*\d{1,2}\s*(?:y|yrs?|years?)$/i, "")
+    .replace(/\b(?:small|medium|large)$/i, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 export function variantAxesOf(title: string, sourceBrand?: string): VariantAxes {
   const folded = matchableTitle(title);
   const fields = canonicalFields(folded);
   const colour = fields.color || standaloneColourOf(folded);
   const job = productJobOf(folded);
+  const size = fashionSizeOf(folded);
   return {
     brand: fields.brand,
-    modelLine: cleanedModelLine(fields.modelLine, colour),
+    modelLine: stripFashionSize(cleanedModelLine(fields.modelLine, colour), size),
     platform: fields.platform,
     modelNumber: fields.modelNumber,
     storage: fields.storage,
     capacity: fields.capacity,
     screenSize: screenSizeOf(folded),
     packSize: packSizeOf(folded, title),
+    size,
     colour,
     bundle: isBundleTitle(folded),
     job,
@@ -649,6 +704,7 @@ export function variantKeyOf(axes: VariantAxes): string {
     axes.capacity,
     axes.screenSize,
     axes.packSize,
+    axes.size,
     axes.job,
     axes.count,
     axes.vendor,
@@ -714,6 +770,7 @@ export function variantAxesConflict(a: VariantAxes, b: VariantAxes): boolean {
   if (bothStatedDiffer(a.cpu, b.cpu)) return true;
   if (bothStatedDiffer(a.capacity, b.capacity)) return true;
   if (bothStatedDiffer(a.screenSize, b.screenSize)) return true;
+  if (bothStatedDiffer(a.size, b.size)) return true;
   if (bothStatedDiffer(a.form, b.form)) return true;
   if (bothStatedDiffer(a.denomination, b.denomination)) return true;
   // REEA-1884 — a phone case is not a camera lens protector, "3 compartments"
@@ -746,6 +803,7 @@ export function axesEvidence(axes: VariantAxes): Record<string, string | boolean
     model: axes.modelNumber,
     screen: axes.screenSize,
     pack: axes.packSize,
+    size: axes.size,
     bundle: axes.bundle,
     colour: axes.colour,
     job: axes.job,

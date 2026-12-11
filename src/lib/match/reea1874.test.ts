@@ -91,7 +91,7 @@ describe("H2 — stored evidence uses the reader's axes keys", () => {
       [
         "bundle", "capacity", "colour", "connector", "connectivity", "count", "cpu",
         "denomination", "edition", "family", "form", "generation", "job", "model",
-        "network", "os", "pack", "screen", "set", "shade", "stage", "storage", "vendor",
+        "network", "os", "pack", "screen", "set", "shade", "size", "stage", "storage", "vendor",
       ].sort(),
     );
   });
