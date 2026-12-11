@@ -111,4 +111,24 @@ describe("broken-image repairs", () => {
     });
     expect(real?.status).toBe("stored");
   });
+
+  it("moves Sephora's stored photo URL to the image-service host", async () => {
+    const host = readdirSync(join(process.cwd(), "db/migrations")).find((file) =>
+      /_sephora_image_host\.sql$/.test(file),
+    );
+    expect(host).toBeDefined();
+    await db.exec(readFileSync(join(process.cwd(), "db/migrations", host as string), "utf8"));
+    const { rows } = await db.query<{ source_url: string; status: string }>(
+      `select i.source_url, i.status
+         from images i join retailers r on r.id = i.retailer_id
+        where r.slug = 'sephora-kw'`,
+    );
+    expect(rows).toEqual([
+      {
+        source_url:
+          "https://img-product.sephora.me/dw/image/v2/BKWK_PRD/on/demandware.static/-/Sites-masterCatalog_Sephora/default/x/images/hi-res/SKU/SKU_1/1_swatch.jpeg",
+        status: "pending",
+      },
+    ]);
+  });
 });

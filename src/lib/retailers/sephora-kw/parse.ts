@@ -114,11 +114,14 @@ export function parseSephoraProductPage(html: string, sourceUrl: string, fetched
   if (!priceKwd) return null;
 
   const brand = text(record(product.brand)?.name);
+  // The page publishes the static-host URL; emit the image-service URL so the
+  // image worker fetches the real photo even if an older worker is running.
   const images = list(product.image)
     .map((entry) => text(entry))
-    .filter((entry): entry is string => Boolean(entry));
+    .filter((entry): entry is string => Boolean(entry))
+    .map(sephoraImageUrl);
   const singleImage = text(product.image);
-  if (singleImage) images.push(singleImage);
+  if (singleImage) images.push(sephoraImageUrl(singleImage));
 
   const identities: ProductIdentity[] = [];
   const sku = sephoraSku(sourceUrl);

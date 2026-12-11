@@ -25,7 +25,7 @@ describe("Sephora Kuwait parse", () => {
     expect(item?.inStock).toBe(true);
     expect(item?.stockUnknown).toBeUndefined();
     expect(item?.sourceUrl).toBe(sourceUrl);
-    expect(item?.imageUrls[0]).toContain("bkwk-prd.my.commercecloud.salesforce.com");
+    expect(item?.imageUrls[0]).toContain("img-product.sephora.me/dw/image/v2/BKWK_PRD");
     expect(item?.categorySlug).toBe("hair-mask");
     expect(item?.fetchedAt.toISOString()).toBe("2026-12-08T23:50:00.000Z");
   });
