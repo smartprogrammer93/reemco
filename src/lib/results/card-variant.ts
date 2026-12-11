@@ -56,6 +56,10 @@ function compact(value: string, maxTokens: number): string {
     .trim();
 }
 
+function titleCase(value: string): string {
+  return value.replace(/\b[a-z]/g, (char) => char.toUpperCase());
+}
+
 /**
  * The progressively more specific tokens this row can show to tell it apart
  * from a sibling that shares its visible title. The shortest meaningful one
@@ -93,6 +97,27 @@ function descriptorCandidates(
     for (const next of clauses.slice(colourIndex + 1)) {
       out.push(`${colourClause} · ${next.short}`);
     }
+  } else if (fields.color && !displayNorm.includes(fields.color)) {
+    // A space-separated attribute list ("… 6.9 Inch 1 TB 5G Cosmic Orange")
+    // has no clause separator to find the colour clause in. Use the retailer's
+    // two-word colour name when it is the last dropped tokens, else the colour
+    // token, and fall back to the dropped tokens themselves.
+    const dropped = rawTitle
+      .split(/\s+/)
+      .map((token) => token.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ""))
+      .filter(
+        (token) =>
+          token !== "" &&
+          !displayNorm.split(/\s+/).includes(token.toLowerCase()) &&
+          !PROMO_TAIL_RE.test(token),
+      );
+    const lastTwo = dropped.slice(-2).join(" ");
+    if (sharedColours.has(fields.color) && lastTwo.split(/\s+/).length === 2) {
+      out.push(lastTwo);
+    } else if (!sharedColours.has(fields.color)) {
+      out.push(titleCase(fields.color));
+    }
+    for (const token of [...dropped].sort((a, b) => a.length - b.length)) out.push(token);
   }
   const byLength = [...clauses].sort(
     (a, b) =>
