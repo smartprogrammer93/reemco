@@ -149,10 +149,12 @@ jobs:
           --health-retries 12
     env:
       GATE_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/reemco_gate
-      # REEA-1906 item 6 — a pull request samples the paint budget three times
-      # instead of five (samples spread under 10%, 44-70% of the 2,000 ms
-      # budget); main and the nightly keep the full five-run sample.
-      LCP_RUNS: ${{ github.event_name == 'pull_request' && 3 || 5 }}
+      # The paint budget is sampled five times per surface, the lcp-gate's
+      # documented method. A three-run pull-request sample made p75 the maximum
+      # of three, so one noisy department paint (the surface's samples now
+      # spread ~45% and sit near the 2,000 ms ceiling) failed the gate while
+      # its normal paints passed.
+      LCP_RUNS: 5
     strategy:
       fail-fast: false
       matrix:
