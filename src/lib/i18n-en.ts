@@ -271,7 +271,7 @@ export const en = {
   waitingRow: "Checking…",
   degradedTitle: "No store answered this time",
   degradedCopy:
-    "We checked {n} retailers at {time}. Nothing is shown rather than a stale price.",
+    "We checked {n} stores at {time}. Nothing is shown rather than a stale price.",
   retryLiveCheck: "Check again",
   retrying: "Retrying…",
   seeHowWeCompare: "See how we compare",
@@ -415,7 +415,7 @@ export const en = {
   // REEA-1201 AC 7b-3 — thin-shelf honesty: every card has one in-market
   // retailer, so the page says no cross-retailer match was found.
   thinShelfLine:
-    "No cross-retailer match was found for “{q}” — showing single-retailer offers.",
+    "No cross-store match was found for “{q}” — showing single-store offers.",
   // FR-2.1 — the primary section's own DOM landmark, so the two-section
   // separation is machine-checkable (distinct section role/heading).
   primaryResultsAria: "Primary results",
@@ -452,13 +452,13 @@ export const en = {
   privacyLead: "In plain language: what Reemco records, and why.",
   privacyRecordLabel: "WHAT WE RECORD",
   privacyRecordBody:
-    "Which product was searched, which offers were opened, and which retailer link was clicked. Records are anonymous counts and click-outs — no names, no personal profiles.",
+    "Which product was searched, which offers were opened, and which store link was clicked. Records are anonymous counts and click-outs — no names, no personal profiles.",
   privacyWhyLabel: "WHY",
   privacyWhyBody:
     "It tells us which searches return good matches and where our results need fixing.",
   privacyLeaveLabel: "WHEN YOU LEAVE",
   privacyLeaveBody:
-    "Clicking through opens the retailer's own site. From that click on, the retailer's own privacy policy applies.",
+    "Clicking through opens the store's own site. From that click on, the store's own privacy policy applies.",
   contactTitle: "Contact",
   contactLead: "Questions, corrections, or a store we should add? Email us.",
   contactReply: "We aim to reply within one business day.",
@@ -482,7 +482,7 @@ export const en = {
   // REEA-1189 — per-product page metadata. {title} product, {country} market.
   productMetaTitle: "{title} prices in {country} - Reemco",
   productMetaDescription:
-    "Compare prices, stock and retailer offers for {title} in {country}. Every offer comes from a Kuwait store, with the total price and when we last checked it.",
+    "Compare prices, stock and store offers for {title} in {country}. Every offer comes from a Kuwait store, with the total price and when we last checked it.",
   // REEA-1069 — Direction A "Shelf" chrome (design pack REEA-1055).
   brandHomeAria: "Reemco home",
   wordmark: "reemco",
