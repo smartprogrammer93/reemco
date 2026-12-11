@@ -674,11 +674,13 @@ async function main() {
       }
       // Two rows the same sellable variant, kept apart by a regional barcode or
       // part number, are joined here (criterion 2's title-agreement rule).
-      // A pending rebuild re-resolves every offer, so the twin merge and the
-      // axis split are not worth minutes of a restart: the swap runs both.
-      const twins = rebuildPending
-        ? { merged: 0 }
-        : await mergeTitleTwins(db, { log, signal: shutdown.signal });
+      // The repair runs even while a rebuild is pending: a rebuild is resumable
+      // and can take a day, and it re-resolves offers into SHADOW rows that are
+      // not swapped in until the end — so waiting for it would leave every
+      // twin split on the live catalog for that day. The repair is idempotent
+      // and bounded (it reads active rows and joins pairs), and the rebuild's
+      // own pass re-resolves from raw offers independently of it.
+      const twins = await mergeTitleTwins(db, { log, signal: shutdown.signal });
       if (twins.merged > 0) {
         log("title-twin-merge-done", twins);
         await rebuildProductStats(db, log, 3, shutdown.signal);
