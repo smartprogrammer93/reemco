@@ -769,6 +769,7 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "fresh fish": "fresh",
     "scooters rideons": "toys-games",
     "health monitors": "medical-devices",
+    "strollers car seats": "mother-baby",
     "power automotive": "electronics-accessories",
     "backup bararies new": "electronics-accessories",
     "nursery strollers car seats": "mother-baby",
