@@ -35,9 +35,13 @@ import { matchAttributes, sameSkuForCatalog } from "./attributes";
 import { axesEvidence, familySignatureOf } from "./variant";
 import { joinBlock } from "./join-guard";
 import { perfumeBlockKey, perfumeOf, samePerfume } from "./perfume";
+import { rawFromPayload } from "./repair";
+import { createProduct } from "./resolve";
+import { parseSizePack } from "@/lib/catalog/pack";
 import { identityConflictBlocks } from "./resolve";
 import type { MatchIdentity, MatchIdentityKind } from "./identity";
 import { MATCHER_VERSION } from "./version";
+import { refreshProductStats } from "@/lib/catalog/product-stats";
 
 export interface MergeTwinsOptions {
   log?: (message: string, data?: Record<string, unknown>) => void;
@@ -145,6 +149,11 @@ async function mergeProductRows(
     await tx.query("update products set status = 'archived', updated_at = now() where id = $1", [
       orphanId,
     ]);
+    // The owner now holds the orphan's offers, so its aggregate (the store
+    // count and the headline price the card reads) must be recomputed. The
+    // orphan's row was deleted above; without this the card kept the owner's
+    // pre-merge count and showed fewer stores than the product page.
+    await refreshProductStats(tx, [ownerId]);
     await tx.query(
       `insert into match_merges
          (owner_product_id, orphan_product_id, orphan_title, offer_ids, matcher_version, reason, evidence)
@@ -162,6 +171,97 @@ async function mergeProductRows(
     );
   });
   return moved;
+}
+
+/** REEA-1898 — one spelling of a consumable's sellable identity: the brand
+ *  anchor, the product's identity words and the pack size. Two offers with
+ *  different keys are different products ("Laban" is not "Milk"). */
+export function consumableIdentityKey(title: string): string {
+  const brand = consumableBrandOf(title);
+  const words = consumableIdentityWords(title);
+  if (brand === "" || !words || words.size === 0) return "";
+  const pack = parseSizePack(title);
+  const size = pack ? `${pack.basis}:${Math.round(pack.total)}` : "";
+  return `${brand}|${[...words].sort().join(",")}|${size}`;
+}
+
+/**
+ * REEA-1898 — split the consumable offers a legacy merge folded onto the wrong
+ * card. The twin repair only merges; this is the split half. A row whose own
+ * title states one consumable identity keeps the offers that match it, and
+ * every other offer (by its own fetched title) becomes its own product linked
+ * to the same family. Idempotent: a clean row is a no-op.
+ */
+export async function splitConsumableMixes(
+  db: CatalogDb,
+  options: MergeTwinsOptions = {},
+): Promise<{ products: number; moved: number }> {
+  const log = options.log ?? (() => {});
+  const { rows } = await db.query<{
+    id: string;
+    title_en: string;
+    family_id: string | null;
+    category_id: string | null;
+  }>(
+    `select p.id, p.title_en, p.family_id, p.category_id
+       from products p
+      where p.status = 'active' and p.title_en <> ''
+        and (select count(distinct o.retailer_id) from offers o where o.product_id = p.id) >= 2
+      order by p.id`,
+  );
+  let products = 0;
+  let moved = 0;
+  for (const row of rows) {
+    if (options.signal?.aborted) break;
+    if (!isConsumableTitle(row.title_en)) continue;
+    const ownerKey = consumableIdentityKey(row.title_en);
+    if (ownerKey === "") continue;
+    const { rows: offers } = await db.query<{
+      id: string;
+      retailer_id: string;
+      external_id: string;
+      payload: { title?: string } | null;
+    }>(
+      `select o.id, o.retailer_id, o.external_id, ro.payload
+         from offers o
+         left join raw_offers ro
+           on ro.retailer_id = o.retailer_id and ro.external_id = o.external_id
+        where o.product_id = $1`,
+      [row.id],
+    );
+    const groups = new Map<string, typeof offers>();
+    for (const offer of offers) {
+      const title = typeof offer.payload?.title === "string" ? offer.payload.title : "";
+      const key = title === "" ? "" : consumableIdentityKey(title);
+      if (key === "" || key === ownerKey) continue;
+      const list = groups.get(key) ?? [];
+      list.push(offer);
+      groups.set(key, list);
+    }
+    if (groups.size === 0) continue;
+    for (const list of groups.values()) {
+      const raw = rawFromPayload(list[0].payload);
+      if (!raw) continue;
+      const created = await createProduct(
+        db,
+        list[0].retailer_id,
+        raw,
+        matchAttributes(raw.title, raw.brand),
+        row.category_id,
+        row.family_id,
+        null,
+      );
+      await db.query(
+        "update offers set product_id = $1, updated_at = now() where id = any($2::uuid[])",
+        [created, list.map((offer) => offer.id)],
+      );
+      await refreshProductStats(db, [created, row.id]);
+      products += 1;
+      moved += list.length;
+    }
+  }
+  log("consumable-split", { products, moved });
+  return { products, moved };
 }
 
 /** A model code is worth blocking on when it is long and mixes letters and

@@ -16,7 +16,7 @@ import { SHOPIFY_POLITENESS } from "@/lib/retailers/politeness";
 import type { RawProduct } from "@/lib/retailers/types";
 import { matchAttributes } from "@/lib/match/attributes";
 import { createProduct } from "@/lib/match/resolve";
-import { mergeTitleTwins } from "@/lib/match/merge-twins";
+import { mergeTitleTwins, splitConsumableMixes } from "@/lib/match/merge-twins";
 
 let db: PgliteDb;
 let xciteId: string;
@@ -366,6 +366,13 @@ describe("REEA-1898 perfume twins", () => {
     expect((await mergeTitleTwins(db)).merged).toBe(0);
   });
 
+  it("joins Christian Dior's Sauvage onto Dior's", async () => {
+    await seedRow(xciteId, "Christian Dior Men's Sauvage Eau de Toilette, 100 ML", "x-1");
+    await seedRow(astoreId, "Dior Sauvage For Men Edt - 100 ML", "a-1");
+    const result = await mergeTitleTwins(db);
+    expect(result.merged).toBe(1);
+  });
+
   it("joins a new perfume offer onto a stored row", async () => {
     await store(xciteId, raw("Dior Sauvage Eau de Toilette 100 ml"));
     await store(astoreId, raw("Dior Sauvage For Men EDT - 100 ml"));
@@ -403,6 +410,50 @@ describe("REEA-1898 grocery twins", () => {
     await seedRow(astoreId, "Puck Cream Cheese 24 Portion 432g", "a-1");
     const result = await mergeTitleTwins(db);
     expect(result.merged).toBe(0);
+  });
+
+  it("splits a legacy merge that put a Laban offer on the Milk card", async () => {
+    const milk = await seedRow(xciteId, "Almarai Fresh Low Fat Milk 1 L", "x-1");
+    await db.query(
+      `insert into raw_offers (retailer_id, external_id, source_url, payload, fetched_at)
+       values ($1, 'a-9', 'https://astore.example/9', $2::jsonb, now())`,
+      [
+        astoreId,
+        JSON.stringify({
+          externalId: "a-9",
+          sourceUrl: "https://astore.example/9",
+          title: "Almarai Fresh Laban Low Fat 1 L",
+          identities: [],
+          imageUrls: [],
+          priceKwd: "5.000",
+          inStock: true,
+          fetchedAt: new Date().toISOString(),
+        }),
+      ],
+    );
+    await insertOffer(milk, astoreId, "a-9", "5.000");
+    const result = await splitConsumableMixes(db);
+    expect(result.moved).toBe(1);
+    expect(result.products).toBe(1);
+    const { rows } = await db.query<{ product_id: string; external_id: string }>(
+      "select product_id, external_id from offers order by external_id",
+    );
+    expect(new Set(rows.map((row) => row.product_id)).size).toBe(2);
+    const moved = rows.find((row) => row.external_id === "a-9");
+    expect(moved?.product_id).not.toBe(milk);
+  });
+
+  it("recomputes the owner's store count after a merge", async () => {
+    await seedRow(xciteId, "Anker 140W 4 Port Zolo GaN Charger, Grey, B2697KZ1", "x-1");
+    await seedRow(astoreId, "ANKER WALL CHARGER 140W 4 PORTS B2697KZ1 GREY", "a-1");
+    await mergeTitleTwins(db);
+    const { rows } = await db.query<{ store_count: number }>(
+      `select s.store_count from product_stats s
+         join offers o on o.product_id = s.product_id
+        group by s.product_id, s.store_count`,
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0].store_count).toBe(2);
   });
 
   it("joins a new grocery offer onto a stored row", async () => {
