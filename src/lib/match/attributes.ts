@@ -15,6 +15,8 @@
  */
 import {
   canonicalFields,
+  consumableMergeCompatible,
+  isConsumableTitle,
   sameSkuCompatible,
   type CanonicalFields,
 } from "@/lib/ingest/canonical-product";
@@ -112,6 +114,21 @@ export function isVariantOf(a: MatchAttributes, b: MatchAttributes): boolean {
 export function sameSkuForCatalog(a: MatchAttributes, b: MatchAttributes): boolean {
   if (variantAxesConflict(a.axes, b.axes)) return false;
   if (colourDiffers(a.axes, b.axes)) return false;
+  // Grocery, beauty and pharmacy are compared by brand + product line + pack,
+  // not by a model code: two stores' spellings of one line share a card when
+  // the consumable rule agrees, even though neither title has a model number
+  // or a pack count. A device title that merely contains a food word ("Rice
+  // Cooker", "Milk Frother") keeps the device rule below.
+  const aDevice = deviceCategoryOf(a.title) !== null;
+  const bDevice = deviceCategoryOf(b.title) !== null;
+  const aConsumable = isConsumableTitle(a.title);
+  const bConsumable = isConsumableTitle(b.title);
+  if (!aDevice && !bDevice && (aConsumable || bConsumable)) {
+    if (consumableMergeCompatible(a.title, b.title, false)) return true;
+    // When both titles name a consumable aisle the rule has decided, and a
+    // different pack/form/strength must not fall back to the device rule.
+    if (aConsumable && bConsumable) return false;
+  }
   if (!hasModelEvidence(a.axes) && !hasModelEvidence(b.axes) && a.title.toLowerCase() !== b.title.toLowerCase()) {
     return false;
   }

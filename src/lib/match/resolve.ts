@@ -29,6 +29,7 @@ import {
   consumableFamilyIdentity,
   consumableIdentityWords,
   consumableMergeCompatible,
+  isConsumableTitle,
   isKnownBrand,
 } from "@/lib/ingest/canonical-product";
 import type { RawProduct } from "@/lib/retailers/types";
@@ -514,6 +515,24 @@ async function candidateRows(
       params,
     );
     if (byBrand.rows.length > 0) return byBrand.rows;
+  }
+  // Grocery, beauty and pharmacy titles carry no model code, and a store's
+  // spelling of one line need not share the first token with its twin
+  // ("Sadia Frozen Chicken …" vs "Chicken …"). The brand-anchor lookup above
+  // misses that twin; the trigram index supplies it, and the consumable join
+  // rule decides it.
+  if (attrs.deviceCategory === null && isConsumableTitle(attrs.title)) {
+    const { rows } = await db.query<CandidateRow>(
+      `select id, title_en, family_id, brand from products
+        where status = 'active'
+          and search_text % reemco_search_normalize($1)
+          ${scopeClause("rebuild_version", options.rebuildVersion, 2)}
+        order by similarity(search_text, reemco_search_normalize($1)) desc,
+                 popularity desc, created_at desc
+        limit 60`,
+      [attrs.title, ...scope],
+    );
+    if (rows.length > 0) return rows;
   }
   if (codeSpecific) {
     const byCode = await db.query<CandidateRow>(

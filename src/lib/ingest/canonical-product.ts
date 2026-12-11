@@ -1386,7 +1386,7 @@ const FORM_WORDS: ReadonlySet<string> = new Set([
   "milk", "powder", "juice", "water", "coffee", "tea", "rice", "flour",
   "sugar", "dates", "honey", "cheese", "yogurt", "butter", "wipes",
   "sanitizer", "deodorant", "tissue", "tablets", "capsules", "caplets",
-  "syrup", "drops", "solution",
+  "syrup", "drops", "solution", "chocolate", "edp", "edt", "edc",
   // REEA-1674 — grocery/pharmacy forms the brand-family fold needs. A diaper
   // or formula pack has no model line at all, so the form is the family key.
   "diaper", "diapers", "formula", "wash", "cleanser",
@@ -1499,7 +1499,7 @@ function consumableSizesAgree(
 }
 
 const SIZE_RE =
-  /(\d+(?:\.\d+)?)\s*(ml|l|litres?|liters?|grams?|gm|kg|mg|oz|tablets?|tabs?|caplets?|capsules?|softgels?|sachets?|pcs|pieces?|count|ct)\b/gi;
+  /(\d+(?:\.\d+)?)\s*(ml|l|litres?|liters?|grams?|gm|kg|mg|g|oz|gb|tb|tablets?|tabs?|caplets?|capsules?|softgels?|sachets?|pcs|pieces?|count|ct)\b/gi;
 /** Arabic pack sizes: "24 قرص", "400 مل", "1 كجم". */
 const SIZE_AR_RE = /(\d+(?:\.\d+)?)\s*(مل|لتر|جم|غرام|كجم|كغ|مغ|اقراص|قرص|كبسولات|كبسوله|حبوب|حبه|حبات)/g;
 /** A bare apostrophe-s pack count ("24's"). */
@@ -1517,10 +1517,18 @@ const CONSUMABLE_STOP: ReadonlySet<string> = new Set([
   "essential", "free", "bonus", "selected", "finest",
 ]);
 
-function consumableTokens(title: string): { brand: string; sizes: ConsumableSize[]; variants: Set<string>; forms: Set<string> } | null {
+function consumableTokens(
+  title: string,
+  requireClass = true,
+): { brand: string; sizes: ConsumableSize[]; variants: Set<string>; forms: Set<string> } | null {
   const classes = [...titleProductClasses(title)].filter((id) => CONSUMABLE_CLASS_IDS.has(id));
-  if (classes.length === 0) return null;
-  const foldedRaw = foldArabicForMatch(normalizedTitle(title));
+  if (requireClass && classes.length === 0) return null;
+  const foldedRaw = foldArabicForMatch(normalizedTitle(title))
+    // One concentration, several spellings: "Eau de Parfum" / "Parfum" / "EDP".
+    .replace(/\beau de parfum\b/g, " edp ")
+    .replace(/\beau de toilette\b/g, " edt ")
+    .replace(/\beau de cologne\b/g, " edc ")
+    .replace(/\bparfum\b/g, " edp ");
   const sizes = parseConsumableSizes(foldedRaw);
   // Remove the pack-size spans BEFORE tokenising, so "24's", "24tablets" and
   // "24 tablets" all leave no stray "24"/"s"/"24tablets" identity word behind.
@@ -1555,7 +1563,7 @@ function consumableTokens(title: string): { brand: string; sizes: ConsumableSize
     }
     variants.add(token);
   }
-  if (brand === "") return null;
+  if (brand === "" && variants.size === 0 && forms.size === 0) return null;
   return { brand, sizes, variants, forms };
 }
 
@@ -1613,15 +1621,32 @@ export function isConsumableTitle(title: string): boolean {
 }
 
 /**
+ * True when `branded` names a brand and `bare` omits it: the bare title's
+ * first identity token must be a product-line word the branded title prints.
+ * The rest of the line is compared by the caller (exact containment, then a
+ * token-similarity floor).
+ */
+function brandOmittedCompatible(
+  branded: { brand: string; variants: Set<string> },
+  bare: { brand: string; variants: Set<string> },
+): boolean {
+  if (branded.brand === "" || bare.brand === "") return false;
+  return branded.variants.has(bare.brand);
+}
+
+/**
  * REEA-1589 — true when two live consumable titles name the same product under
  * the narrow grocery/pharmacy rule documented above. Pure; deterministic on the
  * two titles (no query, no catalogue, no clock).
  */
-export function consumableMergeCompatible(aTitle: string, bTitle: string): boolean {
-  const a = consumableTokens(aTitle);
-  const b = consumableTokens(bTitle);
+export function consumableMergeCompatible(
+  aTitle: string,
+  bTitle: string,
+  requireClass = true,
+): boolean {
+  const a = consumableTokens(aTitle, requireClass);
+  const b = consumableTokens(bTitle, requireClass);
   if (!a || !b) return false;
-  if (a.brand !== b.brand) return false;
   // A different pack size is a different SKU ("24 tablets" ≠ "48 tablets").
   // REEA-1674 — the comparison reads pack-form tolerance: "50 ml" / "50ml" /
   // "1.7 oz" and "24 tablets" / "24's" are one pack, not two spellings that
@@ -1633,10 +1658,36 @@ export function consumableMergeCompatible(aTitle: string, bTitle: string): boole
     const sharedForm = [...a.forms].some((f) => b.forms.has(f));
     if (!sharedForm) return false;
   }
-  const [small, large] = a.variants.size <= b.variants.size ? [a.variants, b.variants] : [b.variants, a.variants];
+  // The brand anchor: the same brand, or one store omits it. A brandless
+  // title's first identity token is then a product-line word, and its whole
+  // line must be contained in the branded side's line.
+  let aVariants = a.variants;
+  let bVariants = b.variants;
+  if (a.brand !== b.brand) {
+    if (a.brand === "" || b.brand === "") {
+      // One title names no brand at all ("Shampoo 400 ml"): compare its line
+      // to the branded side's line, and let the branded side keep the anchor.
+      const bare = a.brand === "" ? aVariants : bVariants;
+      const branded = a.brand === "" ? bVariants : aVariants;
+      if (bare.size === 0) return false;
+      if (![...bare].every((token) => branded.has(token))) return false;
+    } else if (brandOmittedCompatible(a, b)) {
+      bVariants = new Set([b.brand, ...b.variants]);
+    } else if (brandOmittedCompatible(b, a)) {
+      aVariants = new Set([a.brand, ...a.variants]);
+    } else {
+      return false;
+    }
+  }
+  const [small, large] = aVariants.size <= bVariants.size ? [aVariants, bVariants] : [bVariants, aVariants];
   if (small.size === 0) return false; // brand+size only: too generic to merge
-  if (![...small].every((t) => large.has(t))) return false;
-  return true;
+  if ([...small].every((t) => large.has(t))) return true;
+  // One store's spelling carries chrome the other omits ("Follow Up Formula
+  // Stage 2" for "2"). With the brand anchor, form and pack already agreed, a
+  // high token overlap is the same line, not a different one.
+  const shared = [...aVariants].filter((token) => bVariants.has(token)).length;
+  const union = aVariants.size + bVariants.size - shared;
+  return union > 0 && shared / union >= 0.75;
 }
 
 /**
