@@ -268,10 +268,12 @@ describe("department store rule", () => {
       catalog,
       catalog.quadraId,
       item({
-        externalId: "casio-watch",
-        sourceUrl: "https://blink.com.kw/products/casio-watch",
-        title: "Casio Classic Digital Watch",
-        brand: "Casio",
+        externalId: "galaxy-watch",
+        sourceUrl: "https://blink.com.kw/products/galaxy-watch",
+        // A smart watch stays in Electronics › Watches; an analogue watch is
+        // Fashion now, so this fixture must carry the smart signal.
+        title: "Samsung Galaxy Watch 7 Smart Watch",
+        brand: "Samsung",
         categorySlug: "watches",
         identities: [],
         priceKwd: "9.900",

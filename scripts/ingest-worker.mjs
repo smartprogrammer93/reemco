@@ -83,10 +83,11 @@ console.log("ingest-worker: price rules " + JSON.stringify(priceRules));
 
 // R2.2 — catalog enrichment: category, accessory flag, brand and shopper
 // title for products the rules can decide, then a bounded cached model pass
-// for the rest. Resumable; a rules revision re-runs the catalog.
+// for the rest. Resumable; a rules revision re-runs the active catalog in
+// batches, rewriting only the rows whose decision changed.
 const enriched = await backfillEnrichment(db, {
-  batchSize: 500,
-  maxBatches: 20,
+  batchSize: 2000,
+  maxBatches: 200,
   llmLimit: 200,
   classifier: createCategoryClassifier(),
   log: (message, data) => console.log("ingest-worker: " + message + " " + JSON.stringify(data ?? {})),

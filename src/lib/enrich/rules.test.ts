@@ -130,6 +130,54 @@ describe("source path extraction", () => {
     expect(watch.category).toBe("watches");
   });
 
+  it("splits smart watches from analogue and fashion watches", () => {
+    const smart: [string, string | null, string | null][] = [
+      ["Samsung Galaxy Watch 7", "boutiqaat", "smart-watches"],
+      ["Apple Watch Ultra 2 GPS + Cellular 49 mm", "xcite", "watches"],
+      ["Huawei Band 9", null, null],
+      ["Amazfit Bip 5", null, null],
+      ["Cmf by Nothing Watch Pro 2 Smart Watch", "blink", "phones"],
+      ["Porodo TrackFit Smart Fitness Band - Bluetooth / 110mAh / Silver", null, null],
+      ["Apple Renewed - Series 9 GPS 45mm Aluminium Case With Sport Band Starlight", "noon-kw", "apple"],
+      ["ساعة ذكية", null, null],
+    ];
+    for (const [title, retailer, path] of smart) {
+      const result = enrich({ title, retailerSlug: retailer, retailerName: retailer, sourceCategory: path, brandField: null, gtin: null });
+      expect([title, result.category]).toEqual([title, "watches"]);
+    }
+
+    // Straps and bands keep the watch shelf; a watch charger is not a watch.
+    const straps: [string, string | null, string | null, string][] = [
+      ["Saw Puzzle Silicone Ultra Apple Watch Strap 42/44/45/49mm - White", "boutiqaat", "watch-accessories", "watches"],
+      ["Uniq Fluo Magnetic Smart Watch Strap with Removable Connector For Garmin Watch 26mm Lug - Pale Orange", null, null, "watches"],
+      ["Apple 49mm Alpine Loop - Black Titanium Finish", null, null, "watches"],
+      ["Huawei Nylon and Fluoroelastomer Composite Strap for Huawei GT6 / GT6 Pro - 46mm / Khaki", null, null, "watches"],
+      ["Gamax Adjustable Headmount Strap for Meta Quest 3", null, null, "other"],
+      ["SAMSUNG STAND COVER WITH STRAP FOR GALAXY S25 FE LIGHT BLUE", null, null, "phones"],
+      ["Rock Pow Samsung Galaxy Tab A9 Case 8.7 Inch 2023 SM-X110/X115/X117 for Kids | Heavy Duty Shockproof Case with Rotating Stand Hand Strap for Galaxy Tab A9 Tablet 2023", null, null, "tablets"],
+      ["Abdomen Elastic Fitness Bands", null, null, "sports"],
+      ["Wireless Magnetic Watch Charger By Moxom", "taw9eel", "icity-electronics", "phones"],
+      ["Strengthening 3 bands Hip Up machine Deep Thrust Trainer Gym Equipment Muscle Pelvic Fitness Buttock", null, null, "sports"],
+    ];
+    for (const [title, retailer, path, expected] of straps) {
+      const result = enrich({ title, retailerSlug: retailer, retailerName: retailer, sourceCategory: path, brandField: null, gtin: null });
+      expect([title, result.category]).toEqual([title, expected]);
+    }
+
+    const fashion: [string, string | null, string | null][] = [
+      ["Casio MQ-24UC Unisex Watch, Resin Strap, 39 mm", null, null],
+      ["Watch - Silver Colour", "boutiqaat", "fashion-watches"],
+      ["Timex Marlin Mechanical", "xcite", "men-s-watches"],
+      ["Casio G-shock Youth Digital For Men & Women Watch, 45mm", "xcite", "watches"],
+      ["Kenneth Cole Skyscrapper Watch - Black", "boutiqaat", "fashion-watches"],
+      ["Anne Klein Round Case Analog Watch - Rose Gold", "aivi", "watches"],
+    ];
+    for (const [title, retailer, path] of fashion) {
+      const result = enrich({ title, retailerSlug: retailer, retailerName: retailer, sourceCategory: path, brandField: null, gtin: null });
+      expect([title, result.category]).toEqual([title, "watches-jewellery"]);
+    }
+  });
+
   it("keeps a specific retailer tree over a title", () => {
     const result = enrich({
       title: "Samsung 8 kg Washing Machine",
@@ -1502,7 +1550,9 @@ describe("Classification v4 — the v52 stratified read's store-leaf misses (202
       ["Disney PJ Masks Trolley Bag with Accessory, Blue/Red", "jarir-kw", "school-supplies", "fashion"],
       ["Sayona Clothes Drying Rack SCD-2343", "zayoom", "led-new", "home-furniture"],
       ["40oz Insulated Cup Sleeve with Handle - Pink", "chicbom", "insulated-cup-sleeve", "home-furniture"],
-      ["Rotore Watch Set - 2 pcs", "boutiqaat", "gift-sets", "electronics"],
+      // A watch set in a gift-sets aisle is a fashion watch: the title, not
+      // the leaf, decides the smart/analogue axis.
+      ["Rotore Watch Set - 2 pcs", "boutiqaat", "gift-sets", "fashion"],
     ];
     for (const [title, retailer, path, expected] of cases) {
       expect(`${title} -> ${decide(title, retailer, path)}`).toBe(`${title} -> ${expected}`);

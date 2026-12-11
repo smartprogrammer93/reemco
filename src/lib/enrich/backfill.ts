@@ -32,6 +32,8 @@ export interface BackfillOptions {
 export interface BackfillResult {
   /** Products the rules pass decided (any category, including Other). */
   decided: number;
+  /** Rows whose stored decision changed and were rewritten. */
+  changed: number;
   categorised: number;
   other: number;
   batches: number;
@@ -50,6 +52,13 @@ interface PendingRow {
   latest_path: string | null;
   latest_retailer: string | null;
   gtin: string | null;
+  display_title: string | null;
+  category_slug: string | null;
+  category_source: string | null;
+  source_category: string | null;
+  accessory: boolean;
+  brand_source: string | null;
+  enriched_version: number;
 }
 
 interface OtherRow {
@@ -66,17 +75,22 @@ const PENDING_SQL = `
     select p.id
       from products p
      where p.enriched_version < $1
+       and p.status <> 'archived'
        and coalesce(p.category_source, '') <> 'manual'
      order by p.id
      limit $2
   )
   select p.id, p.title_en, p.brand,
+         p.display_title, c.slug as category_slug,
+         p.category_source, p.source_category, p.accessory,
+         p.brand_source, p.enriched_version,
          src.pairs as source_pairs,
          src.latest as latest_path,
          gtin.value as gtin,
          src.latest_retailer as latest_retailer
     from pending
     join products p on p.id = pending.id
+    left join categories c on c.id = p.category_id
     left join lateral (
       select jsonb_agg(distinct jsonb_build_object(
                'retailer', r.slug,
@@ -137,6 +151,7 @@ const OTHER_SQL = `
     ) anyretailer on true
     left join retailers r on r.id = anyretailer.retailer_id
    where p.enriched_version = $1
+     and p.status <> 'archived'
      and p.category_id is null
      and p.category_source = 'other'
    order by p.id
@@ -246,6 +261,34 @@ async function writeModelDecisions(
   );
 }
 
+/** True when the stored row already carries this decision. A rules bump then
+ *  rewrites only the rows whose answer moved, and marks the rest current
+ *  without touching their columns. */
+function decisionUnchanged(
+  row: PendingRow,
+  decision: ReturnType<typeof decideProduct>,
+): boolean {
+  return (
+    row.display_title === decision.displayTitle &&
+    row.category_slug === (decision.category ?? null) &&
+    row.category_source === decision.source &&
+    row.source_category === decision.path &&
+    row.accessory === decision.accessory &&
+    row.brand === decision.brand &&
+    row.brand_source === decision.brandSource
+  );
+}
+
+/** Mark unchanged rows current in one statement; their decision stays. */
+async function markCurrent(db: CatalogDb, ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  await db.query(
+    `update products set enriched_version = $1
+      where id = any($2::uuid[]) and enriched_version < $1`,
+    [ENRICHMENT_VERSION, ids],
+  );
+}
+
 /** Run the rules pass over every product with an older enrichment version. */
 async function runRulesPass(
   db: CatalogDb,
@@ -266,7 +309,9 @@ async function runRulesPass(
     }
     const { rows } = await db.query<PendingRow>(PENDING_SQL, [ENRICHMENT_VERSION, options.batchSize]);
     if (rows.length === 0) return;
-    const decided = rows.map((row) => {
+    const changed: RuleDecision[] = [];
+    const unchanged: string[] = [];
+    for (const row of rows) {
       // The majority of the product's offers decides the path (review finding
       // 5), not the newest one. decideProduct is the same function the offline
       // evaluator runs over the snapshot.
@@ -280,7 +325,11 @@ async function runRulesPass(
       });
       if (decision.category === null) result.other += 1;
       else result.categorised += 1;
-      return {
+      if (decisionUnchanged(row, decision)) {
+        unchanged.push(row.id);
+        continue;
+      }
+      changed.push({
         id: row.id,
         displayTitle: decision.displayTitle,
         category: decision.category ?? "",
@@ -290,14 +339,18 @@ async function runRulesPass(
         brand: decision.brand,
         brandSource: decision.brandSource,
         version: ENRICHMENT_VERSION,
-      };
-    });
+      });
+    }
     result.decided += rows.length;
+    result.changed += changed.length;
     result.batches += 1;
-    await writeRuleDecisions(db, decided);
+    await writeRuleDecisions(db, changed);
+    await markCurrent(db, unchanged);
     options.log?.("enrichment: rules batch", {
       batch: batch + 1,
       decided: rows.length,
+      changed: changed.length,
+      unchanged: unchanged.length,
       categorised: result.categorised,
       other: result.other,
     });
@@ -403,6 +456,7 @@ export async function backfillEnrichment(
 ): Promise<BackfillResult> {
   const result: BackfillResult = {
     decided: 0,
+    changed: 0,
     categorised: 0,
     other: 0,
     batches: 0,
