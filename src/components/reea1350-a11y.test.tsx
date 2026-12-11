@@ -21,7 +21,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ProductHero from "@/components/ProductHero";
 import ProductResultCard from "@/components/ProductResultCard";
-import { resetSessionCacheForTests } from "@/lib/collect/useCollection";
+import { resetSessionCacheForTests } from "@/lib/jobs/useCollection";
 import type { CollectJob } from "@/lib/ingest/types";
 import type { NormalizedProduct } from "@/types/product";
 

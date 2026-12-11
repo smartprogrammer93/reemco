@@ -9,7 +9,7 @@
  * a 1 s page probe hammered `/`, `/results` and `/product`; every shopper
  * route answered 200 over the same window. The cause was this endpoint's own
  * funnel walk: when the process-wide collection admission cap
- * (lib/collect/inflight.ts, REEA-1133) defers the results hop, the served
+ * (lib/health/shell-markers.ts, REEA-1133) defers the results hop, the served
  * document is the honest PENDING shell — zero cards by design — and the walk
  * answered 503 (cards=0), which the scheduled probe, the deploy verify gate
  * and the external monitor all read as an outage.
@@ -58,7 +58,7 @@ const {
   COLLECTION_PENDING_ATTR,
   COLLECTION_PENDING_VALUE,
   hasCollectionPendingShell,
-} = await import("@/lib/collect/shell-markers");
+} = await import("@/lib/health/shell-markers");
 
 const HOME_HTML = '<header class="sc-header">Reemco</header>';
 const PRODUCT_HTML = "<main>product page</main>";

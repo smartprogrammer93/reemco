@@ -27,7 +27,7 @@ import {
   resetLaneHealthRunState,
   retiredLanesOf,
   utcDayOf,
-} from "@/lib/collect/lane-health";
+} from "@/lib/lanes/lane-health";
 
 const DAY = 86_400_000;
 

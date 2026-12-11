@@ -23,7 +23,7 @@ import CollectionStrip, {
   initialCollectionCounts,
 } from "@/components/CollectionStrip";
 import { ledgerMerchantsOf } from "@/lib/results-shelf";
-import type { LiveSearchResult } from "@/lib/collect/coverage";
+import type { LiveSearchResult } from "@/lib/results/snapshot";
 import type { NormalizedProduct } from "@/types/product";
 
 const kwd = (merchant: string, price: number): NormalizedProduct["offers"][number] => ({

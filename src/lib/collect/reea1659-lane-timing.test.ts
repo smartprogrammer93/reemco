@@ -21,9 +21,9 @@ import {
   laneFailureCause,
   normalizeLaneHealthState,
   utcDayOf,
-} from "@/lib/collect/lane-health";
-import { laneTodayTable } from "@/lib/collect/lane-quarantine";
-import { RESULTS_COMPLETION_BUDGET_MS, STAGE_TAIL_HEADROOM_MS } from "@/lib/collect/completion-clock";
+} from "@/lib/lanes/lane-health";
+import { laneTodayTable } from "@/lib/lanes/lane-quarantine";
+import { RESULTS_COMPLETION_BUDGET_MS, STAGE_TAIL_HEADROOM_MS } from "@/lib/metrics/completion-clock";
 
 const NOW = Date.parse("2026-12-04T03:00:00.000Z");
 const DAY = utcDayOf(NOW);

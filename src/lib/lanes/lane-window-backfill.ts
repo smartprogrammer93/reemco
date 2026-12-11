@@ -21,8 +21,8 @@
  * names it in `window.backfilled_days`, so a reader can always tell measured
  * evidence from a reconstruction.
  */
-import type { LaneHealthState } from "@/lib/collect/lane-health";
-import { laneQuarantineWindow } from "@/lib/collect/lane-quarantine";
+import type { LaneHealthState } from "@/lib/lanes/lane-health";
+import { laneQuarantineWindow } from "@/lib/lanes/lane-quarantine";
 import { isoWeekKey, type WeekCountersMap } from "@/lib/metrics";
 
 export interface BackfilledDay {

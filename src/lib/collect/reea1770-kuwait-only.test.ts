@@ -13,7 +13,7 @@
 import "./test-cache-dir";
 import { describe, expect, it } from "vitest";
 import { collectLiveResultsStaged, resetDiscoveryCache } from "@/lib/collect/live-search";
-import { DISABLED_LANES, disabledLaneNames, isDisabledLane } from "@/lib/collect/lane-health";
+import { DISABLED_LANES, disabledLaneNames, isDisabledLane } from "@/lib/lanes/lane-health";
 import {
   filterOffersByCountry,
   filterProductsByCountry,

@@ -14,7 +14,7 @@ import type { LiveOffer, RetailerSubtask } from "@/lib/ingest/types";
 import { PER_RETAILER_TIMEOUT_MS } from "@/lib/ingest/types";
 import { searchRetailerFallback } from "@/lib/collect/search-fallback";
 import { siteOrigin } from "@/lib/site-origin";
-import { readBodyCapped } from "@/lib/collect/read-body";
+import { readBodyCapped } from "@/lib/health/read-body";
 // REEA-1475 — host-scoped lane transport (Xcite rides HTTP/2; all others the
 // platform fetch). Type-only in the other direction, so there is no runtime
 // module cycle with xcite-h2.ts.

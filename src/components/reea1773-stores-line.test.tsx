@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import CollectionStrip from "@/components/CollectionStrip";
 import ProductImageFallback, { categoryGlyphOf } from "@/components/ProductImageFallback";
 import { storesLineText, storesNoun } from "@/lib/i18n";
-import type { LiveSearchResult } from "@/lib/collect/coverage";
+import type { LiveSearchResult } from "@/lib/results/snapshot";
 
 /**
  * REEA-1773 (Recovery Plan §5.1) — the shopper surfaces carry ONE quiet

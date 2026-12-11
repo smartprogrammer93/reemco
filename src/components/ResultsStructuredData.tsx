@@ -13,7 +13,7 @@
 import { siteOrigin } from "@/lib/site-origin";
 import { buildResultsStructuredData, serializeJsonLd } from "@/lib/structured-data";
 import { paintedShelfCardsAcrossStages } from "@/lib/results-shelf";
-import type { LiveSearchResult } from "@/lib/collect/coverage";
+import type { LiveSearchResult } from "@/lib/results/snapshot";
 import type { CountryCode } from "@/lib/country";
 import type { Locale } from "@/lib/i18n";
 import type { NormalizedProduct } from "@/types/product";

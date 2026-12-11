@@ -45,7 +45,7 @@ import {
 import { foldArabicForMatch } from "@/lib/arabic-lexicon";
 import type { FetchImpl } from "@/lib/collect/scraper";
 import { getSharedKv } from "@/lib/collect/kv";
-import { readCappedResponse } from "@/lib/collect/read-body";
+import { readCappedResponse } from "@/lib/health/read-body";
 // REEA-1772 — resolve retailer-relative image paths against the storefront
 // origin instead of dropping them.
 import { resolveExternalUrl } from "@/lib/safe-url";

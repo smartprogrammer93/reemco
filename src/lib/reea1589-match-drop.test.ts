@@ -16,13 +16,13 @@ import {
   emptyLaneHealthState,
   normalizeLaneHealthState,
   utcDayOf,
-} from "@/lib/collect/lane-health";
+} from "@/lib/lanes/lane-health";
 import {
   LANE_BASIS_MATCH_DROP,
   LANE_MATCH_DROP_COUNTER_SHIPPED_AT,
   laneBasisBlocks,
   laneQuarantineWindow,
-} from "@/lib/collect/lane-quarantine";
+} from "@/lib/lanes/lane-quarantine";
 
 const NOW = Date.parse("2026-12-03T12:00:00.000Z");
 

@@ -18,7 +18,7 @@ import {
   collectLiveResultsStaged,
   resetDiscoveryCache,
 } from "@/lib/collect/live-search";
-import { DEFAULT_RETIRED_LANES, isDisabledLane } from "@/lib/collect/lane-health";
+import { DEFAULT_RETIRED_LANES, isDisabledLane } from "@/lib/lanes/lane-health";
 import { yieldToEventLoop } from "@/lib/collect/event-loop";
 import { brandIsNamed, resolveBrand } from "@/lib/relevance";
 

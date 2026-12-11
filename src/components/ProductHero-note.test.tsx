@@ -12,7 +12,7 @@ import { cleanup, render as renderRaw, screen } from "@testing-library/react";
 import { renderWithStrings as render } from "@/test-render";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ProductHero from "@/components/ProductHero";
-import { resetSessionCacheForTests } from "@/lib/collect/useCollection";
+import { resetSessionCacheForTests } from "@/lib/jobs/useCollection";
 import type { CollectJob } from "@/lib/ingest/types";
 import type { NormalizedProduct } from "@/types/product";
 

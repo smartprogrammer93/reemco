@@ -8,7 +8,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { collectLiveResultsStaged } from "@/lib/collect/live-search";
-import { DEFAULT_RETIRED_LANES } from "@/lib/collect/lane-health";
+import { DEFAULT_RETIRED_LANES } from "@/lib/lanes/lane-health";
 
 /** Every URL the fan-out contacted, in call order. */
 function recordingFetch(urls: string[]) {

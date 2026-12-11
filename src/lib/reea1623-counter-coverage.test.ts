@@ -29,12 +29,12 @@ import {
   emptyLaneHealthState,
   utcDayOf,
   type LaneHealthState,
-} from "@/lib/collect/lane-health";
+} from "@/lib/lanes/lane-health";
 import {
   laneHealthTable,
   laneQuarantineWindow,
   laneTodayTable,
-} from "@/lib/collect/lane-quarantine";
+} from "@/lib/lanes/lane-quarantine";
 
 const SERVED_AT = Date.parse("2026-12-03T19:15:00.000Z");
 const W49 = "2026-W49";

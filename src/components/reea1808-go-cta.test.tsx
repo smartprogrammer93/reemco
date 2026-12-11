@@ -21,7 +21,7 @@ import ProductHero from "@/components/ProductHero";
 import { ProductCard } from "@/components/ds";
 import { formatKwd } from "@/components/ds/format";
 import { buildResultsView } from "@/lib/results/view";
-import { resetSessionCacheForTests } from "@/lib/collect/useCollection";
+import { resetSessionCacheForTests } from "@/lib/jobs/useCollection";
 import { decodeGoToken } from "@/lib/go";
 import type { CollectJob, LiveOffer } from "@/lib/ingest/types";
 import type { NormalizedProduct, PriceOffer } from "@/types/product";

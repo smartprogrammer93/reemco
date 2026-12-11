@@ -30,7 +30,7 @@ import { buildResultsHref } from "@/lib/country";
 import { withProbe } from "@/lib/probe-carry";
 import { collectedClock } from "@/lib/relative-time";
 import type { CountryCode } from "@/lib/country";
-import { summarizeResponders, type LiveSearchResult } from "@/lib/collect/coverage";
+import { summarizeResponders, type LiveSearchResult } from "@/lib/results/snapshot";
 import { useStrings } from "@/components/StringsProvider";
 
 /**

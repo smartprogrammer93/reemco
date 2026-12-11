@@ -25,7 +25,7 @@ import { renderWithStrings as render } from "@/test-render";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ProductResultCard from "@/components/ProductResultCard";
 import ProductHero from "@/components/ProductHero";
-import { resetSessionCacheForTests } from "@/lib/collect/useCollection";
+import { resetSessionCacheForTests } from "@/lib/jobs/useCollection";
 import type { NormalizedProduct, ProductAlternative } from "@/types/product";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

@@ -20,7 +20,7 @@ import {
   resetZoneStatusRunState,
   unreachableMerchants,
   zoneEntriesFromEcho,
-} from "@/lib/collect/zone-status";
+} from "@/lib/lanes/zone-status";
 
 function fakeKv(seed: Record<string, string> = {}, down = false): SharedKv & { dump: () => Record<string, string> } {
   const map = new Map(Object.entries(seed));

@@ -16,7 +16,7 @@
  * per-query fan-out. Keeping this module dependency-light matters: it lands
  * in the browser bundle through ResultsClient (same rule as coverage.ts).
  */
-import { COVERAGE_ORDER } from "@/lib/collect/coverage";
+import { COVERAGE_ORDER } from "@/lib/results/snapshot";
 
 /* Heading slot at the h1's own display height (same clamp math as
    --rc-text-display × line-height 1.05) so the settled heading lands

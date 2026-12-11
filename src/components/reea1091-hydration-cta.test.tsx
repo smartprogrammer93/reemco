@@ -21,7 +21,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import OfferCard from "@/components/OfferCard";
 import ProductHero from "@/components/ProductHero";
 import { PulseOfferCascade } from "@/components/CollectionPulse";
-import { resetSessionCacheForTests } from "@/lib/collect/useCollection";
+import { resetSessionCacheForTests } from "@/lib/jobs/useCollection";
 import { checkedAgeBareLabel } from "@/lib/i18n";
 import type { CollectJob } from "@/lib/ingest/types";
 import type { NormalizedProduct } from "@/types/product";

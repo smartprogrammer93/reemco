@@ -26,12 +26,12 @@ import {
   laneDeferredCause,
   normalizeLaneHealthState,
   utcDayOf,
-} from "@/lib/collect/lane-health";
+} from "@/lib/lanes/lane-health";
 import {
   LANE_DEFERRED_COUNTER_SHIPPED_AT,
   laneHealthTable,
   laneTodayTable,
-} from "@/lib/collect/lane-quarantine";
+} from "@/lib/lanes/lane-quarantine";
 
 const NOW = Date.parse("2026-12-04T03:00:00.000Z");
 const DAY = utcDayOf(NOW);

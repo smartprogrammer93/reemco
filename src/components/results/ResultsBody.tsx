@@ -1,4 +1,4 @@
-import type { LiveSearchResult } from "@/lib/collect/live-search";
+import type { LiveSearchResult } from "@/lib/results/snapshot";
 import type { Locale } from "@/components/ds/format";
 import type { ResultsParams } from "@/lib/results/view";
 import {

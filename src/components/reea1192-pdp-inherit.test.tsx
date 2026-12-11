@@ -15,7 +15,7 @@ import { cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ProductHero from "@/components/ProductHero";
 import { mergeInheritedOfferRows } from "@/lib/offer-rows";
-import { resetSessionCacheForTests } from "@/lib/collect/useCollection";
+import { resetSessionCacheForTests } from "@/lib/jobs/useCollection";
 import type { CollectJob, LiveOffer } from "@/lib/ingest/types";
 import type { NormalizedProduct } from "@/types/product";
 

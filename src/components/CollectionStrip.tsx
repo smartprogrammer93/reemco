@@ -21,7 +21,7 @@
  * surface's ONE baked clock, never from Date.now() in a client render.
  */
 import { useEffect, useRef, useState } from "react";
-import { summarizeResponders, type LiveSearchResult } from "@/lib/collect/coverage";
+import { summarizeResponders, type LiveSearchResult } from "@/lib/results/snapshot";
 import type { CoverageLedger } from "@/lib/coverage-ledger";
 import { type Locale } from "@/lib/i18n";
 import { storesLineText } from "@/lib/i18n-age";

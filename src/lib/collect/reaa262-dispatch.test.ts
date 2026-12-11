@@ -20,7 +20,7 @@ import {
 // set (they stay declared/tested in COLLECTORS; re-admission is the canary).
 // REEA-1770 — the six DISABLED lanes (Recovery Plan §2.5) are never dispatched
 // either, so they are absent from the converged notes too.
-import { DEFAULT_RETIRED_LANES, isDisabledLane } from "@/lib/collect/lane-health";
+import { DEFAULT_RETIRED_LANES, isDisabledLane } from "@/lib/lanes/lane-health";
 
 function jsonResponse(body: unknown): Response {
   return new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });

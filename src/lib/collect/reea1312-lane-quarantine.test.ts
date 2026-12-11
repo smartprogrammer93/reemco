@@ -16,7 +16,7 @@
  */
 import { describe, expect, it } from "vitest";
 import type { NormalizedProduct } from "@/types/product";
-import type { LaneHealthState } from "@/lib/collect/lane-health";
+import type { LaneHealthState } from "@/lib/lanes/lane-health";
 import { coverageLine, type LaneQuarantine } from "@/lib/collect/coverage";
 import {
   LANE_QUARANTINE_MIN_ATTEMPTS,
@@ -25,7 +25,7 @@ import {
   laneHealthTable,
   laneQuarantineWindow,
   quarantineForNotes,
-} from "@/lib/collect/lane-quarantine";
+} from "@/lib/lanes/lane-quarantine";
 
 const DAY = 86_400_000;
 /** Fixed "now" — Saturday 2026-11-28 12:00 UTC (W48, mid-week). */
