@@ -33,6 +33,7 @@ import { deviceCategoryOf } from "@/lib/ingest/category-guard";
 import { titleProductClasses } from "@/lib/scope-gate";
 import { matchAttributes, sameSkuForCatalog } from "./attributes";
 import { joinBlock } from "./join-guard";
+import { perfumeBlockKey, perfumeOf, samePerfume } from "./perfume";
 import { identityConflictBlocks } from "./resolve";
 import type { MatchIdentity, MatchIdentityKind } from "./identity";
 import { MATCHER_VERSION } from "./version";
@@ -346,6 +347,7 @@ export async function mergeTitleTwins(
   // The stored capacity/pack stays checked: an offer that states 400 g is not
   // its 600 g sibling even when both titles omit the size.
   const CONSUMABLE_SKIP: ReadonlySet<string> = new Set(["model", "family", "storage", "screen"]);
+  const PERFUME_SKIP: ReadonlySet<string> = new Set(["model", "family", "storage", "screen", "colour"]);
 
   const mergedRows = new Set<string>();
   let merged = 0;
@@ -365,7 +367,13 @@ export async function mergeTitleTwins(
         const b = retailersByProduct.get(list[j].id) ?? new Set<string>();
         if ([...a].some((retailer) => b.has(retailer))) continue;
         const skip =
-          reason === "model-code" ? CODE_SKIP : reason === "consumable" ? CONSUMABLE_SKIP : HEAD_SKIP;
+          reason === "model-code"
+            ? CODE_SKIP
+            : reason === "consumable"
+              ? CONSUMABLE_SKIP
+              : reason === "perfume"
+                ? PERFUME_SKIP
+                : HEAD_SKIP;
         if (!axisCompatible(list[i].id, list[j].id, skip)) continue;
         if (reason === "model-code") {
           // A shared code is a spec class as often as a model: the pair must
@@ -387,7 +395,19 @@ export async function mergeTitleTwins(
           if (twinTitleScore(list[i].title_en, list[j].title_en, specificModelCode(list[i].model_number)) < 2) continue;
         }
         if (identityConflictBlocks(identitiesOf(list[i].id), identitiesByProduct.get(list[j].id) ?? [], attrs[i], attrs[j])) continue;
-        if (joinBlock({ title: list[i].title_en }, { title: list[j].title_en }) !== null) continue;
+        const block = joinBlock({ title: list[i].title_en }, { title: list[j].title_en });
+        if (reason === "perfume") {
+          // Same house, same line, same concentration and volume; a tester or
+          // a gift set is its own product. The model-family guard compares the
+          // prose of the two titles, and "Eau de Toilette" vs "EDT" is not a
+          // different family — the fragrance rule owns that decision.
+          const perfumeA = perfumeOf(list[i].title_en);
+          const perfumeB = perfumeOf(list[j].title_en);
+          if (!perfumeA || !perfumeB || !samePerfume(perfumeA, perfumeB)) continue;
+          if (block !== null && block !== "model-family") continue;
+        } else if (block !== null) {
+          continue;
+        }
         if (reason === "consumable") {
           // A grocery has no model line: the brand anchor, the pack size and
           // the identity words are the whole rule (the same one the resolver
@@ -401,7 +421,7 @@ export async function mergeTitleTwins(
           if (!wordsA || !wordsB || wordsA.size === 0) continue;
           if (wordsA.size !== wordsB.size) continue;
           if ([...wordsA].some((word) => !wordsB.has(word))) continue;
-        } else if (!sameSkuForCatalog(attrs[i], attrs[j])) {
+        } else if (reason !== "perfume" && !sameSkuForCatalog(attrs[i], attrs[j])) {
           continue;
         }
         moved += await mergeProductRows(db, list[i].id, list[j].id, list[j].title_en, reason);
@@ -469,6 +489,23 @@ export async function mergeTitleTwins(
     if (options.signal?.aborted) break;
     list.sort((a, b) => b.stores - a.stores || b.offers - a.offers);
     await mergePairs(list, "consumable");
+  }
+  // REEA-1898 — the fragrance shelf: house + line is the blocking key, and the
+  // concentration, volume, tester and gift-set state decide the merge.
+  const byPerfume = new Map<string, TwinRow[]>();
+  for (const row of rows) {
+    const identity = perfumeOf(row.title_en);
+    if (!identity) continue;
+    const key = perfumeBlockKey(identity);
+    const list = byPerfume.get(key);
+    if (list) list.push(row);
+    else byPerfume.set(key, [row]);
+  }
+  for (const list of byPerfume.values()) {
+    if (list.length < 2 || list.length > 400) continue;
+    if (options.signal?.aborted) break;
+    list.sort((a, b) => b.stores - a.stores || b.offers - a.offers);
+    await mergePairs(list, "perfume");
   }
   // A shared long model code is its own blocking key (REEA-1898): the same
   // charger stored under two different model lines never meets in `byHead`.

@@ -324,6 +324,56 @@ describe("REEA-1898 model-number twins", () => {
   });
 });
 
+describe("REEA-1898 perfume twins", () => {
+  it("joins the same Dior Sauvage EDT at two stores", async () => {
+    await seedRow(xciteId, "Dior Sauvage Eau de Toilette 100 ml", "x-1");
+    await seedRow(astoreId, "Dior Sauvage For Men EDT - 100 ml", "a-1");
+    const result = await mergeTitleTwins(db);
+    expect(result.merged).toBe(1);
+  });
+
+  it("does not fold EDT onto EDP", async () => {
+    await seedRow(xciteId, "Dior Sauvage Eau de Toilette 100 ml", "x-1");
+    await seedRow(astoreId, "Christian Dior Sauvage Eau De Parfum – 100 ml", "a-1");
+    expect((await mergeTitleTwins(db)).merged).toBe(0);
+  });
+
+  it("does not fold two volumes", async () => {
+    await seedRow(xciteId, "Dior Sauvage EDT 100 ml", "x-1");
+    await seedRow(astoreId, "Dior Sauvage EDT 200 ml", "a-1");
+    expect((await mergeTitleTwins(db)).merged).toBe(0);
+  });
+
+  it("does not fold a gift set onto the bottle", async () => {
+    await seedRow(xciteId, "Afnan Supremacy Silver EDP 100ml 3-pc set", "x-1");
+    await seedRow(astoreId, "Afnan Supremacy Silver Eau de Parfum 100 ml", "a-1");
+    expect((await mergeTitleTwins(db)).merged).toBe(0);
+  });
+
+  it("does not fold a tester onto the retail bottle", async () => {
+    await seedRow(xciteId, "Dior Sauvage EDT 100 ml Tester", "x-1");
+    await seedRow(astoreId, "Dior Sauvage Eau de Toilette 100 ml", "a-1");
+    expect((await mergeTitleTwins(db)).merged).toBe(0);
+  });
+
+  it("does not fold Eau Sauvage onto Sauvage", async () => {
+    await seedRow(xciteId, "Dior Eau Sauvage Eau de Toilette 100 ml", "x-1");
+    await seedRow(astoreId, "Dior Sauvage Eau de Toilette 100 ml", "a-1");
+    expect((await mergeTitleTwins(db)).merged).toBe(0);
+  });
+
+  it("joins a new perfume offer onto a stored row", async () => {
+    await store(xciteId, raw("Dior Sauvage Eau de Toilette 100 ml"));
+    await store(astoreId, raw("Dior Sauvage For Men EDT - 100 ml"));
+    const { rows } = await db.query<{ product_id: string; stores: number }>(
+      `select product_id, count(distinct retailer_id)::int as stores
+         from offers group by product_id`,
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0].stores).toBe(2);
+  });
+});
+
 describe("REEA-1898 grocery twins", () => {
   it("joins two rows for the same brand and pack across stores", async () => {
     await seedRow(xciteId, "Tilda Pure Basmati Rice 5kg", "x-1");

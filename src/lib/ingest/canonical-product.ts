@@ -104,6 +104,17 @@ const BRANDS = new Set([
   "toshiba", "zte", "midea", "wansa", "kenwood", "panasonic",
   "govee", "eufy", "daewoo", "hitachi", "delonghi", "braun", "tefal",
   "electrolux", "canon", "epson", "beurer", "waterpik", "orca",
+  // REEA-1898 — the fragrance houses. A perfume has no model code; its brand
+  // is the blocking key, and without these the brand field was empty so the
+  // same Dior Sauvage at two stores never met.
+  "dior", "chanel", "guerlain", "lancome", "yves saint laurent", "ysl",
+  "tom ford", "versace", "armani", "hugo boss", "calvin klein", "creed",
+  "byredo", "kayali", "lattafa", "rasasi", "ajmal", "swiss arabian",
+  "arabian oud", "montblanc", "burberry", "givenchy", "hermes", "prada",
+  "valentino", "dolce gabbana", "paco rabanne", "carolina herrera",
+  "jean paul gaultier", "mugler", "narciso rodriguez", "chloe", "kenzo",
+  "elie saab", "armaf", "al haramain", "paris corner", "ard al zaafaran",
+  "afnan", "fragrance world", "maison margiela", "diptyque", "jo malone",
 ]);
 
 /**

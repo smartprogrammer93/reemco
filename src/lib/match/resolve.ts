@@ -49,6 +49,7 @@ import {
 import { codesAgree, extractIdentities, type MatchIdentity } from "./identity";
 import { joinBlock } from "./join-guard";
 import { matchableTitle, titleAliasKey } from "./normalize";
+import { perfumeOf, samePerfume } from "./perfume";
 import { variantMatchTitle } from "@/lib/retailers/variants";
 import { enqueueReview } from "./review";
 import { axesEvidence, variantAxesConflict } from "@/lib/match/variant";
@@ -534,6 +535,28 @@ async function candidateRows(
     );
     if (rows.length > 0) return rows;
   }
+  // REEA-1898 — a fragrance has no model code and no shelf model line. The
+  // house is its blocking key (family_key starts with it), and the line,
+  // concentration and volume decide the join.
+  const perfume = perfumeOf(attrs.title);
+  if (perfume) {
+    const params: unknown[] = [`${perfume.brand} %`];
+    const where = ["status = 'active'", "family_key like $1"];
+    const add = (sql: string, value: unknown): void => {
+      params.push(value);
+      where.push(sql.replaceAll("$?", `$${params.length}`));
+    };
+    if (capacity !== "") add("(capacity = '' or capacity = $?)", capacity);
+    if (options.rebuildVersion) add("rebuild_version = $?", options.rebuildVersion);
+    const byHouse = await db.query<CandidateRow>(
+      `select id, title_en, family_id, brand from products
+        where ${where.join(" and ")}
+        order by popularity desc, created_at desc
+        limit 120`,
+      params,
+    );
+    if (byHouse.rows.length > 0) return byHouse.rows;
+  }
   if (codeSpecific) {
     const byCode = await db.query<CandidateRow>(
       `select id, title_en, family_id, brand from products
@@ -603,6 +626,7 @@ function joinConfidence(a: MatchAttributes, b: MatchAttributes): number {
   if (a.fields.modelLine !== "" && a.fields.modelLine === b.fields.modelLine) return 0.9;
   if (a.fields.modelLine !== "" && b.fields.modelLine !== "") return 0.85;
   if (a.consumableCategories.length > 0 && b.consumableCategories.length > 0) return 0.9;
+  if (perfumeOf(a.title) && perfumeOf(b.title)) return 0.9;
   if (a.fields.brand !== "" && a.fields.brand === b.fields.brand) return 0.8;
   return 0.7;
 }
@@ -925,6 +949,7 @@ export async function resolveCatalogProduct(
   }
 
   // 4. Attributes, through the join guards and the identity-conflict guard.
+  const perfume = perfumeOf(attrs.title);
   const rows = await candidateRows(db, attrs, options);
   const storedIdentities = await globalIdentitiesOf(
     db,
@@ -935,6 +960,7 @@ export async function resolveCatalogProduct(
   const conflictCandidates: { row: CandidateRow; attrs: MatchAttributes; score: number }[] = [];
   for (const row of rows) {
     const candidateAttrs = matchAttributes(row.title_en, row.brand ?? undefined);
+    const candidatePerfume = perfumeOf(candidateAttrs.title);
     const stored = storedIdentities.get(row.id) ?? [];
     // A GTIN disagreement is always decisive. An MPN/part-number disagreement
     // is decisive too, unless both titles state a size or pack axis and agree
@@ -947,7 +973,11 @@ export async function resolveCatalogProduct(
       mergeCandidates.push({ row, attrs: candidateAttrs, score: 99 });
       continue;
     }
-    if (joinBlock({ title: matchRaw.title }, { title: row.title_en }) !== null) continue;
+    const block = joinBlock({ title: matchRaw.title }, { title: row.title_en });
+    // A fragrance's model line is prose ("Eau de Toilette" vs "EDT"), so the
+    // model-family guard would refuse every twin; the fragrance rule below
+    // owns that decision.
+    if (block !== null && !(block === "model-family" && perfume !== null && candidatePerfume !== null)) continue;
     if (sameSkuForCatalog(attrs, candidateAttrs)) {
       mergeCandidates.push({ row, attrs: candidateAttrs, score: identityScore(attrs, candidateAttrs) });
     } else if (
@@ -958,6 +988,8 @@ export async function resolveCatalogProduct(
     ) {
       // REEA-1898 — a grocery/pharmacy shelf has no model line; the brand
       // anchor, the pack size and the identity words are the whole rule.
+      mergeCandidates.push({ row, attrs: candidateAttrs, score: identityScore(attrs, candidateAttrs) });
+    } else if (perfume !== null && candidatePerfume !== null && samePerfume(perfume, candidatePerfume)) {
       mergeCandidates.push({ row, attrs: candidateAttrs, score: identityScore(attrs, candidateAttrs) });
     } else if (isVariantOf(attrs, candidateAttrs)) {
       familyCandidates.push({ row, attrs: candidateAttrs, score: identityScore(attrs, candidateAttrs) });
