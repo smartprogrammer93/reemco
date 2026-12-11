@@ -68,7 +68,6 @@ export interface StoreOptions {
   dept?: string | null;
 }
 
-const STORE_SHELF_MAX_MS = 300_000;
 /**
  * One entry per store, not per store scope. 28 Kuwait stores have sellable
  * products; a `?dept=` scope used to add a key of its own (up to 11 per store)
@@ -174,8 +173,9 @@ async function loadStore(db: CatalogDb, slug: string, options: StoreOptions): Pr
     brand: string | null;
     store_count: number;
     offer_count: number;
+    has_official: boolean;
+    delivery_today: boolean;
     lowest_total_kwd: string;
-    image_url: string | null;
     category_slug: string | null;
     offer_id: string;
   }>(
@@ -193,65 +193,19 @@ async function loadStore(db: CatalogDb, slug: string, options: StoreOptions): Pr
      select p.id, p.slug, coalesce(p.display_title, p.title_en) as title_en, p.title_ar, p.brand,
             coalesce(s.store_count, 0)::int as store_count,
             coalesce(s.fresh_offer_count, 0)::int as offer_count,
+            coalesce(s.has_official, false) as has_official,
+            coalesce(s.delivery_today, false) as delivery_today,
             sr.total_kwd as lowest_total_kwd,
-            image.url as image_url,
             c.slug as category_slug,
             sr.offer_id
        from store_rows sr
        join products p on p.id = sr.product_id and p.status = 'active'
        left join product_stats s on s.product_id = p.id
        left join categories c on c.id = p.category_id
-       left join lateral (
-         select case
-                  when i.sha is not null and (i.renditions->>'320') is not null
-                    then '/img/' || i.sha || '-320.webp'
-                  else i.source_url
-                end as url
-           from images i
-          where i.product_id = p.id and i.status <> 'failed'
-          order by i.position asc, i.created_at asc
-          limit 1
-       ) image on true
       order by p.accessory asc, p.popularity desc, p.title_en asc, p.id`,
     [now, slug],
   );
 
-  const productIds = rows.rows.map((row) => row.id);
-  const factsQuery = productIds.length
-    ? db.query<{ product_id: string; stores: string[]; official: boolean; delivery_today: boolean }>(
-        `with priced as (
-           select o.product_id, r.name,
-                  (o.price_kwd + coalesce(o.delivery_fee_kwd, 0)) as total,
-                  (o.in_stock and o.fetched_at > $1::timestamptz - make_interval(hours => 48)) as fresh,
-                  (o.in_stock and not o.variant_unconfirmed and not o.suspect
-                   and o.fetched_at > $1::timestamptz - make_interval(hours => 48)) as priced_fresh,
-                  o.warranty_type, o.delivery_eta
-             from offers o
-             join retailers r on r.id = o.retailer_id
-            where o.product_id = any($2::uuid[])
-              and o.price_available and not o.suspect
-              and ${KUWAIT_RETAILER}
-         ),
-         lowest as (
-           select product_id, min(total) as min_total from priced where priced_fresh group by product_id
-         )
-         -- REEA-1890 — name the stores AT the card's "from" price, not an
-         -- unordered list that can name the most expensive shops.
-         select p.product_id,
-                array_agg(distinct p.name order by p.name)
-                  filter (where p.priced_fresh and p.total = l.min_total) as stores,
-                bool_or(p.fresh and p.warranty_type = 'official') as official,
-                bool_or(p.fresh
-                  and coalesce(p.delivery_eta, '') ~* '(today|same[ -]?day|اليوم)') as delivery_today
-           from priced p
-           join lowest l on l.product_id = p.product_id
-          group by p.product_id`,
-        [now, productIds],
-      )
-    : Promise.resolve({ rows: [] as { product_id: string; stores: string[]; official: boolean; delivery_today: boolean }[] });
-
-  const facts = await factsQuery;
-  const factsByProduct = new Map(facts.rows.map((row) => [row.product_id, row]));
   const offerIds = rows.rows.map((row) => row.offer_id);
   const drops = offerIds.length
     ? await validatedDrops(db, { now: options.now, offerIds, minDropPercent: 0 })
@@ -261,22 +215,23 @@ async function loadStore(db: CatalogDb, slug: string, options: StoreOptions): Pr
 
   // Only rows the facts read could price: a stats row can outlive its
   // sellable offer, and the store page must not paint a card without one.
-  const products: CategoryProduct[] = rows.rows.filter((row) => factsByProduct.has(row.id)).map((row) => {
-    const fact = factsByProduct.get(row.id);
+  const products: CategoryProduct[] = rows.rows.map((row) => {
     return {
       id: row.id,
       slug: row.slug,
       titleEn: row.title_en,
       titleAr: row.title_ar,
       brand: row.brand,
-      storeCount: fact ? fact.stores.length : 0,
+      // The catalog's own count, the same number the category card quotes.
+      storeCount: row.store_count,
       offerCount: row.offer_count,
       lowestTotalKwd: row.lowest_total_kwd,
-      imageUrl: row.image_url,
+      // Filled by lib/category/paint.ts for the cards the page paints.
+      imageUrl: null,
       categorySlug: row.category_slug ?? "",
-      stores: fact?.stores ?? [],
-      official: fact?.official === true,
-      deliveryToday: fact?.delivery_today === true,
+      stores: [],
+      official: row.has_official === true,
+      deliveryToday: row.delivery_today === true,
       wasPriceKwd: wasByProduct.get(row.id) ?? null,
     };
   });
@@ -316,7 +271,11 @@ export async function readStore(db: CatalogDb, slug: string, options: StoreOptio
   const key = storeShelfKey(db, slug);
   const nowMs = Date.now();
   const hit = storeShelf.get(key);
-  if (hit && nowMs - hit.at <= STORE_SHELF_MAX_MS) {
+  // A shelf is served while it revalidates: only the very first read of a key
+  // waits on the scan. An entry older than the fresh window is refreshed
+  // behind the response, never in front of it — a hard expiry meant a page hit
+  // every few minutes paid the whole scan again.
+  if (hit) {
     if (nowMs - hit.at > CRAWL_SHELF_TTL_MS && !storeRefreshing.has(key)) {
       storeRefreshing.add(key);
       void loadStore(db, slug, options)

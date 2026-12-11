@@ -37,7 +37,11 @@ function refreshSql(scoped: boolean): string {
              count(distinct o.retailer_id)::int as store_count,
              count(*) filter (where o.in_stock and o.fetched_at > now() - interval '${OFFER_MAX_AGE_HOURS} hours')::int as fresh_offer_count,
              count(distinct o.retailer_id) filter (where o.in_stock and o.fetched_at > now() - interval '${OFFER_MAX_AGE_HOURS} hours')::int as fresh_store_count,
-             max(o.fetched_at) filter (where o.in_stock and o.fetched_at > now() - interval '${OFFER_MAX_AGE_HOURS} hours') as last_fresh_at
+             max(o.fetched_at) filter (where o.in_stock and o.fetched_at > now() - interval '${OFFER_MAX_AGE_HOURS} hours') as last_fresh_at,
+             bool_or(o.in_stock and o.fetched_at > now() - interval '${OFFER_MAX_AGE_HOURS} hours'
+                     and o.warranty_type = 'official') as has_official,
+             bool_or(o.in_stock and o.fetched_at > now() - interval '${OFFER_MAX_AGE_HOURS} hours'
+                     and coalesce(o.delivery_eta, '') ~* '(today|same[ -]?day|اليوم)') as delivery_today
         from offers o
         join retailers r on r.id = o.retailer_id and ${KUWAIT_RETAILER}
        where ${productFilter}
@@ -61,8 +65,10 @@ function refreshSql(scoped: boolean): string {
     )
     insert into product_stats
       (product_id, category_id, store_count, fresh_offer_count, fresh_store_count, last_fresh_at,
+       has_official, delivery_today,
        lowest_price_kwd, lowest_price_at, lowest_total_kwd, lowest_total_at, refreshed_at)
     select a.product_id, p.category_id, a.store_count, a.fresh_offer_count, a.fresh_store_count, a.last_fresh_at,
+           a.has_official, a.delivery_today,
            c.price_kwd, c.fetched_at, ct.total_kwd, ct.fetched_at, now()
       from agg a
       join products p on p.id = a.product_id
@@ -74,6 +80,8 @@ function refreshSql(scoped: boolean): string {
       fresh_offer_count = excluded.fresh_offer_count,
       fresh_store_count = excluded.fresh_store_count,
       last_fresh_at = excluded.last_fresh_at,
+      has_official = excluded.has_official,
+      delivery_today = excluded.delivery_today,
       lowest_price_kwd = excluded.lowest_price_kwd,
       lowest_price_at = excluded.lowest_price_at,
       lowest_total_kwd = excluded.lowest_total_kwd,
@@ -81,11 +89,13 @@ function refreshSql(scoped: boolean): string {
       refreshed_at = now()
     where (product_stats.category_id, product_stats.store_count, product_stats.fresh_offer_count,
            product_stats.fresh_store_count, product_stats.last_fresh_at,
+           product_stats.has_official, product_stats.delivery_today,
            product_stats.lowest_price_kwd, product_stats.lowest_price_at,
            product_stats.lowest_total_kwd, product_stats.lowest_total_at)
        is distinct from
           (excluded.category_id, excluded.store_count, excluded.fresh_offer_count,
            excluded.fresh_store_count, excluded.last_fresh_at,
+           excluded.has_official, excluded.delivery_today,
            excluded.lowest_price_kwd, excluded.lowest_price_at,
            excluded.lowest_total_kwd, excluded.lowest_total_at)`;
 }

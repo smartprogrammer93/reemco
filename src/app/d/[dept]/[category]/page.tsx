@@ -8,6 +8,7 @@ import { CategoryStructuredData } from "@/components/category/CategoryStructured
 import { catalogDb } from "@/lib/catalog/db";
 import { readCategory } from "@/lib/catalog/categories-read";
 import { buildCategoryView, isDeepBrowsePage, parseCategoryParams } from "@/lib/category/view";
+import { paintCards, readCardPaints } from "@/lib/category/paint";
 import { isDepartmentCategory } from "@/lib/catalog/departments-read";
 import {
   departmentCategoryHref,
@@ -103,7 +104,7 @@ export default async function DepartmentCategoryPage({
   const copy = departmentCopy(locale);
   const read = await loadCategory(slug);
   if (!read) notFound();
-  const view = buildCategoryView(
+  const built = buildCategoryView(
     read,
     parseCategoryParams(await searchParams),
     locale,
@@ -114,6 +115,14 @@ export default async function DepartmentCategoryPage({
     // to the retired `/c/...?page=N`.
     departmentHref(department),
   );
+  // The photo is read for the cards this page paints, not for every row of the
+  // category (a 12K-row category used to run 12K image lookups per scan).
+  const paints = await readCardPaints(
+    catalogDb(),
+    built.cards.map((card) => card.id),
+    new Date(),
+  );
+  const view = paintCards(built, read.products, paints, locale);
   const departmentName = departmentLabel(department, locale);
   const categoryName = locale === "ar" ? (read.category.nameAr ?? slug) : read.category.nameEn;
 

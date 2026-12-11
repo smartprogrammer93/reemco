@@ -5,6 +5,7 @@ import { StoreBody } from "@/components/store/StoreBody";
 import { catalogDb } from "@/lib/catalog/db";
 import { readStore } from "@/lib/catalog/store-read";
 import { buildStoreView } from "@/lib/store/view";
+import { paintCards, readCardPaints } from "@/lib/category/paint";
 import { isDeepBrowsePage, parseCategoryParams } from "@/lib/category/view";
 import { departmentLabel, isDepartmentSlug } from "@/lib/department-copy";
 import { markFor } from "@/lib/home/data";
@@ -47,11 +48,16 @@ const loadStoreView = cache(
     const searchParams = JSON.parse(searchKey) as { [key: string]: string | string[] | undefined };
     const deptRaw = typeof searchParams.dept === "string" ? searchParams.dept.trim().toLowerCase() : "";
     const dept = isDepartmentSlug(deptRaw) ? deptRaw : null;
-    const read = await readStore(catalogDb(), slug, { now: new Date(), dept });
+    const db = catalogDb();
+    const read = await readStore(db, slug, { now: new Date(), dept });
     if (!read) return null;
     const locale = await resolveRequestLocale();
-    const view = buildStoreView(read, parseCategoryParams(storeParamsOf(searchParams)), locale, Date.now(), dept);
-    return { view, locale };
+    const built = buildStoreView(read, parseCategoryParams(storeParamsOf(searchParams)), locale, Date.now(), dept);
+    // The photo and the store names are read for the cards this page paints,
+    // not for every row of the store's catalogue.
+    const paintedIds = built.cards.map((card) => card.id);
+    const paints = await readCardPaints(db, paintedIds, new Date());
+    return { view: paintCards(built, read.products, paints, locale), locale };
   },
 );
 

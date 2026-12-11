@@ -143,7 +143,13 @@ try {
   // product_stats still carries the prices it was built from. Rebuild the
   // aggregates once, here, so the shelves and the product page agree from the
   // first request instead of waiting for each product's next ingest write.
-  if (applied.includes("0023_offer_suspect_rebuild.sql")) {
+  // The warranty/delivery badges joined the aggregates in 0026. The columns
+  // default false, so rebuild once here or every listing would show "no
+  // official warranty" until each product's next ingest write.
+  if (
+    applied.includes("0023_offer_suspect_rebuild.sql") ||
+    applied.includes("0026_product_stats_warranty.sql")
+  ) {
     const { refreshAllProductStats } = await import("../src/lib/catalog/product-stats.ts");
     const db = {
       query: async (sql, params) => ({ rows: (await client.query(sql, params)).rows }),
@@ -152,7 +158,7 @@ try {
     };
     const started = Date.now();
     await refreshAllProductStats(db);
-    console.log(`migrate: rebuilt product_stats after the offer guard (${Date.now() - started} ms)`);
+    console.log(`migrate: rebuilt product_stats (${Date.now() - started} ms)`);
   }
   console.log("migrate: catalog schema is up to date");
 } finally {
