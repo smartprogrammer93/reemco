@@ -25,6 +25,9 @@ const CLAUSE_SEP = /\s+[-–—]\s+|\s*[|/]\s*/;
 const PROMO_TAIL_RE =
   /(?:tax[\s-]*paid|warrant(?:y|ies)|free|gift|original|\b\d+\s+or\s+more\b|ضمان|ضريبة|هدية|مجان)/i;
 
+/** A unit or a boolean is never the variant a shopper needs on a card. */
+const NON_VARIANT_TOKEN_RE = /^(?:yes|no|true|false|inches?|inch|in|cm|mm|ml|l|kg|g)$/i;
+
 export type CardTitleSource = {
   id: string;
   /** The visible title the card would paint today. */
@@ -87,7 +90,6 @@ function clausesOf(rawTitle: string, displayTitle: string): Clause[] {
 function descriptorCandidates(
   rawTitle: string,
   displayTitle: string,
-  sharedColours: ReadonlySet<string>,
   sharedColourClauses: ReadonlySet<string>,
 ): string[] {
   const displayNorm = normalize(displayTitle);
@@ -118,10 +120,10 @@ function descriptorCandidates(
     if (!PROMO_TAIL_RE.test(last.text)) out.push(last.short);
     remaining.pop();
   } else if (fields.color && !displayNorm.includes(fields.color)) {
-    // A space-separated attribute list ("… 6.9 Inch 1 TB 5G Cosmic Orange")
-    // has no clause separator to find the colour clause in. Use the retailer's
-    // two-word colour name when it is the last dropped tokens, else the colour
-    // token, and fall back to the dropped tokens themselves.
+    // A space-separated attribute list ("… 6.9 Inch 1 TB 5G Cosmic Orange
+    // 6.9 inches Yes") has no clause separator to find the colour clause in.
+    // Take the two-word window that contains the colour token, never a unit or
+    // boolean, and fall back to the catalog's colour token.
     const dropped = rawTitle
       .split(/\s+/)
       .map((token) => token.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ""))
@@ -131,15 +133,33 @@ function descriptorCandidates(
           !displayNorm.split(/\s+/).includes(token.toLowerCase()) &&
           !PROMO_TAIL_RE.test(token),
       );
-    const lastTwo = dropped.slice(-2).join(" ");
-    const colourName =
-      sharedColours.has(fields.color) && lastTwo.split(/\s+/).length === 2
-        ? lastTwo
-        : titleCase(fields.color);
+    const colourAt = dropped.findIndex((token) =>
+      token.toLowerCase().includes(fields.color),
+    );
+    let colourName: string | undefined;
+    if (colourAt >= 0) {
+      const colourToken = titleCase(dropped[colourAt]);
+      const before = colourAt > 0 ? dropped[colourAt - 1] : "";
+      colourName =
+        before && /^[a-z]+$/i.test(before) && !NON_VARIANT_TOKEN_RE.test(before)
+          ? `${titleCase(before)} ${colourToken}`
+          : colourToken;
+    }
+    if (!colourName) colourName = titleCase(fields.color);
     out.push(colourName);
-    const shortestDropped = [...dropped].sort((a, b) => a.length - b.length);
-    for (const token of shortestDropped) out.push(`${colourName} · ${token}`);
-    for (const token of shortestDropped) out.push(token);
+    // Only meaningful tokens: a bare unit ("inches") or a boolean ("Yes") is
+    // never the variant a shopper needs, and the colour words are already in
+    // the name.
+    const variantTokens = dropped
+      .filter((token) => !NON_VARIANT_TOKEN_RE.test(token))
+      .filter((token) => !colourName.toLowerCase().includes(token.toLowerCase()))
+      .sort(
+        (a, b) =>
+          (/^[a-z]/i.test(a) ? 0 : 1) - (/^[a-z]/i.test(b) ? 0 : 1) ||
+          a.length - b.length,
+      );
+    for (const token of variantTokens) out.push(`${colourName} · ${token}`);
+    for (const token of variantTokens) out.push(token);
   }
   const byLength = remaining.sort(
     (a, b) =>
@@ -184,20 +204,15 @@ export function disambiguateCardTitles(
     // A colourway two rows share (the same clause, not merely the same base
     // colour) needs the clause after it on both, so neither card is left with
     // the bare colour.
-    const colourCounts = new Map<string, number>();
     const clauseCounts = new Map<string, number>();
     for (const card of group) {
       const colour = canonicalFields(card.rawTitle).color;
       if (!colour) continue;
-      colourCounts.set(colour, (colourCounts.get(colour) ?? 0) + 1);
       const clause = clausesOf(card.rawTitle, card.title).find((entry) =>
         entry.text.toLowerCase().includes(colour),
       );
       if (clause) clauseCounts.set(normalize(clause.short), (clauseCounts.get(normalize(clause.short)) ?? 0) + 1);
     }
-    const sharedColours = new Set(
-      [...colourCounts].filter(([, count]) => count > 1).map(([colour]) => colour),
-    );
     const sharedColourClauses = new Set(
       [...clauseCounts].filter(([, count]) => count > 1).map(([clause]) => clause),
     );
@@ -205,7 +220,6 @@ export function disambiguateCardTitles(
       const candidates = descriptorCandidates(
         card.rawTitle,
         card.title,
-        sharedColours,
         sharedColourClauses,
       );
       let descriptor: string | undefined;
