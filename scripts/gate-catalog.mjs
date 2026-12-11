@@ -44,6 +44,13 @@ try {
   // schema change cannot leave a half-old catalog behind.
   await client.query("drop schema if exists public cascade; create schema public;");
   await client.query(sql);
+  // The fixture's offer timestamps are the moment production was sampled, and
+  // every shopper page hides offers older than 48 h. A gate run more than two
+  // days after the sample therefore measures EMPTY category pages, and the
+  // checks that need a populated page (the mobile audit's Filters button, the
+  // page-weight and LCP budgets) fail on a catalog that is fine. The fixture is
+  // a layout sample, not a data-freshness test, so restore it as observed now.
+  await client.query("update public.offers set fetched_at = now()");
   // pg_dump leaves `search_path` empty; qualify every table.
   const { rows } = await client.query(
     `select (select count(*) from public.products)::int as products,
