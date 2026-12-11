@@ -98,7 +98,6 @@ async function departmentRoot(
  * window is the site's approved bounded-staleness window; a stale entry is
  * served while the fresh one loads behind the response.
  */
-const DEPARTMENT_SHELF_MAX_MS = 300_000;
 /** Seven departments, times the limit/storeLimit combinations a page or the
  *  API can ask for; bounded so a caller looping a parameter cannot leak. */
 const DEPARTMENT_SHELF_CAP = 32;
@@ -137,7 +136,11 @@ export async function readDepartment(
   const shelfKey = `${id}|${key}|${Math.max(1, Math.min(options.limit ?? 12, 24))}|${Math.max(1, Math.min(options.storeLimit ?? 12, 24))}`;
   const nowMs = Date.now();
   const hit = departmentShelf.get(shelfKey);
-  if (hit && nowMs - hit.at <= DEPARTMENT_SHELF_MAX_MS) {
+  // A shelf is served while it revalidates: only the very first read of a key
+  // waits on the scan. An entry older than the fresh window is refreshed
+  // behind the response, never in front of it — a hard expiry meant a page hit
+  // every few minutes paid the whole scan again.
+  if (hit) {
     if (nowMs - hit.at > CRAWL_SHELF_TTL_MS && !departmentRefreshing.has(shelfKey)) {
       departmentRefreshing.add(shelfKey);
       void loadDepartment(db, key, options)
@@ -395,7 +398,18 @@ export async function readDepartmentSummaries(
   }
   const nowMs = Date.now();
   const hit = summariesShelf.get(id);
-  if (hit && nowMs - hit.at <= DEPARTMENT_SHELF_MAX_MS) return hit.rows;
+  if (hit) {
+    if (nowMs - hit.at > CRAWL_SHELF_TTL_MS && !summariesInflight.has(id)) {
+      const refresh = loadDepartmentSummaries(db, options)
+        .then((rows) => {
+          summariesShelf.set(id, { at: Date.now(), rows });
+          return rows;
+        })
+        .finally(() => summariesInflight.delete(id));
+      summariesInflight.set(id, refresh);
+    }
+    return hit.rows;
+  }
   const running = summariesInflight.get(id);
   if (running) return running;
   const run = loadDepartmentSummaries(db, options)
@@ -487,7 +501,18 @@ export async function readDepartmentShowcase(
   }
   const nowMs = Date.now();
   const hit = showcaseShelf.get(id);
-  if (hit && nowMs - hit.at <= DEPARTMENT_SHELF_MAX_MS) return hit.rows;
+  if (hit) {
+    if (nowMs - hit.at > CRAWL_SHELF_TTL_MS && !showcaseInflight.has(id)) {
+      const refresh = loadDepartmentShowcase(db, options)
+        .then((rows) => {
+          showcaseShelf.set(id, { at: Date.now(), rows });
+          return rows;
+        })
+        .finally(() => showcaseInflight.delete(id));
+      showcaseInflight.set(id, refresh);
+    }
+    return hit.rows;
+  }
   const running = showcaseInflight.get(id);
   if (running) return running;
   const run = loadDepartmentShowcase(db, options)

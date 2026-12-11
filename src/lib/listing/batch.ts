@@ -16,6 +16,7 @@ import { readCategory } from "@/lib/catalog/categories-read";
 import { readDeals } from "@/lib/catalog/deals-read";
 import { readStore } from "@/lib/catalog/store-read";
 import { buildStoreView } from "@/lib/store/view";
+import { paintCards, readCardPaints } from "@/lib/category/paint";
 import { isDepartmentSlug } from "@/lib/department-copy";
 import { DEALS_PAGE_SIZE, buildDealsView, parseDealsParams } from "@/lib/deals/view";
 import { withStoredImages } from "@/lib/images/resolve";
@@ -125,9 +126,12 @@ async function categoryBatch(sp: URLSearchParams, locale: Locale): Promise<Listi
   const page = sanitizePage(sp.get("page"));
   if (!slug) return { ...EMPTY, page, loadedThrough: page, pageSize: 24 };
   try {
-    const read = await readCategory(catalogDb(), slug, { now: new Date() });
+    const db = catalogDb();
+    const read = await readCategory(db, slug, { now: new Date() });
     if (!read) return { ...EMPTY, page, loadedThrough: page, pageSize: 24 };
-    const view = buildCategoryView(read, { ...params, page }, locale, Date.now());
+    const built = buildCategoryView(read, { ...params, page }, locale, Date.now());
+    const paints = await readCardPaints(db, tail(built.cards, built.loadedThrough, built.pageSize).map((card) => card.id), new Date());
+    const view = paintCards(built, read.products, paints, locale);
     return {
       items: tail(view.cards, view.loadedThrough, view.pageSize),
       page: view.loadedThrough,
@@ -159,9 +163,12 @@ async function storeBatch(sp: URLSearchParams, locale: Locale): Promise<ListingB
   const page = sanitizePage(sp.get("page"));
   if (!slug) return { ...EMPTY, page, loadedThrough: page, pageSize: 12 };
   try {
-    const read = await readStore(catalogDb(), slug, { now: new Date(), dept });
+    const db = catalogDb();
+    const read = await readStore(db, slug, { now: new Date(), dept });
     if (!read) return { ...EMPTY, page, loadedThrough: page, pageSize: 12 };
-    const view = buildStoreView(read, { ...params, page }, locale, Date.now(), dept);
+    const built = buildStoreView(read, { ...params, page }, locale, Date.now(), dept);
+    const paints = await readCardPaints(db, tail(built.cards, built.loadedThrough, built.pageSize).map((card) => card.id), new Date());
+    const view = paintCards(built, read.products, paints, locale);
     return {
       items: tail(view.cards, view.loadedThrough, view.pageSize),
       page: view.loadedThrough,

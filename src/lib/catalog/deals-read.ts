@@ -137,7 +137,6 @@ function categoryOf(row: ProductRow): CatalogCategoryRef | null {
  * printing the catalog's real `catalogUpdatedAt` and each drop's own
  * observation time.
  */
-const DEALS_SHELF_MAX_MS = 300_000;
 /**
  * The shelf key includes a caller-supplied limit/floor/category, so the map
  * must be bounded: the public API route lets anyone mint a key per request.
@@ -171,7 +170,11 @@ export async function readDeals(db: CatalogDb, options: DealsOptions): Promise<D
   const key = dealsShelfKey(db, options);
   const nowMs = Date.now();
   const hit = dealsShelf.get(key);
-  if (hit && nowMs - hit.at <= DEALS_SHELF_MAX_MS) {
+  // A shelf is served while it revalidates: only the very first read of a key
+  // waits on the scan. An entry older than the fresh window is refreshed
+  // behind the response, never in front of it — a hard expiry meant a page hit
+  // every few minutes paid the whole scan again.
+  if (hit) {
     if (nowMs - hit.at > CRAWL_SHELF_TTL_MS && !dealsRefreshing.has(key)) {
       // Past the fresh window: serve the shelf now and revalidate behind the
       // response, so the document never waits on the scan again.

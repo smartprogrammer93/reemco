@@ -241,8 +241,10 @@ async function loadCategory(
   const category = categoryRow.rows[0];
   if (!category) return null;
 
-  // The ranking and the image lookup are split: the old single query attached
-  // an image lateral to every product in the category (19,735 lookups).
+  // The ranking is one scan. The photo is NOT attached here: a category page
+  // paints at most 240 cards, and a lateral for every row of a 12K-row
+  // category was 12K image lookups (lib/category/paint.ts reads the painted
+  // ids only).
   const products = await db.query<{
     id: string;
     slug: string;
@@ -252,7 +254,6 @@ async function loadCategory(
     store_count: number;
     offer_count: number;
     lowest_total_kwd: string;
-    image_url: string | null;
   }>(
     `with ranked as (
        select p.id, p.slug, coalesce(p.display_title, p.title_en) as title_en, p.title_ar, p.brand,
@@ -266,20 +267,8 @@ async function loadCategory(
      )
      select ranked.id, ranked.slug, ranked.title_en, ranked.title_ar, ranked.brand,
             ranked.store_count, ranked.fresh_offer_count as offer_count,
-            ranked.lowest_total_kwd::numeric(12,3)::text as lowest_total_kwd,
-            image.url as image_url
+            ranked.lowest_total_kwd::numeric(12,3)::text as lowest_total_kwd
        from ranked
-       left join lateral (
-         select case
-                  when i.sha is not null and (i.renditions->>'320') is not null
-                    then '/img/' || i.sha || '-320.webp'
-                  else i.source_url
-                end as url
-           from images i
-          where i.product_id = ranked.id and i.status <> 'failed'
-          order by i.position asc, i.created_at asc
-          limit 1
-       ) image on true
       order by ranked.accessory asc, ranked.store_count desc, ranked.popularity desc, ranked.title_en asc`,
     [now, slug],
   );
@@ -372,7 +361,8 @@ async function loadCategory(
       storeCount: row.store_count,
       offerCount: row.offer_count,
       lowestTotalKwd: row.lowest_total_kwd,
-      imageUrl: row.image_url,
+      // Filled by lib/category/paint.ts for the cards the page paints.
+      imageUrl: null,
       categorySlug: category.slug,
       stores: fact?.stores ?? [],
       official: fact?.official === true,
@@ -408,7 +398,6 @@ async function loadCategory(
  * for a full scan. A cold miss is shared between simultaneous first visitors,
  * so one scan answers them all.
  */
-const CATEGORY_SHELF_MAX_MS = 300_000;
 const CATEGORY_SHELF_CAP = 64;
 const categoryShelf = new Map<string, { at: number; read: CategoryRead | null }>();
 const categoryRefreshing = new Set<string>();
@@ -441,7 +430,11 @@ export async function readCategory(
   const key = categoryShelfKey(db, slug);
   const nowMs = Date.now();
   const hit = categoryShelf.get(key);
-  if (hit && nowMs - hit.at <= CATEGORY_SHELF_MAX_MS) {
+  // A shelf is served while it revalidates: only the very first read of a key
+  // waits on the scan. An entry older than the fresh window is refreshed
+  // behind the response, never in front of it — a hard expiry meant a page hit
+  // every few minutes paid the whole scan again.
+  if (hit) {
     if (nowMs - hit.at > CRAWL_SHELF_TTL_MS && !categoryRefreshing.has(key)) {
       // Past the fresh window: serve the shelf now and revalidate behind the
       // response, so the page never waits on the scan again.
