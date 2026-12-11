@@ -24,6 +24,7 @@ export function DealCard({
   imageSrc,
   imageAlt,
   fallbackSrc,
+  priority = false,
 }: {
   locale: Locale;
   href: string;
@@ -35,6 +36,8 @@ export function DealCard({
   imageSrc?: string;
   imageAlt: string;
   fallbackSrc: string;
+  /** The row's first card is the department page's LCP element: load it eagerly. */
+  priority?: boolean;
 }) {
   const [imgSrc, setImgSrc] = useState(imageSrc ?? fallbackSrc);
   const pct = discountPercent(now, was);
@@ -47,7 +50,8 @@ export function DealCard({
           <img
             src={imgSrc}
             alt={imageAlt}
-            loading="lazy"
+            loading={priority ? "eager" : "lazy"}
+            fetchPriority={priority ? "high" : "auto"}
             onError={() => setImgSrc(fallbackSrc)}
             className="absolute inset-0 h-full w-full object-contain p-[10%]"
           />

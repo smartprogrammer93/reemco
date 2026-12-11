@@ -131,7 +131,7 @@ export default async function DepartmentPage({ params }: { params: DepartmentPar
             {departmentText(copy.deals, { name })}
           </h2>
           <SwipeRow label={departmentText(copy.deals, { name })}>
-            {read.deals.map((deal) => {
+            {read.deals.map((deal, index) => {
               const title = displayCardTitle(
                 locale === "ar"
                   ? deal.product.titleAr?.trim() || deal.product.titleEn
@@ -140,6 +140,7 @@ export default async function DepartmentPage({ params }: { params: DepartmentPar
               return (
                 <SwipeRowItem key={deal.product.id}>
                   <DealCard
+                    priority={index === 0}
                     locale={locale}
                     href={localeHref(locale, `/product/${encodeURIComponent(deal.product.slug)}`)}
                     title={title}
