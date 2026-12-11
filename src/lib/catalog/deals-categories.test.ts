@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readDeals } from "@/lib/catalog/deals-read";
 import { readCategories, readCategory } from "@/lib/catalog/categories-read";
+import { readCardPaints } from "@/lib/category/paint";
 import { createTestCatalog, daysBefore, rawItem, store, type TestCatalog } from "@/lib/catalog/test-catalog";
 import type { ProductIdentity } from "@/lib/retailers/types";
 
@@ -205,7 +206,11 @@ describe("category read", () => {
     // The out-of-stock Lite offer does not put its product on the category shelf.
     expect(phones!.products.map((product) => product.titleEn)).toEqual(["Honor Magic 9"]);
     expect(phones!.products[0].lowestTotalKwd).toBe("279.000");
-    expect(phones!.products[0].imageUrl).toBe("https://cdn.shopify.com/s/files/honor.jpg");
+    // The listing read carries no photo: the page reads it for the cards it
+    // paints (lib/category/paint.ts).
+    expect(phones!.products[0].imageUrl).toBeNull();
+    const paints = await readCardPaints(catalog.db, [phones!.products[0].id], NOW);
+    expect(paints.images.get(phones!.products[0].id)).toBe("https://cdn.shopify.com/s/files/honor.jpg");
   });
 
   it("returns null for a category slug that is not curated", async () => {
