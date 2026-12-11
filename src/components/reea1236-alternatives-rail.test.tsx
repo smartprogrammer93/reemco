@@ -20,7 +20,8 @@
  *     "≈KD 267.566", never the raw 3,279.
  */
 import { Suspense, act } from "react";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render as renderRaw, screen } from "@testing-library/react";
+import { renderWithStrings as render } from "@/test-render";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ProductResultCard from "@/components/ProductResultCard";
 import ProductHero from "@/components/ProductHero";

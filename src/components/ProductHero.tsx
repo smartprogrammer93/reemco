@@ -64,7 +64,7 @@ import { categoryArtOf } from "@/lib/category-art";
 import type { SavedProduct } from "@/lib/shopper-list";
 import { cheapestListedKwd, foldAlternativeRows } from "@/components/ProductResultCard";
 import { absoluteStamp, ageSeconds, localizedAgeFor, localizedAgeFromStamp } from "@/lib/relative-time";
-import { checkedAgeBareLabel, checkedAgeLabel, clientLocale, fill, getStrings, type Locale } from "@/lib/i18n";
+import { checkedAgeBareLabel, checkedAgeLabel, clientLocale, fill, type Locale } from "@/lib/i18n";
 import { isStaleCoupon } from "@/lib/coupon-validity";
 import {
   applicablePromotions,
@@ -86,6 +86,7 @@ import { pdpHeadlineClaim } from "@/lib/pdp-click-seed";
 // fold the collection rail already uses.
 import { foldLaneChipsByRetailer, type LaneChip } from "@/lib/lane-chips";
 import type { Coupon, NormalizedProduct } from "@/types/product";
+import { useStrings } from "@/components/StringsProvider";
 
 /** REEA-1142 — market-scoped order: the selected market's offers lead, the
  *  cross-market ones follow as a labeled group (same ladder inside each). */
@@ -127,7 +128,7 @@ function PriceRuler({
   nowMs: number;
 }) {
   const l = locale ?? clientLocale();
-  const t = getStrings(l);
+  const t = useStrings();
   const priced = offers
     .filter((o) => o.currency.trim().toUpperCase() === "KWD" && Number.isFinite(o.price) && o.price > 0)
     .sort((a, b) => a.price - b.price);
@@ -225,7 +226,7 @@ function ProductMedia({
   // refusal wave does not leave the hero on the miss glyph.
   const src = proxiedImageSrc(product.image ?? product.offers.find((o) => o.image)?.image);
   const alt = `${cleanDisplayTitle(product.title)} — product image`;
-  const t = getStrings(locale ?? clientLocale());
+  const t = useStrings();
   return (
     <div className="rc-product-media-wrap">
       <div className="rc-product-media">
@@ -276,7 +277,7 @@ function HeroOfferRow({
    *  with the price above it. 0 for the cheapest (default) selection. */
   priceDelta?: number;
 }) {
-  const t = getStrings(locale ?? clientLocale());
+  const t = useStrings();
   const status = offerStatusForLiveOffer(offer, nowMs);
   const age = ageSeconds(offer.collectedAt, nowMs);
   // AC1 — a cross-market row keeps its own currency and carries the ≈KD
@@ -416,7 +417,7 @@ function OfferTable({
   scope: CountryCode | null;
   promotions?: Promotion[];
 }) {
-  const t = getStrings(locale ?? clientLocale());
+  const t = useStrings();
   // REEA-1817 (Recovery Plan §3.3 item 4) — the main offers table is the
   // like-for-like set. A flagged offer more than 60% below the card median is
   // not comparable evidence, so it leaves the table and rides the hidden
@@ -484,7 +485,7 @@ function OfferTable({
 }
 
 function TableSkeleton({ locale }: { locale?: Locale }) {
-  const t = getStrings(locale ?? clientLocale());
+  const t = useStrings();
   return (
     <div className="rc-offers-table" aria-busy="true" aria-label={t.offersTableAria}>
       {/* REEA-1192 — no count is known yet, so never render the `{n}`
@@ -507,7 +508,7 @@ function TableSkeleton({ locale }: { locale?: Locale }) {
 }
 
 function PanelFallback({ locale }: { locale?: Locale }) {
-  const t = getStrings(locale ?? clientLocale());
+  const t = useStrings();
   return (
     <div className="rc-offers-table" aria-busy="true" aria-label={t.liveCollectionAria}>
       <p style={{ font: "var(--rc-text-body)", color: "var(--rc-body-text)" }}>
@@ -536,7 +537,7 @@ function CouponSheet({
   nowMs: number;
 }) {
   const l = locale ?? clientLocale();
-  const t = getStrings(l);
+  const t = useStrings();
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(
@@ -627,7 +628,7 @@ function CouponSurface({
   locale?: Locale;
   nowMs: number;
 }) {
-  const t = getStrings(locale ?? clientLocale());
+  const t = useStrings();
   if (coupons.length === 0) return null;
   if (coupons.length === 1) {
     return (
@@ -710,7 +711,7 @@ function ProductHeroBody({
   promotions?: Promotion[];
   alertProductId?: string;
 }) {
-  const t = getStrings(locale ?? clientLocale());
+  const t = useStrings();
   // REEA-1714 — the PDP document's probe tag: its "all offers" comparison link,
   // alternatives links and best-price CTAs keep a tagged visit tagged.
   const probe = useProbeTag();

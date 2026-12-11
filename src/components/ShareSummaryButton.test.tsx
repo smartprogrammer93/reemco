@@ -5,7 +5,8 @@
  * client state. AC3: one anonymous summary_copied event per copy — query
  * falls back to the product title on the detail page (no query string there).
  */
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render as renderRaw, waitFor } from "@testing-library/react";
+import { renderWithStrings as render } from "@/test-render";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import ShareSummaryButton from "@/components/ShareSummaryButton";
 import { trackEvent } from "@/lib/telemetry";

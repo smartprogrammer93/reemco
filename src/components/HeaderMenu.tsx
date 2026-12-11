@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent }
 import LocaleLink from "@/components/LocaleLink";
 import LocaleToggle from "@/components/LocaleToggle";
 import ThemeToggle from "@/components/ThemeToggle";
-import { clientLocale, getStrings, type Locale } from "@/lib/i18n";
+import { clientLocale, type Locale } from "@/lib/i18n";
 import { shopperCopy } from "@/lib/shopper-copy";
 import { COMPARE_ENABLED } from "@/lib/features";
 import {
@@ -13,6 +13,7 @@ import {
   TILE_DEPARTMENTS,
 } from "@/lib/department-copy";
 import type { Theme } from "@/lib/theme";
+import { useStrings } from "@/components/StringsProvider";
 
 /**
  * The mobile menu control. Chrome v2 shows it below 1024 only; the desktop
@@ -42,7 +43,7 @@ type HeaderMenuProps = {
 
 export default function HeaderMenu({ locale, switchHref, initialTheme = null }: HeaderMenuProps) {
   const loc = locale ?? clientLocale();
-  const t = getStrings(loc);
+  const t = useStrings();
   const [open, setOpen] = useState(false);
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);

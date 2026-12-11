@@ -5,7 +5,8 @@
  * no savings / "best effective price" claim. A card with two in-market
  * retailers keeps the comparison claim.
  */
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, render as renderRaw } from "@testing-library/react";
+import { renderWithStrings as render } from "@/test-render";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import ProductResultCard from "@/components/ProductResultCard";
 import type { NormalizedProduct } from "@/types/product";

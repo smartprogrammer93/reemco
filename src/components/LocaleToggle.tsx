@@ -2,8 +2,9 @@
 
 import { usePathname, useSearchParams } from "next/navigation";
 import { useHydrated } from "@/components/chrome/use-hydrated";
-import { LOCALE_COOKIE, fill, getStrings, rememberLocale, type Locale } from "@/lib/i18n";
+import { LOCALE_COOKIE, fill, rememberLocale, type Locale } from "@/lib/i18n";
 import { localeSwitchHref, localeSwitchCookieValue } from "@/lib/locale-url";
+import { useStrings } from "@/components/StringsProvider";
 
 /**
  * REEA-279 / REEA-1069 / REEA-1321 — the global language switch.
@@ -40,7 +41,7 @@ export default function LocaleToggle({
   variant?: "icon" | "text";
   className?: string;
 }) {
-  const t = getStrings(locale);
+  const t = useStrings();
   const next = localeSwitchCookieValue(locale);
   const hydrated = useHydrated();
   const pathname = usePathname();

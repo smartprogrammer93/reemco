@@ -15,7 +15,8 @@
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, render as renderRaw } from "@testing-library/react";
+import { renderWithStrings as render } from "@/test-render";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import ProductResultCard from "@/components/ProductResultCard";
 import type { NormalizedProduct, PriceOffer } from "@/types/product";

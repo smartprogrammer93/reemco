@@ -8,16 +8,20 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import FilterBar from "@/components/FilterBar";
+import { StringsProvider } from "@/components/StringsProvider";
+import { getStrings } from "@/lib/i18n";
 
 function render(locale: "en" | "ar") {
   return renderToStaticMarkup(
-    <FilterBar
-      showOutOfStock={false}
-      onToggleStock={() => {}}
-      onRefresh={() => {}}
-      locale={locale}
-      counts={{ inStock: 4 }}
-    />,
+    <StringsProvider strings={getStrings(locale)}>
+      <FilterBar
+        showOutOfStock={false}
+        onToggleStock={() => {}}
+        onRefresh={() => {}}
+        locale={locale}
+        counts={{ inStock: 4 }}
+      />
+    </StringsProvider>,
   );
 }
 

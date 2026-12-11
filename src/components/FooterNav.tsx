@@ -2,8 +2,9 @@
 
 import LocaleLink, { useDocumentLocale } from "@/components/LocaleLink";
 import { usePathname } from "next/navigation";
-import { clientLocale, getStrings, type Locale } from "@/lib/i18n";
+import { type Locale } from "@/lib/i18n";
 import { localeHref } from "@/lib/locale-url";
+import { useStrings } from "@/components/StringsProvider";
 
 /* REEA-181: each footer label now lands on its own route (previously all
  * three pointed at "/"), and the anchor matching the current route carries
@@ -22,7 +23,7 @@ const LINKS = [
 
 export default function FooterNav({ locale }: { locale?: Locale }) {
   const documentLocale = useDocumentLocale();
-  const t = getStrings(locale ?? clientLocale());
+  const t = useStrings();
   const pathname = usePathname();
   const active = locale ?? documentLocale;
   return (

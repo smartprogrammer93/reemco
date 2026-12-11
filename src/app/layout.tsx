@@ -10,6 +10,7 @@ import { headers } from "next/headers";
 // layout deliberately does NOT import it: a layout import would emit globals
 // first and let three surfaces/globals selectors resolve differently.
 import { LocaleProvider } from "@/components/LocaleLink";
+import { StringsProvider } from "@/components/StringsProvider";
 import SiteHeader from "@/components/chrome/SiteHeader";
 import SiteFooter from "@/components/chrome/SiteFooter";
 import MobileTabBar from "@/components/chrome/MobileTabBar";
@@ -127,6 +128,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="flex min-h-full flex-col">
         <LocaleProvider locale={locale}>
+          <StringsProvider strings={t}>
         {/* REEA-1350 (Mizan §3.15) — "Skip to results" is the first focusable
             element in the DOM, so keyboard and screen-reader shoppers can jump
             the header/nav without tabbing through it. Off-layout until focused. */}
@@ -188,6 +190,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         {/* Plan §5.4 — installable PWA. Registration runs after load, in
             production only, so it never competes with the first paint. */}
         <ServiceWorkerRegister />
+          </StringsProvider>
         </LocaleProvider>
       </body>
     </html>

@@ -8,7 +8,8 @@
  * activation flips <html data-theme> AND persists the choice, and the OS
  * preference is only consulted AFTER mount (never during render, so no #418).
  */
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render as renderRaw, waitFor } from "@testing-library/react";
+import { renderWithStrings as render } from "@/test-render";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import ThemeToggle from "@/components/ThemeToggle";
 import { resetThemePrefs, THEME_COOKIE } from "@/lib/theme";

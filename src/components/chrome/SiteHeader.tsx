@@ -8,7 +8,7 @@ import BrandLockup from "@/components/chrome/BrandLockup";
 import HeaderSearchField from "@/components/chrome/HeaderSearchField";
 import { useHydrated } from "@/components/chrome/use-hydrated";
 import { shopperCopy } from "@/lib/shopper-copy";
-import { getStrings, type Locale } from "@/lib/i18n";
+import { type Locale } from "@/lib/i18n";
 import { localeHref, stripLocalePrefix } from "@/lib/locale-url";
 import { departmentBySlug } from "@/lib/departments";
 import { COMPARE_ENABLED } from "@/lib/features";
@@ -21,6 +21,7 @@ import {
   TILE_DEPARTMENTS,
 } from "@/lib/department-copy";
 import type { Theme } from "@/lib/theme";
+import { useStrings } from "@/components/StringsProvider";
 
 /**
  * Brand and chrome v2 — the site header.
@@ -63,7 +64,7 @@ export default function SiteHeader({
   /** Server-forwarded request path, query included. */
   requestPath: string;
 }) {
-  const t = getStrings(locale);
+  const t = useStrings();
   const shop = shopperCopy(locale);
   const queryIndex = requestPath.indexOf("?");
   const initialPath = stripLocalePrefix(

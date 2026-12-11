@@ -1,7 +1,8 @@
 "use client";
 
 import { rememberShowOutOfStock } from "@/lib/stock";
-import { clientLocale, getStrings, type Locale } from "@/lib/i18n";
+import { type Locale } from "@/lib/i18n";
+import { useStrings } from "@/components/StringsProvider";
 
 /**
  * REEA-186 — "Show out-of-stock items" checkbox on the results surface. Same
@@ -27,7 +28,7 @@ export default function StockToggle({
   /** REEA-279 chrome locale resolved server-side; client chain otherwise. */
   locale?: Locale;
 }) {
-  const t = getStrings(locale ?? clientLocale());
+  const t = useStrings();
   const next = !showOutOfStock;
   return (
     <button

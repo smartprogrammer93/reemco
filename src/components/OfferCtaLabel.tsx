@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { ageSeconds, localizedAgeFromStamp } from "@/lib/relative-time";
-import { clientLocale, getStrings, type Locale } from "@/lib/i18n";
+import { clientLocale, type Locale } from "@/lib/i18n";
+import { useStrings } from "@/components/StringsProvider";
 
 /**
  * REEA-930 scope 1 / REEA-1100 — freshness-anchored offer CTA label:
@@ -42,7 +43,7 @@ export function LiveAge({
   locale?: Locale;
 }) {
   const localeResolved = locale ?? clientLocale();
-  const t = getStrings(localeResolved);
+  const t = useStrings();
   // The caller's baked second count is itself the reference clock: stamp +
   // initialSeconds is the moment the server measured, so SSR and hydration
   // land on the same localized bucket without a second clock read.
@@ -93,10 +94,10 @@ export default function OfferCtaLabel({
   /** Plain label rendered when no usable stamp exists (AC1 fallback). */
   fallback: React.ReactNode;
 }) {
+  const t = useStrings();
   if (collectedAt == null || initialSeconds == null) {
     return <>{fallback}</>;
   }
-  const t = getStrings(locale ?? clientLocale());
   // REEA-1091 — the CTA anchors are inline-flex (.btn-primary/.btn-outline/
   // .r2-btn), so returning a fragment here makes "Checked", the age, " · " and
   // the merchant separate FLEX ITEMS: flex drops the whitespace-only text

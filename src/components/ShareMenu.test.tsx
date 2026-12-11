@@ -12,7 +12,8 @@
  * fallback is what these runs exercise; the browser path is the same React
  * state machine plus the native top-layer call.
  */
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render as renderRaw, waitFor } from "@testing-library/react";
+import { renderWithStrings as render } from "@/test-render";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ShareMenu from "@/components/ShareMenu";
 import { markPageViewCounted, resetPageViewAck } from "@/lib/page-view-ack";

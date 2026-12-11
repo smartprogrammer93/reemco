@@ -1,7 +1,8 @@
 "use client";
 
 import { rememberShowOutOfStock } from "@/lib/stock";
-import { clientLocale, fill, getStrings, type Locale } from "@/lib/i18n";
+import { fill, type Locale, type Strings } from "@/lib/i18n";
+import { useStrings } from "@/components/StringsProvider";
 
 /** REEA-1359 / Mizan §4.2 — the per-filter counts the chips carry.
  *  REEA-1770 — only the In stock chip is left, so only its count is carried. */
@@ -34,7 +35,7 @@ export interface FilterBarCounts {
 
 /** The chip's hidden-match count. The word is CSS-hidden at 375 (AC5). */
 function ChipHiddenCount({ count, locale }: { count: number; locale?: Locale }) {
-  const t = getStrings(locale ?? clientLocale());
+  const t = useStrings();
   return (
     <span className="rc-chip-count">
       <span aria-hidden className="rc-chip-sep">
@@ -61,7 +62,7 @@ function chipAriaName(
   label: string,
   total: number | null,
   hidden: number,
-  t: ReturnType<typeof getStrings>,
+  t: Strings,
 ): string {
   let name = label;
   if (total != null) name += ` ${total}`;
@@ -86,7 +87,7 @@ export default function FilterBar({
   /** REEA-1359 / Mizan §4.2 — every filter chip carries its live count. */
   counts?: FilterBarCounts | null;
 }) {
-  const t = getStrings(locale ?? clientLocale());
+  const t = useStrings();
   const inStockPressed = !showOutOfStock;
   const stockHidden = inStockPressed ? Math.max(0, hiddenByStock) : 0;
 

@@ -2,10 +2,11 @@
 
 import { useRef, useState } from "react";
 import type { CountryCode } from "@/lib/country";
-import { clientLocale, getStrings, type Locale } from "@/lib/i18n";
+import { clientLocale, type Locale } from "@/lib/i18n";
 import { buildShareSummary } from "@/lib/share-summary";
 import { trackEvent } from "@/lib/telemetry";
 import type { NormalizedProduct } from "@/types/product";
+import { useStrings } from "@/components/StringsProvider";
 
 /**
  * REEA-541 Bet B — one-tap shareable comparison summary on the product card
@@ -40,7 +41,7 @@ export default function ShareSummaryButton({
   iconOnly?: boolean;
 }) {
   const loc = locale ?? clientLocale();
-  const t = getStrings(loc);
+  const t = useStrings();
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
