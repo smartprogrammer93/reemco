@@ -767,6 +767,8 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   lulu: {
     "outdoor accessories": "home",
     "health monitors": "medical-devices",
+    "medicine cabinet": "broad",
+    "personal care": "broad",
     "home decoration": "home-decor",
     "oral care": "broad",
     "birth control": "broad",
@@ -775,7 +777,6 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "tv accessories": "broad",
     "pen pencil": "stationery-books",
     "feminine care": "broad",
-    "personal care": "broad",
     "home baking and sweeteners": "pantry",
     "cooking dining": "kitchen-dining",
     "baby food drinks": "broad",
@@ -787,6 +788,8 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "rice cooker": "kitchen-appliances",
   },
   boutiqaat: {
+    "body chains": "watches-jewellery",
+    "hair accessories": "broad",
     "sponges applicators": "makeup",
     "jumpsuits": "fashion-women",
     "baby care": "broad",
@@ -936,6 +939,7 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "home fitness functional yoga": "sports",
   },
   "ace-hardware": {
+    "bicycle": "sports",
     "miscellaneous kitchen utensils and gadgets": "kitchen-dining",
     "sports accessories": "sports",
     "cable ties": "tools-diy",
@@ -946,6 +950,7 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     household: "broad",
   },
   chicbom: {
+    "security camera": "cameras",
     flasks: "kitchen-dining",
     coolers: "kitchen-dining",
     bottles: "kitchen-dining",
