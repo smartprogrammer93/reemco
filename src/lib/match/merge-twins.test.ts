@@ -187,6 +187,66 @@ describe("mergeTitleTwins", () => {
     expect(rows[0]?.stores).toBe(2);
   });
 
+  it("joins two multi-store rows of one console that share a store, across regional part numbers", async () => {
+    // The live PS5: Wibi lists the same 1 TB Disc console twice under two
+    // Shopify ids, and Jarir, Alpha Store and Taw9eel publish their own
+    // regional part numbers for it. Both rows state the same storage and the
+    // same Disc form, so neither the shared store nor the part number splits
+    // the card.
+    const a = await seedRow(xciteId, "Sony PlayStation 5 (PS5) Slim - Disc Console", "x-1");
+    // The store's own listings state the 1 TB variant; the title does not.
+    await insertOffer(a, astoreId, "a-2", "199.900", { storage: "1tb" });
+    const b = await seedRow(wibiId, "Sony Playstation PS5® Disc Version Slim Console 1TB – White", "w-1");
+    await insertOffer(b, xciteId, "x-3", "209.900", { storage: "1tb" });
+    await db.query(
+      `insert into product_identities (product_id, kind, value, normalized)
+       values ($1, 'mpn', 'CFI-2116A01Y', 'CFI2116A01Y'),
+              ($2, 'mpn', 'AC10606', 'AC10606')`,
+      [a, b],
+    );
+    const result = await mergeTitleTwins(db);
+    expect(result.merged).toBe(1);
+    const { rows } = await db.query<{ stores: number }>(
+      `select count(distinct o.retailer_id)::int as stores
+         from offers o join products p on p.id = o.product_id and p.status = 'active'`,
+    );
+    expect(rows[0]?.stores).toBe(3);
+  });
+
+  it("joins one model across retailers whose own vendor strings differ", async () => {
+    // A Shopify vendor string is the retailer's own label for the brand
+    // ("new market general trading company credit" on the same DJI kit). It
+    // must not refuse the twin; the row's title + brand is the evidence.
+    const a = await seedRow(xciteId, "DJI Mic Mini 2 (2 TX + 1 RX + Charging Case)", "x-1");
+    await db.query("update offers set axes = $1::jsonb where product_id = $2", [
+      JSON.stringify({ vendor: "new market general trading company credit", job: "case" }),
+      a,
+    ]);
+    const b = await seedRow(wibiId, "DJI Mic Mini 2 (2 TX + 1 RX + Charging Case)", "w-1");
+    await db.query("update offers set axes = $1::jsonb where product_id = $2", [
+      JSON.stringify({ vendor: "dji", job: "case" }),
+      b,
+    ]);
+    const result = await mergeTitleTwins(db);
+    expect(result.merged).toBe(1);
+    const { rows } = await db.query<{ stores: number }>(
+      `select count(distinct o.retailer_id)::int as stores
+         from offers o join products p on p.id = o.product_id and p.status = 'active'`,
+    );
+    expect(rows[0]?.stores).toBe(2);
+  });
+
+  it("still refuses two accessories whose own brands differ", async () => {
+    // The vendor axis exists for this: two lens protectors share a title and
+    // differ only by the house that made them.
+    const a = await seedRow(xciteId, "Lens Protector for iPhone 17 Air - Clear", "x-1");
+    await db.query("update products set brand = 'Torrii' where id = $1", [a]);
+    const b = await seedRow(astoreId, "Lens Protector for iPhone 17 Air - Clear", "a-1");
+    await db.query("update products set brand = 'Araree' where id = $1", [b]);
+    const result = await mergeTitleTwins(db);
+    expect(result.merged).toBe(0);
+  });
+
   it("does not fold two generic rows whose offers state different capacities", async () => {
     const a = await seedRow(xciteId, "Heinz Tomato Ketchup", "x-1");
     const b = await seedRow(astoreId, "Heinz Tomato Ketchup", "a-1");
