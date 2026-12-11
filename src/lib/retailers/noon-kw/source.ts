@@ -27,7 +27,7 @@ const POLITENESS = resolvePoliteness({ ...HEADLESS_POLITENESS, requestsPerMinute
 const HEADLESS_OPTIONS = { store: "noon-kw", egress: "kw" } as const;
 
 async function readPage(ctx: IngestContext, url: string): Promise<string> {
-  const page = await headlessHtml(url, POLITENESS, HEADLESS_OPTIONS);
+  const page = await headlessHtml(url, POLITENESS, { ...HEADLESS_OPTIONS, signal: ctx.signal });
   if (isBlockedPage(page.html)) {
     throw new Error(`noon ${url} answered a block page (HTTP ${page.status})`);
   }
@@ -75,9 +75,20 @@ export const noonKuwaitSource: RetailerSource = {
 
   async *listProducts(ctx: IngestContext): AsyncIterable<RawProduct> {
     const seen = new Set<string>();
-    for (const path of CATEGORY_PATHS) {
+    // A retry resumes at the category and page the interrupted attempt saved;
+    // the category list is static, so the saved index is stable.
+    const saved = ctx.cursor as { categoryIndex?: unknown; page?: unknown } | undefined;
+    const savedCategory =
+      typeof saved?.categoryIndex === "number" && saved.categoryIndex >= 0
+        ? Math.floor(saved.categoryIndex)
+        : 0;
+    const savedPage = typeof saved?.page === "number" && saved.page >= 1 ? Math.floor(saved.page) : 1;
+    const startCategory = Math.min(savedCategory, Math.max(0, CATEGORY_PATHS.length - 1));
+    for (let index = startCategory; index < CATEGORY_PATHS.length; index += 1) {
+      const path = CATEGORY_PATHS[index]!;
       let yielded = 0;
-      for (let page = 1; page <= MAX_PAGES_PER_CATEGORY; page += 1) {
+      const firstPage = index === startCategory ? savedPage : 1;
+      for (let page = firstPage; page <= MAX_PAGES_PER_CATEGORY; page += 1) {
         const url = page === 1 ? `${BASE_URL}${path}` : `${BASE_URL}${path}?page=${page}`;
         const items = parseNoonPlp(await readPage(ctx, url), { fetchedAt: ctx.now() });
         if (items.length === 0) break;
@@ -87,6 +98,7 @@ export const noonKuwaitSource: RetailerSource = {
           seen.add(item.externalId);
           yield item;
         }
+        await ctx.saveCursor?.({ categoryIndex: index, page: page + 1 });
       }
       ctx.log("noon-kw: category parsed", { category: path, items: yielded });
     }

@@ -33,8 +33,8 @@ const POLITENESS = resolvePoliteness({ ...HEADLESS_POLITENESS, requestsPerMinute
 /** The store's browser pages share its persistent context and the KW egress. */
 const HEADLESS_OPTIONS = { store: "next-store", egress: "kw" } as const;
 
-async function readPage(_ctx: IngestContext, url: string): Promise<string> {
-  const page = await headlessHtml(url, POLITENESS, HEADLESS_OPTIONS);
+async function readPage(ctx: IngestContext, url: string): Promise<string> {
+  const page = await headlessHtml(url, POLITENESS, { ...HEADLESS_OPTIONS, signal: ctx.signal });
   if (isBlockedPage(page.html)) {
     throw new Error(`Next Store ${url} answered the Cloudflare block page (HTTP ${page.status})`);
   }

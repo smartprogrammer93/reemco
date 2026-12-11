@@ -99,6 +99,12 @@ export interface HeadlessOptions {
    * request its own gallery makes, and it answers with CORS.
    */
   baseUrl?: string;
+  /**
+   * The worker's abort signal (shutdown, or a stalled-sweep watchdog). A
+   * navigation that hangs is closed and the call rejects, so a browser-tier
+   * lane ends with the sweep instead of holding a worker slot past its budget.
+   */
+  signal?: AbortSignal;
 }
 
 type BrowserLike = {
@@ -168,6 +174,30 @@ const XVFB_SOCKET_TIMEOUT_MS = 5_000;
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** A navigation stopped by the worker's abort signal, not a store failure. */
+function abortError(message = "headless request aborted"): Error {
+  const error = new Error(message);
+  error.name = "AbortError";
+  return error;
+}
+
+/** The politeness gap, abortable so a stop does not wait out the spacing. */
+async function sleepWithSignal(ms: number, signal?: AbortSignal): Promise<void> {
+  if (!signal) return sleep(ms);
+  if (signal.aborted) throw abortError();
+  await new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(abortError());
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
 }
 
 /** True only for a source that opted into the Kuwait egress. */
@@ -554,6 +584,7 @@ async function resetStoreContext(store: string, egress?: "kw"): Promise<void> {
 }
 
 async function fetchWithBrowser(url: string, options: HeadlessOptions): Promise<HeadlessPage> {
+  if (options.signal?.aborted) throw abortError();
   // Never recycle the browser out from under an image page: the image pool
   // shares this browser, and closing the context fails the photo mid-fetch.
   // Image navigations count toward `navigationsSinceRecycle` too, so the next
@@ -568,6 +599,12 @@ async function fetchWithBrowser(url: string, options: HeadlessOptions): Promise<
     throw new Error(`headless browser is unavailable: ${lastLaunchError || "Chromium launch failed"}`);
   }
   const page = await shared.context.newPage();
+  // An abort closes the page, so every await on it rejects instead of holding
+  // the worker slot until the navigation timeout.
+  const onAbort = () => {
+    void page.close().catch(() => {});
+  };
+  options.signal?.addEventListener("abort", onAbort, { once: true });
   try {
     await applyIdentity(shared.context, page, shared.identity);
     const response = await page.goto(url, { waitUntil: "commit", timeout: NAVIGATION_TIMEOUT_MS });
@@ -616,6 +653,7 @@ async function fetchWithBrowser(url: string, options: HeadlessOptions): Promise<
       ...(cookie ? { cookie } : {}),
     };
   } finally {
+    options.signal?.removeEventListener("abort", onAbort);
     await page.close().catch(() => {});
   }
 }
@@ -631,20 +669,24 @@ export async function headlessHtml(
   options: HeadlessOptions = {},
 ): Promise<HeadlessPage> {
   const run = queue.then(async () => {
+    if (options.signal?.aborted) throw abortError();
     const wait = politeness.minGapMs - (Date.now() - lastStart);
-    if (wait > 0) await sleep(wait);
+    if (wait > 0) await sleepWithSignal(wait, options.signal);
+    if (options.signal?.aborted) throw abortError();
     lastStart = Date.now();
     let lastError: Error | null = null;
     for (let attempt = 0; attempt < 3; attempt += 1) {
       try {
         return await fetchWithBrowser(url, options);
       } catch (error) {
+        // A stop is not a browser crash: do not climb the launch-arg ladder.
+        if (options.signal?.aborted) throw abortError();
         lastError = error instanceof Error ? error : new Error(String(error));
         if (!/closed|disconnected|crash|Target page/i.test(lastError.message)) throw lastError;
         lastLaunchError = lastError.message;
         if (argSetIndex < MAX_ARG_SETS - 1) argSetIndex += 1;
         await closeHeadless();
-        await sleep(1500);
+        await sleepWithSignal(1500, options.signal);
       }
     }
     throw lastError ?? new Error(`headless browser closed on every attempt for ${url}`);

@@ -114,15 +114,28 @@ export const sultanCenterSource: RetailerSource = {
   async *listProducts(ctx: IngestContext): AsyncIterable<RawProduct> {
     const categories = await readMenu(ctx);
     ctx.log("sultan-center: menu parsed", { categories: categories.length, area: REFERENCE_AREA });
-    for (const category of categories) {
+    // A retry resumes at the leaf category and page the interrupted attempt
+    // saved. The menu is recomputed because the saved position is an index
+    // into the store's published tree order.
+    const saved = ctx.cursor as { categoryIndex?: unknown; page?: unknown } | undefined;
+    const savedCategory =
+      typeof saved?.categoryIndex === "number" && saved.categoryIndex >= 0
+        ? Math.floor(saved.categoryIndex)
+        : 0;
+    const savedPage = typeof saved?.page === "number" && saved.page >= 1 ? Math.floor(saved.page) : 1;
+    const startCategory = Math.min(savedCategory, Math.max(0, categories.length - 1));
+    for (let index = startCategory; index < categories.length; index += 1) {
+      const category = categories[index]!;
       let yielded = 0;
-      for (let page = 1; page <= MAX_PAGES_PER_CATEGORY; page += 1) {
+      const firstPage = index === startCategory ? savedPage : 1;
+      for (let page = firstPage; page <= MAX_PAGES_PER_CATEGORY; page += 1) {
         const items = await readCategoryPage(ctx, category, page);
         if (items.length === 0) break;
         for (const item of items) {
           yielded += 1;
           yield item;
         }
+        await ctx.saveCursor?.({ categoryIndex: index, page: page + 1 });
         if (items.length < PAGE_SIZE) break;
       }
       ctx.log("sultan-center: category parsed", { category: category.name, items: yielded });

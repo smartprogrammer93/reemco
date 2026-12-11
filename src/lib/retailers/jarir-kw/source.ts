@@ -47,7 +47,10 @@ export const jarirKuwaitSource: RetailerSource = {
   },
 
   async *listProducts(ctx: IngestContext): AsyncIterable<RawProduct> {
-    for (let page = 1; page <= MAX_PAGES; page += 1) {
+    // A retry resumes at the browse page the interrupted attempt saved.
+    const saved = ctx.cursor as { page?: unknown } | undefined;
+    const startPage = typeof saved?.page === "number" && saved.page >= 1 ? Math.floor(saved.page) : 1;
+    for (let page = startPage; page <= MAX_PAGES; page += 1) {
       const url = `${CONSTRUCTOR_URL}/browse/group_id/all?key=${constructorKey()}&num_results_per_page=${PER_PAGE}&page=${page}`;
       const response = await ctx.fetch(url, { headers: { accept: "application/json" } });
       if (!response.ok) throw new Error(`Jarir browse page ${page} answered HTTP ${response.status}`);
@@ -57,6 +60,7 @@ export const jarirKuwaitSource: RetailerSource = {
       ctx.log("jarir-kw: page parsed", { page, total, items: items.length });
       if (items.length === 0) break;
       for (const item of items) yield item;
+      await ctx.saveCursor?.({ page: page + 1 });
       if (total > 0 && page * PER_PAGE >= total) break;
       if (items.length < PER_PAGE) break;
     }
