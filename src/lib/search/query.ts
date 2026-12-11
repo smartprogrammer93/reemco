@@ -14,7 +14,7 @@
 import { arabicQueryAlias } from "@/lib/arabic-lexicon";
 import { normalizedCode } from "@/lib/match/identity";
 import { parseQueryConstraints, type QueryConstraints } from "./constraints";
-import { normalizeSearchText, tokenizeSearchText } from "./normalize";
+import { modelPrefixSplit, normalizeSearchText, tokenizeSearchText } from "./normalize";
 import { expansionFor, isAccessoryQuery } from "./synonyms";
 
 export { normalizeSearchText as normalizeQueryText };
@@ -32,8 +32,9 @@ const STOPWORDS: ReadonlySet<string> = new Set([
   "deals", "kuwait", "kw", "ksa", "buy", "online", "shop",
   "and", "with", "for", "to", "the", "a", "an", "of",
   "inch", "inches", "kg", "kilo", "kilos", "gb", "tb", "hz", "mah", "ram",
-  "ssd", "hdd", "ml", "liter", "litre", "ltr", "cm", "mm", "ton", "ft",
-  "rpm", "mp", "px", "megapixel", "watt", "w",
+  "ssd", "hdd", "ml", "l", "g", "m", "oz", "cl", "mb", "mhz", "ghz",
+  "liter", "litre", "ltr", "cm", "mm", "ton", "ft", "rpm", "mp", "px",
+  "megapixel", "watt", "w",
   "سعر", "اسعار", "رخيص", "ارخص", "افضل", "عروض", "عرض", "كويت", "الكويت",
   "مقارنه", "مقارنة", "و", "في", "من", "على", "الى", "مع",
   "بوصة", "كيلو", "جيجا", "تيرا", "هرتز", "رام", "لتر", "طن", "ميجا",
@@ -54,6 +55,30 @@ function specAlternatives(token: string): string[][] {
   const size = token.match(/^(\d+)[x×](\d+)$/i);
   if (size) return [[size[1], size[2]]];
   return [];
+}
+
+/**
+ * Unit words that the catalog glues to a number in a title ("50ml", "15W",
+ * "256GB"). The shopper's copy often puts a space between them, so the query
+ * has to be able to read the number as a prefix of the glued catalog token.
+ */
+const GLUED_UNITS: ReadonlySet<string> = new Set([
+  "ml", "l", "g", "m", "oz", "cl", "kg", "mg", "gb", "tb", "mb", "mah", "w",
+  "kw", "hz", "mhz", "ghz", "mp", "px", "cm", "mm", "ft", "inch", "inches",
+]);
+
+/**
+ * The prefix lexeme a number needs when the catalog may carry it glued to a
+ * unit. "50 ml" answers "50ml"; "50MP" answers "50mp"; "411 l" answers "411l".
+ * A bare number with no unit stays exact ("17" must not match "170").
+ */
+function numericPrefixOf(token: string, next: string | undefined): string | null {
+  const glued = /^(\d+)[a-z]+$/i.exec(token);
+  if (glued) return `${glued[1]}:*`;
+  if (/^\d+$/.test(token) && next !== undefined && GLUED_UNITS.has(next)) {
+    return `${token}:*`;
+  }
+  return null;
 }
 
 /** The product words a shopper typed: task words and numbers that a
@@ -241,7 +266,23 @@ function analyzeText(text: string, consumedNumbers: ReadonlySet<string> = new Se
     }
     if (!STOPWORDS.has(token) && !(priceQuery && /^\d+$/.test(token) && Number(token) >= 100)) {
       const group = groupOf([[token]]);
-      if (group) groups.push(group);
+      if (group) {
+        // A token the tokenizer joined as a model code must also be readable
+        // as the two words the catalog's own title carries: "3840 x 2160" is
+        // one dimension, not the code "x2160".
+        const split = modelPrefixSplit(token);
+        if (split) {
+          const splitGroup = groupOf([split]);
+          if (splitGroup) group.alternatives.push(...splitGroup.alternatives);
+          // The catalog may glue the dimension's number to its unit
+          // ("84cm"), so the split reading also takes the number as a prefix.
+          group.alternatives.push([`${split[0]}:*`, `${split[1]}:*`]);
+        }
+        // A number the catalog may glue to its unit ("50 ml" → "50ml").
+        const prefix = numericPrefixOf(token, tokens[index + 1]);
+        if (prefix) group.alternatives.push([prefix]);
+        groups.push(group);
+      }
     }
     if (/^[a-z]+\d+[a-z0-9]*$/i.test(token) || /^\d+[a-z]+$/i.test(token)) modelIntent = true;
     index += 1;

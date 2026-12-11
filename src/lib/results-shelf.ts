@@ -43,6 +43,24 @@ import { hiddenShelfMatches } from "@/lib/hidden-matches";
 // so it uses the card's own visible-offer projection (no second definition).
 import { visibleShelfOffers } from "@/lib/results-offers";
 import { recoveryShelfCards } from "@/lib/recovery-shelf";
+import { isFullTitleQuery, titleCarriesModel } from "@/lib/search/phrase";
+
+/**
+ * The cards the In-stock selection must keep even when every offer is out of
+ * stock: the shopper named the product by its full title (spacing-insensitive)
+ * or by its model code. Its page is live and lists a store, so "No matches"
+ * would be wrong; the card renders its honest out-of-stock state instead. A
+ * short shelf word ("panadol") keeps the normal In-stock behaviour.
+ */
+function namedCardKeep(query: string): (product: NormalizedProduct) => boolean {
+  const exact = exactSkuKeep(query);
+  return (product) => {
+    if (exact?.(product)) return true;
+    if (titleCarriesModel(query, product.title)) return true;
+    if (isFullTitleQuery(query, product.title)) return true;
+    return product.titleAr ? isFullTitleQuery(query, product.titleAr) : false;
+  };
+}
 
 /** Cards per results page. Same slice the renderer applies (REEA-114/291). */
 export const RESULTS_PAGE_SIZE = 20;
@@ -126,7 +144,7 @@ export function shelfSectionsFromProducts(
   const filtered = filterProductsByStock(
     scopeProductsByMarket([...products], marketViewScope(country)),
     showOutOfStock,
-    exactSkuKeep(query),
+    namedCardKeep(query),
   );
   // REEA-1709 — the `more` candidates are NOT primary slots: they were kept
   // out of the comparison-led shelf by the serve-time trim and render in the
