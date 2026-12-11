@@ -765,8 +765,10 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     pharmacy: "broad",
   },
   lulu: {
+    "scooters rideons": "toys-games",
     "outdoor accessories": "home",
     "health monitors": "medical-devices",
+    "diabetes friendly food": "fresh",
     "medicine cabinet": "broad",
     "personal care": "broad",
     "home decoration": "home-decor",
@@ -788,6 +790,10 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "rice cooker": "kitchen-appliances",
   },
   boutiqaat: {
+    "bag accessories": "fashion-women",
+    "chokers": "watches-jewellery",
+    "loafers mocassins": "shoes",
+    "co-ord sets": "fashion-women",
     "body chains": "watches-jewellery",
     "hair accessories": "broad",
     "sponges applicators": "makeup",
@@ -909,6 +915,7 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     laptops: "broad",
   },
   wibi: {
+    "accessories mobiles tablets mobiles wireless chargers": "electronics-accessories",
     "accessories power power protection surge protector": "electronics-accessories",
     "appliances home cleaning equipment": "vacuums-cleaning",
     "baby products": "broad",
@@ -950,6 +957,7 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     household: "broad",
   },
   chicbom: {
+    "blenders": "kitchen-appliances",
     "security camera": "cameras",
     flasks: "kitchen-dining",
     coolers: "kitchen-dining",
@@ -968,6 +976,9 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   },
   astore: {
     "tools": "tools-diy",
+  },
+  "alpha-store": {
+    "accessories": "broad",
   },
   "ikea-kw": {
     "usb chargers": "electronics-accessories",
