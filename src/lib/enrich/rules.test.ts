@@ -178,6 +178,23 @@ describe("source path extraction", () => {
     }
   });
 
+  it("keeps the v57 homonyms out of the wrong shelf", () => {
+    const cases: [string, string | null, string | null, string][] = [
+      ["Logitech M185 Wireless Mouse", "jarir-kw", "office-supplies", "electronics-accessories"],
+      ["Logitech USB Optical Mouse", "taw9eel", "storage-accessories", "electronics-accessories"],
+      ["Funbo Water Color Cake 12s FOWCC12", "lulu", "stationery", "stationery-books"],
+      ["Class Washable Water Color 16 Colors", null, null, "stationery-books"],
+      ["Disguise Luigi Costume", "xcite", "costumes-dress-up", "toys-games"],
+      ["Feeric Santa Claus Costume for Men, Traditional, 3 Piece", "home-centre", "costumes", "toys-games"],
+      ["Rubies Frozen 2 Elsa Costume", "boutiqaat", "costumes-dress-up", "toys-games"],
+      ["Faber-Castell Textliner 1546 Highlighter Chisel Tip", "jarir-kw", "office-supplies", "stationery-books"],
+    ];
+    for (const [title, retailer, path, expected] of cases) {
+      const result = enrich({ title, retailerSlug: retailer, retailerName: retailer, sourceCategory: path, brandField: null, gtin: null });
+      expect([title, result.category]).toEqual([title, expected]);
+    }
+  });
+
   it("keeps a specific retailer tree over a title", () => {
     const result = enrich({
       title: "Samsung 8 kg Washing Machine",

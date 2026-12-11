@@ -76,3 +76,6 @@ next-env.d.ts
 /reea1878-acceptance.json
 /reea1878-products.json
 /.store-build/
+
+# Offline evaluation output (scripts/enrich-eval.mjs)
+decisions-*.jsonl.gz
