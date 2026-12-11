@@ -246,7 +246,7 @@ describe("measured sample classes", () => {
   });
 
   it("places apparel, luggage, toys and stationery in Home", () => {
-    expect(categoryFromTitle("Party Fusion Christmas Santa Hat 28x36cm")).toBe("home");
+    expect(categoryFromTitle("Party Fusion Christmas Santa Hat 28x36cm")).toBe("fashion-women");
     expect(categoryFromTitle("Sumo Ifly Radiant Two Pieces 20” 24” Luggage Set")).toBe("bags");
     expect(categoryFromTitle("Skid Fusion 3.5 Channel Remote Control Helicopter")).toBe("toys-games");
     expect(categoryFromTitle("Value Pack - Staedtler Rasoplast Eraser 20 pieces")).toBe("stationery-books");

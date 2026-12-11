@@ -198,7 +198,7 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
   {
     slug: "grocery",
     pattern: /\b(chips?|crisps?|potato chips?|chocolate|chocolates?|biscuits?|cookies?|candy|candies?|jelly|jellies|wafer|wafers|noodles?|ramen|pasta|instant noodles?|rice|flour|sugar|sweeteners?|stevia|tea|coffee|juice|cheese|yogurt|yoghurt|labneh|kefir|laban|bread|bakery|buns?|croissants?|dates?|nuts?|honey|jam|sauce|ketchup|mayonnaise|dressing|relish|oil|vinegar|cereal|cereals?|snacks?|frozen|fresh|meat|chicken|beef|lamb|mutton|fish|seafood|shrimp|prawns|eggs?|butter|milk powder|coconut milk|flat white)\b|رز|أرز|زيت|حليب|ماء|طحين|سكر|شاي|قهوة|تمر|فواكه|خضار/i,
-    exclude: /\b(tea tree|tea bags? (?:holder|box)|coffee table|coffee maker|coffee machine|coffee spoons?|spoons?|forks?|knives|cutlery|milk frother|milk chocolate bar|gift cards?|vouchers?|cat food|dog food|pet food|kitten|puppy|pets?|stickers?|epoxy|decal|oud|attar|perfume oil|fragrance oil|essential oil|body oils?|hair oils?|drills?|hammer drills?|bits?|tools?|mct oil|lip therapy|petroleum jelly|vaseline)\b/i,
+    exclude: /\b(tea tree|tea bags? (?:holder|box)|coffee table|coffee maker|coffee machine|coffee spoons?|spoons?|forks?|knives|cutlery|milk frother|milk chocolate bar|gift cards?|vouchers?|cat food|dog food|pet food|kitten|puppy|pets?|stickers?|epoxy|decal|oud|attar|perfume oil|fragrance oil|essential oil|body oils?|hair oils?|bronzing oils?|tanning oils?|drills?|hammer drills?|bits?|tools?|mct oil|lip therapy|petroleum jelly|vaseline)\b/i,
   },
 ];
 
