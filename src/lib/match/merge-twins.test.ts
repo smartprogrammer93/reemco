@@ -472,6 +472,43 @@ describe("REEA-1898 grocery twins", () => {
     expect(moved?.product_id).not.toBe(milk);
   });
 
+  it("keeps a Christian Dior pair the merge joined, through the split pass", async () => {
+    await seedRow(xciteId, "Dior Sauvage For Men Edt - 100 ML", "x-1");
+    await seedRow(astoreId, "Christian Dior Men's Sauvage Eau de Toilette, 100 ML", "a-1");
+    expect((await mergeTitleTwins(db)).merged).toBe(1);
+    const split = await splitConsumableMixes(db);
+    expect(split.moved).toBe(0);
+    const { rows } = await db.query<{ stores: number }>(
+      "select count(distinct retailer_id)::int as stores from offers",
+    );
+    expect(rows[0]?.stores).toBe(2);
+  });
+
+  it("splits a legacy merge that folded an EDT onto an EDP", async () => {
+    const edt = await seedRow(xciteId, "Dior Sauvage For Men Edt - 100 ML", "x-1");
+    await db.query(
+      `insert into raw_offers (retailer_id, external_id, source_url, payload, fetched_at)
+       values ($1, 'a-7', 'https://astore.example/7', $2::jsonb, now())`,
+      [
+        astoreId,
+        JSON.stringify({
+          externalId: "a-7",
+          sourceUrl: "https://astore.example/7",
+          title: "Dior Sauvage For Him Edp 100 ML",
+          identities: [],
+          imageUrls: [],
+          priceKwd: "47.000",
+          inStock: true,
+          fetchedAt: new Date().toISOString(),
+        }),
+      ],
+    );
+    await insertOffer(edt, astoreId, "a-7", "47.000");
+    const result = await splitConsumableMixes(db);
+    expect(result.moved).toBe(1);
+    expect(result.products).toBe(1);
+  });
+
   it("recomputes the owner's store count after a merge", async () => {
     await seedRow(xciteId, "Anker 140W 4 Port Zolo GaN Charger, Grey, B2697KZ1", "x-1");
     await seedRow(astoreId, "ANKER WALL CHARGER 140W 4 PORTS B2697KZ1 GREY", "a-1");
