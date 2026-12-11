@@ -374,6 +374,9 @@ export interface DepartmentSummary {
   nameAr: string | null;
   productCount: number;
   storeCount: number;
+  /** In-stock products the catalog shows at 2 or more stores: the share of
+   *  the department's products that a shopper can actually compare. */
+  multiStoreCount: number;
 }
 
 /**
@@ -432,8 +435,11 @@ async function loadDepartmentSummaries(
     name_en: string;
     name_ar: string | null;
     product_count: number | string;
+    multi_store_count: number | string;
   }>(
-    `select d.slug, d.name_en, d.name_ar, count(*)::int as product_count
+    `select d.slug, d.name_en, d.name_ar,
+            count(*)::int as product_count,
+            count(*) filter (where s.store_count >= 2)::int as multi_store_count
        from products p
        join categories d on d.id = p.department_id
        join product_stats s on s.product_id = p.id
@@ -459,6 +465,7 @@ async function loadDepartmentSummaries(
     nameAr: row.name_ar,
     productCount: Number(row.product_count) || 0,
     storeCount: storeBySlug.get(row.slug) ?? 0,
+    multiStoreCount: Number(row.multi_store_count) || 0,
   }));
 }
 
