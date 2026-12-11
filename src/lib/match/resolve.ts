@@ -63,6 +63,18 @@ function scopeClause(column: string, version: number | null | undefined, nextPar
   return version ? ` and ${column} = $${nextParam}` : "";
 }
 
+/** REEA-1898 — the stored model code agrees with the incoming one under the
+ *  same containment rule the matcher uses (a vendor prefix/suffix differs by
+ *  store). Both sides must be at least six characters, so a spec-shaped
+ *  two-letter code ("AC1200") is still compared but never matched to a
+ *  different code. */
+function modelCodeAgrees(param: string): string {
+  return `(model_number = ${param}
+           or (length(model_number) >= 6 and (
+                 model_number like ${param} || '%' or model_number like '%' || ${param}
+                 or ${param} like model_number || '%' or ${param} like '%' || model_number))) `;
+}
+
 export type ResolveVia = "identity" | "alias" | "attributes" | "llm" | "created";
 
 export interface ResolveOutcome {
@@ -437,6 +449,15 @@ async function candidateRows(
   // brand + model line + platform, never the variant axis. A product with the
   // same family key is always a candidate (then classified as the same SKU or
   // a variant below).
+  // REEA-1898 — a printed model code is a blocking key in its own right. The
+  // family lookup cannot see a twin whose model line is spelled differently
+  // (the same Anker B2697KZ1 charger as "140W 4 Port Zolo" and "Wall Charger
+  // 140W 4 Ports"), so a long, specific code is looked up too. The pair still
+  // goes through the full join gate: colour, storage, capacity and pack stay
+  // split, and a GTIN conflict still refuses the join.
+  const code = axes.modelNumber;
+  const codeSpecific =
+    brand !== "" && code.length >= 6 && /^[a-z0-9]+$/.test(code) && /[a-z]/.test(code) && /\d/.test(code);
   if (attrs.familyKey !== "") {
     const family = await db.query<CandidateRow>(
       `select id, title_en, family_id, brand from products
@@ -446,7 +467,30 @@ async function candidateRows(
         limit 120`,
       [attrs.familyKey, ...scope],
     );
-    if (family.rows.length > 0) return family.rows;
+    if (family.rows.length > 0) {
+      if (!codeSpecific) return family.rows;
+      const byCode = await db.query<CandidateRow>(
+        `select id, title_en, family_id, brand from products
+          where status = 'active' and brand_norm = $1 and ${modelCodeAgrees("$2")}
+            ${scopeClause("rebuild_version", options.rebuildVersion, 3)}
+          order by popularity desc, created_at desc
+          limit 40`,
+        [brand, code, ...scope],
+      );
+      const seen = new Set(family.rows.map((row) => row.id));
+      return [...family.rows, ...byCode.rows.filter((row) => !seen.has(row.id))];
+    }
+  }
+  if (codeSpecific) {
+    const byCode = await db.query<CandidateRow>(
+      `select id, title_en, family_id, brand from products
+        where status = 'active' and brand_norm = $1 and ${modelCodeAgrees("$2")}
+          ${scopeClause("rebuild_version", options.rebuildVersion, 3)}
+        order by popularity desc, created_at desc
+        limit 40`,
+      [brand, code, ...scope],
+    );
+    if (byCode.rows.length > 0) return byCode.rows;
   }
   // A retailer may spell the same line with extra chrome ("Washer LED" vs
   // "Washer"): narrow by brand + model head and the axes both sides state.

@@ -34,7 +34,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.exec(
-    "truncate retailers, products, product_identities, offers, price_history, images, raw_offers, ingest_runs, ingest_jobs, aliases, review_queue, matcher_state, alert_subscriptions, product_stats restart identity cascade",
+    "truncate retailers, products, product_identities, offers, price_history, images, raw_offers, ingest_runs, ingest_jobs, aliases, review_queue, matcher_state, alert_subscriptions, product_stats, match_merges restart identity cascade",
   );
   const retailer = async (slug: string, name: string) =>
     (
@@ -251,5 +251,75 @@ describe("mergeTitleTwins", () => {
         group by i.product_id`,
     );
     expect(rows[0]?.stores).toBe(2);
+  });
+});
+
+describe("REEA-1898 model-number twins", () => {
+  it("joins two rows that print the same long model code under different model lines", async () => {
+    await seedRow(xciteId, "Anker 140W 4 Port Zolo GaN Charger, Grey, B2697KZ1", "x-1");
+    await seedRow(astoreId, "ANKER WALL CHARGER 140W 4 PORTS B2697KZ1 GREY", "a-1");
+    const result = await mergeTitleTwins(db);
+    expect(result.merged).toBe(1);
+    const { rows } = await db.query<{ stores: number }>(
+      `select count(distinct o.retailer_id)::int as stores
+         from offers o join products p on p.id = o.product_id and p.status = 'active'`,
+    );
+    expect(rows[0]?.stores).toBe(2);
+  });
+
+  it("still splits the same code across two colours", async () => {
+    await seedRow(xciteId, "Anker 140W 4 Port Zolo GaN Charger, Grey, B2697KZ1", "x-1");
+    await seedRow(astoreId, "ANKER WALL CHARGER 140W 4 PORTS B2697KZ1 BLACK", "a-1");
+    const result = await mergeTitleTwins(db);
+    expect(result.merged).toBe(0);
+    const { rows } = await db.query<{ n: number }>(
+      "select count(*)::int as n from products where status = 'active'",
+    );
+    expect(rows[0].n).toBe(2);
+  });
+
+  it("still splits the same code across two storages", async () => {
+    await seedRow(xciteId, "Samsung Galaxy A17 SM-A175F 128GB Blue", "x-1");
+    await seedRow(astoreId, "Samsung Galaxy A17 SM-A175F 256GB Blue", "a-1");
+    const result = await mergeTitleTwins(db);
+    expect(result.merged).toBe(0);
+  });
+
+  it("refuses a pair when both rows already hold a listing from the same store", async () => {
+    const a = await seedRow(xciteId, "Anker 140W 4 Port Zolo GaN Charger, Grey, B2697KZ1", "x-1");
+    const b = await seedRow(xciteId, "ANKER WALL CHARGER 140W 4 PORTS B2697KZ1 GREY", "x-2");
+    await insertOffer(a, astoreId, "a-2", "319.900");
+    await insertOffer(b, wibiId, "w-2", "319.900");
+    const result = await mergeTitleTwins(db);
+    expect(result.merged).toBe(0);
+  });
+
+  it("records the merge decision with the matcher version and the moved offers", async () => {
+    const b = await seedRow(astoreId, "ANKER WALL CHARGER 140W 4 PORTS B2697KZ1 GREY", "a-1");
+    await seedRow(xciteId, "Anker 140W 4 Port Zolo GaN Charger, Grey, B2697KZ1", "x-1");
+    await mergeTitleTwins(db);
+    const { rows } = await db.query<{
+      owner_product_id: string;
+      orphan_product_id: string;
+      matcher_version: number;
+      offer_ids: string[];
+      reason: string;
+    }>("select owner_product_id, orphan_product_id, matcher_version, offer_ids, reason from match_merges");
+    expect(rows).toHaveLength(1);
+    expect(rows[0].orphan_product_id).toBe(b);
+    expect(rows[0].matcher_version).toBeGreaterThan(0);
+    expect(rows[0].reason).toBe("model-code");
+    expect(rows[0].offer_ids).toHaveLength(1);
+  });
+
+  it("joins a new offer onto a stored row by its printed model code", async () => {
+    await store(xciteId, raw("Anker 140W 4 Port Zolo GaN Charger, Grey, B2697KZ1"));
+    await store(astoreId, raw("ANKER WALL CHARGER 140W 4 PORTS B2697KZ1 GREY"));
+    const { rows } = await db.query<{ product_id: string; stores: number }>(
+      `select product_id, count(distinct retailer_id)::int as stores
+         from offers group by product_id`,
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0].stores).toBe(2);
   });
 });

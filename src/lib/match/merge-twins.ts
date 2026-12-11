@@ -10,12 +10,23 @@
  * offers, identities, images, aliases and alerts onto the owner and archives
  * the empty row. It is idempotent, and it never merges across a variant axis
  * or a colour — `sameSkuForCatalog` decides, exactly as the resolver does.
+ *
+ * REEA-1898 — two rows can also print the same brand and the same long model
+ * number with different model lines ("Anker B2697KZ1" as "140W 4 Port Zolo"
+ * and "Wall Charger 140W 4 Ports"). The pass groups those by that code as
+ * well, through the same gate. Every merge is written to `match_merges` with
+ * the matcher version and the offers it moved, so a later split can undo a
+ * batch.
  */
 import type { CatalogDb } from "@/lib/catalog/db";
+import { canonicalFields, canonicalTokens, isColourToken, isConsumableTitle } from "@/lib/collect/canonical-product";
+import { deviceCategoryOf } from "@/lib/collect/category-guard";
+import { titleProductClasses } from "@/lib/scope-gate";
 import { matchAttributes, sameSkuForCatalog } from "./attributes";
 import { joinBlock } from "./join-guard";
 import { identityConflictBlocks } from "./resolve";
 import type { MatchIdentity, MatchIdentityKind } from "./identity";
+import { MATCHER_VERSION } from "./version";
 
 export interface MergeTwinsOptions {
   log?: (message: string, data?: Record<string, unknown>) => void;
@@ -26,19 +37,33 @@ interface TwinRow {
   id: string;
   title_en: string;
   brand: string | null;
+  brand_norm: string | null;
+  model_number: string | null;
+  colour: string | null;
+  capacity: string | null;
+  storage: string | null;
+  pack_size: string | null;
   family_key: string;
   offers: number;
   stores: number;
 }
 
-/** Move every row that references `orphanId` onto `ownerId`, then archive it. */
-async function mergeProductRows(db: CatalogDb, ownerId: string, orphanId: string): Promise<number> {
-  const { rows } = await db.query<{ n: number }>(
-    "select count(*)::int as n from offers where product_id = $1",
-    [orphanId],
-  );
-  const moved = rows[0]?.n ?? 0;
+/** Move every row that references `orphanId` onto `ownerId`, then archive it.
+ *  The moved offer ids and the matcher version are recorded in `match_merges`
+ *  so a later split can put them back on the orphan. */
+async function mergeProductRows(
+  db: CatalogDb,
+  ownerId: string,
+  orphanId: string,
+  orphanTitle: string,
+  reason: string,
+): Promise<number> {
+  const { rows } = await db.query<{ id: string }>("select id from offers where product_id = $1", [
+    orphanId,
+  ]);
+  const moved = rows.length;
   if (moved === 0) return 0;
+  const offerIds = rows.map((row) => row.id);
   await db.transaction(async (tx) => {
     // Lock both rows first: a concurrent ingest that resolved to the orphan
     // serialises behind this transaction, and its post-write status re-check
@@ -109,8 +134,93 @@ async function mergeProductRows(db: CatalogDb, ownerId: string, orphanId: string
     await tx.query("update products set status = 'archived', updated_at = now() where id = $1", [
       orphanId,
     ]);
+    await tx.query(
+      `insert into match_merges
+         (owner_product_id, orphan_product_id, orphan_title, offer_ids, matcher_version, reason, evidence)
+       values ($1, $2, $3, $4::jsonb, $5, $6, $7::jsonb)
+       on conflict (owner_product_id, orphan_product_id) where reverted_at is null do nothing`,
+      [
+        ownerId,
+        orphanId,
+        orphanTitle,
+        JSON.stringify(offerIds),
+        MATCHER_VERSION,
+        reason,
+        JSON.stringify({ offers: moved }),
+      ],
+    );
   });
   return moved;
+}
+
+/** A model code is worth blocking on when it is long and mixes letters and
+ *  digits: "B2697KZ1", "NV1210AV", "ART78F6593XME". A bare size code ("650l")
+ *  or a short spec ("AC1200") still needs the rest of the tuple to agree. */
+export function specificModelCode(value: string | null | undefined): string {
+  const code = (value ?? "").trim().toLowerCase();
+  if (code.length < 6 || !/^[a-z0-9]+$/.test(code)) return "";
+  // A phrase the tokenizer glued together is not a model: "up to 6000 pages"
+  // and "1280 x 720" are specs every listing of a class prints.
+  if (/^to\d+$/.test(code) || /^\d+x\d+/.test(code)) return "";
+  return /[a-z]/.test(code) && /\d/.test(code) ? code : "";
+}
+
+/** Words that name chrome, a shelf or a unit, not a model: they are the same
+ *  in two unrelated titles, so they cannot be the evidence that two rows are
+ *  one product. */
+const GENERIC_TITLE_TOKENS: ReadonlySet<string> = new Set([
+  "wireless", "bluetooth", "smart", "digital", "portable", "original", "genuine", "new",
+  "series", "with", "and", "for", "the", "wifi", "wi", "fi", "usb", "type", "dongle",
+  "adapter", "adaptor", "up", "to", "dpi", "pcs", "pack", "kg", "g", "ml", "l", "liter",
+  "litre", "w", "watt", "kw", "cm", "mm", "inch", "hz", "mah", "gb", "tb", "btu", "rpm",
+  "dual", "tri", "band", "all", "one", "in", "on", "yes", "free", "stand", "standing",
+]);
+
+/** A crude plural fold: two spellings of one noun ("port"/"ports") are one
+ *  token, so a legitimate twin is not refused on a plural. */
+function foldToken(token: string): string {
+  return token.length >= 4 && token.endsWith("s") ? token.slice(0, -1) : token;
+}
+
+/**
+ * REEA-1898 — the title evidence two rows share, beyond the model code that
+ * blocked them. The review's advice is "block first, then score": a shared
+ * long code can be a spec class ("AX4200", "BE6500", "up to 1600 dpi"), so a
+ * pair needs at least two other shared model words before it is merged. Brand,
+ * colour, units and listing chrome do not count.
+ */
+export function twinTitleScore(aTitle: string, bTitle: string, code: string): number {
+  const a = new Set(canonicalTokens(aTitle).map(foldToken));
+  const b = new Set(canonicalTokens(bTitle).map(foldToken));
+  const brandTokens = new Set(
+    [canonicalFields(aTitle).brand, canonicalFields(bTitle).brand]
+      .flatMap((brand) => brand.split(/[\s-]+/))
+      .filter((token) => token !== ""),
+  );
+  let score = 0;
+  for (const token of a) {
+    if (!b.has(token) || token.length < 2) continue;
+    if (token === code || brandTokens.has(token)) continue;
+    if (GENERIC_TITLE_TOKENS.has(token) || isColourToken(token)) continue;
+    if (/^\d+$/.test(token)) continue;
+    score += 1;
+  }
+  return score;
+}
+
+/** The stored axis evidence the two rows' offers state must agree, except the
+ *  keys the caller is grouping on. One value on either side that differs is a
+ *  refusal: a 5 kg row is not its 7 kg sibling. */
+export function twinAxesCompatible(
+  a: Record<string, string[]>,
+  b: Record<string, string[]>,
+  skip: ReadonlySet<string>,
+): boolean {
+  for (const key of Object.keys(a).concat(Object.keys(b))) {
+    if (skip.has(key)) continue;
+    if (new Set([...(a[key] ?? []), ...(b[key] ?? [])]).size > 1) return false;
+  }
+  return true;
 }
 
 /** Join the single-store rows whose titles state the same sellable variant. */
@@ -122,72 +232,78 @@ export async function mergeTitleTwins(
   // Every row is a candidate owner: a one-store twin has to be able to join a
   // row another store already shares, not only another one-store row.
   const { rows } = await db.query<TwinRow>(
-    `select p.id, p.title_en, p.brand, p.family_key, count(*)::int as offers,
-            count(distinct o.retailer_id)::int as stores
+    `select p.id, p.title_en, p.brand, p.brand_norm, p.model_number,
+            p.colour, p.capacity, p.storage, p.pack_size, p.family_key,
+            count(*)::int as offers, count(distinct o.retailer_id)::int as stores
        from products p
        join offers o on o.product_id = p.id
       where p.status = 'active' and p.family_key <> ''
       group by p.id
       order by p.family_key`,
   );
-  const groups = new Map<string, TwinRow[]>();
-  // Group on brand + the first two model tokens, not the stored family key: the
-  // same PS5 is stored under "slim disc" and "slim disc amd ryzen zen2", and a
-  // family-key group would never pair them. `sameSkuForCatalog` still decides
-  // the merge, so a different model line or a different colour stays apart.
   const attrsById = new Map<string, ReturnType<typeof matchAttributes>>();
   for (const row of rows) {
-    const attrs = matchAttributes(row.title_en, row.brand ?? undefined);
-    attrsById.set(row.id, attrs);
-    const head = attrs.axes.modelLine.split(" ").slice(0, 2).join(" ");
-    if (attrs.fields.brand === "" && head === "") continue;
-    const key = `${attrs.fields.brand}|${head}`;
-    const list = groups.get(key);
-    if (list) list.push(row);
-    else groups.set(key, [row]);
+    attrsById.set(row.id, matchAttributes(row.title_en, row.brand ?? undefined));
   }
-  let merged = 0;
-  let moved = 0;
-  let families = 0;
-  for (const list of groups.values()) {
-    if (list.length < 2 || list.length > 400) continue;
-    if (options.signal?.aborted) break;
-    families += 1;
-    list.sort((a, b) => b.stores - a.stores || b.offers - a.offers);
-    const attrs = list.map((row) => attrsById.get(row.id) ?? matchAttributes(row.title_en, row.brand ?? undefined));
-    // A generic title ("Heinz Tomato Ketchup") states no axis, but its offers
-    // do; the split pass separates those by capacity. Merging on the title
-    // alone would fold them back, so the pair is refused when the offers'
-    // stated axes disagree — the same invariant the acceptance SQL checks.
-    const { rows: offerAxes } = await db.query<{
+  // Two rows that share a store are two listings of that store on one card —
+  // a wrong-merge signal (a store does not list one SKU twice under different
+  // ids), so the pair is refused.
+  const retailersByProduct = new Map<string, Set<string>>();
+  const axesByProduct = new Map<string, Record<string, string[]>>();
+  // The row's own columns are evidence too: a row that already absorbed one
+  // colourway must not absorb a second one, and the capacity a row states is
+  // the capacity its card shows.
+  const seed = (id: string, key: string, value: string | null): void => {
+    if ((value ?? "") === "") return;
+    const axes = axesByProduct.get(id) ?? {};
+    axes[key] = [...new Set([...(axes[key] ?? []), value as string])];
+    axesByProduct.set(id, axes);
+  };
+  for (const row of rows) {
+    seed(row.id, "colour", row.colour);
+    seed(row.id, "capacity", row.capacity);
+    seed(row.id, "storage", row.storage);
+    seed(row.id, "pack", row.pack_size);
+    const attrs = attrsById.get(row.id);
+    if (attrs) {
+      seed(row.id, "colour", attrs.axes.colour);
+      seed(row.id, "capacity", attrs.axes.capacity);
+      seed(row.id, "storage", attrs.axes.storage);
+      seed(row.id, "pack", attrs.axes.packSize);
+    }
+  }
+  for (let i = 0; i < rows.length; i += 500) {
+    const chunk = rows.slice(i, i + 500).map((row) => row.id);
+    const { rows: offerRows } = await db.query<{
       product_id: string;
+      retailer_id: string;
       axes: Record<string, unknown> | null;
-    }>(`select product_id, axes from offers where product_id = any($1::uuid[])`, [
-      list.map((row) => row.id),
+    }>(`select product_id, retailer_id, axes from offers where product_id = any($1::uuid[])`, [
+      chunk,
     ]);
-    const axesByProduct = new Map<string, Record<string, string[]>>();
-    for (const row of offerAxes) {
+    for (const row of offerRows) {
+      const retailers = retailersByProduct.get(row.product_id) ?? new Set<string>();
+      retailers.add(row.retailer_id);
+      retailersByProduct.set(row.product_id, retailers);
       const axes = row.axes ?? {};
       const set = axesByProduct.get(row.product_id) ?? {};
-      for (const key of ["capacity", "storage", "model", "screen", "pack", "job", "count", "vendor"]) {
+      for (const key of [
+        "capacity", "storage", "model", "screen", "pack", "job", "count", "vendor", "stage",
+        "connectivity", "edition", "shade", "form", "connector", "network", "os", "cpu",
+        "generation", "denomination",
+      ]) {
         const value = String(axes[key] ?? "");
         if (value === "") continue;
         set[key] = [...(set[key] ?? []), value];
       }
       set.bundle = [...(set.bundle ?? []), String(axes.bundle ?? "false")];
+      set.set = [...(set.set ?? []), String(axes.set ?? "false")];
       axesByProduct.set(row.product_id, set);
     }
-    const axisCompatible = (aId: string, bId: string): boolean => {
-      const a = axesByProduct.get(aId) ?? {};
-      const b = axesByProduct.get(bId) ?? {};
-      for (const key of ["capacity", "storage", "model", "screen", "pack", "bundle", "job", "count", "vendor", "stage", "connectivity", "edition", "shade", "family"]) {
-        if (new Set([...(a[key] ?? []), ...(b[key] ?? [])]).size > 1) return false;
-      }
-      return true;
-    };
-    // A GTIN disagreement is always decisive here too: the v6 pass folded
-    // same-titled rows across different barcodes, and the repair must not fold
-    // them again. MPN/part numbers may be relaxed on a stated size/pack pair.
+  }
+  const identitiesByProduct = new Map<string, { kind: string; normalized: string }[]>();
+  for (let i = 0; i < rows.length; i += 500) {
+    const chunk = rows.slice(i, i + 500).map((row) => row.id);
     const { rows: identityRows } = await db.query<{
       product_id: string;
       kind: string;
@@ -195,32 +311,71 @@ export async function mergeTitleTwins(
     }>(
       `select product_id, kind, normalized from product_identities
         where retailer_id is null and product_id = any($1::uuid[])`,
-      [list.map((row) => row.id)],
+      [chunk],
     );
-    const identitiesByProduct = new Map<string, { kind: string; normalized: string }[]>();
     for (const row of identityRows) {
       const list = identitiesByProduct.get(row.product_id) ?? [];
       list.push({ kind: row.kind, normalized: row.normalized });
       identitiesByProduct.set(row.product_id, list);
     }
-    const identitiesOf = (productId: string): MatchIdentity[] =>
-      (identitiesByProduct.get(productId) ?? []).map((row) => ({
-        kind: row.kind as MatchIdentityKind,
-        value: row.normalized,
-        normalized: row.normalized,
-        scope: "global",
-      }));
+  }
+  const identitiesOf = (productId: string): MatchIdentity[] =>
+    (identitiesByProduct.get(productId) ?? []).map((row) => ({
+      kind: row.kind as MatchIdentityKind,
+      value: row.normalized,
+      normalized: row.normalized,
+      scope: "global",
+    }));
 
-    const mergedRows = new Set<string>();
+  const axisCompatible = (aId: string, bId: string, skip: ReadonlySet<string>): boolean =>
+    twinAxesCompatible(axesByProduct.get(aId) ?? {}, axesByProduct.get(bId) ?? {}, skip);
+  // The head pass still refuses a differing stored model code or family. The
+  // code pass is grouped on that code, and it deliberately spans model-line
+  // spellings, so those two axes are the group itself, not a refusal.
+  const HEAD_SKIP: ReadonlySet<string> = new Set();
+  const CODE_SKIP: ReadonlySet<string> = new Set(["model", "family"]);
+
+  const mergedRows = new Set<string>();
+  let merged = 0;
+  let moved = 0;
+  let families = 0;
+
+  const mergePairs = async (list: TwinRow[], reason: string): Promise<void> => {
+    families += 1;
+    const attrs = list.map(
+      (row) => attrsById.get(row.id) ?? matchAttributes(row.title_en, row.brand ?? undefined),
+    );
     for (let i = 0; i < list.length; i += 1) {
       if (mergedRows.has(list[i].id)) continue;
       for (let j = i + 1; j < list.length; j += 1) {
         if (mergedRows.has(list[j].id)) continue;
-        if (!axisCompatible(list[i].id, list[j].id)) continue;
+        const a = retailersByProduct.get(list[i].id) ?? new Set<string>();
+        const b = retailersByProduct.get(list[j].id) ?? new Set<string>();
+        if ([...a].some((retailer) => b.has(retailer))) continue;
+        if (!axisCompatible(list[i].id, list[j].id, reason === "model-code" ? CODE_SKIP : HEAD_SKIP)) continue;
+        if (reason === "model-code") {
+          // A shared code is a spec class as often as a model: the pair must
+          // also share model words, and a consumable never joins a device.
+          const deviceA = deviceCategoryOf(list[i].title_en);
+          const deviceB = deviceCategoryOf(list[j].title_en);
+          // One title names a device class and the other names none: the
+          // printer and its ink bottle share HP and "6000", not a product.
+          if ((deviceA === null) !== (deviceB === null)) continue;
+          if (deviceA !== null && deviceB !== null && deviceA !== deviceB) continue;
+          const aConsumable = deviceA === null && isConsumableTitle(list[i].title_en);
+          const bConsumable = deviceB === null && isConsumableTitle(list[j].title_en);
+          if (aConsumable !== bConsumable) continue;
+          // Two titles that each name a product class must name one in common
+          // (a printer is not its ink bottle).
+          const classesA = titleProductClasses(list[i].title_en);
+          const classesB = titleProductClasses(list[j].title_en);
+          if (classesA.size > 0 && classesB.size > 0 && ![...classesA].some((id) => classesB.has(id))) continue;
+          if (twinTitleScore(list[i].title_en, list[j].title_en, specificModelCode(list[i].model_number)) < 2) continue;
+        }
         if (identityConflictBlocks(identitiesOf(list[i].id), identitiesByProduct.get(list[j].id) ?? [], attrs[i], attrs[j])) continue;
         if (joinBlock({ title: list[i].title_en }, { title: list[j].title_en }) !== null) continue;
         if (!sameSkuForCatalog(attrs[i], attrs[j])) continue;
-        moved += await mergeProductRows(db, list[i].id, list[j].id);
+        moved += await mergeProductRows(db, list[i].id, list[j].id, list[j].title_en, reason);
         mergedRows.add(list[j].id);
         merged += 1;
         // The owner now holds the orphan's offers; carry their stated axes so
@@ -234,6 +389,45 @@ export async function mergeTitleTwins(
         axesByProduct.delete(list[j].id);
       }
     }
+  };
+
+  // Group on brand + the first two model tokens: the same PS5 is stored under
+  // "slim disc" and "slim disc amd ryzen zen2", and a family-key group would
+  // never pair them. `sameSkuForCatalog` still decides the merge, so a
+  // different model line or a different colour stays apart.
+  const byHead = new Map<string, TwinRow[]>();
+  const byCode = new Map<string, TwinRow[]>();
+  for (const row of rows) {
+    const attrs = attrsById.get(row.id) ?? matchAttributes(row.title_en, row.brand ?? undefined);
+    const head = attrs.axes.modelLine.split(" ").slice(0, 2).join(" ");
+    if (attrs.fields.brand !== "" || head !== "") {
+      const key = `${attrs.fields.brand}|${head}`;
+      const list = byHead.get(key);
+      if (list) list.push(row);
+      else byHead.set(key, [row]);
+    }
+    const code = specificModelCode(row.model_number);
+    const brand = (row.brand_norm ?? "").trim();
+    if (code !== "" && brand !== "") {
+      const key = `${brand}|${code}`;
+      const list = byCode.get(key);
+      if (list) list.push(row);
+      else byCode.set(key, [row]);
+    }
+  }
+  for (const list of byHead.values()) {
+    if (list.length < 2 || list.length > 400) continue;
+    if (options.signal?.aborted) break;
+    list.sort((a, b) => b.stores - a.stores || b.offers - a.offers);
+    await mergePairs(list, "title-twin");
+  }
+  // A shared long model code is its own blocking key (REEA-1898): the same
+  // charger stored under two different model lines never meets in `byHead`.
+  for (const list of byCode.values()) {
+    if (list.length < 2 || list.length > 200) continue;
+    if (options.signal?.aborted) break;
+    list.sort((a, b) => b.stores - a.stores || b.offers - a.offers);
+    await mergePairs(list, "model-code");
   }
   log("title-twin-merge", { merged, moved, families });
   return { merged, moved, families };
