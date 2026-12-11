@@ -412,6 +412,35 @@ describe("REEA-1898 grocery twins", () => {
     expect(result.merged).toBe(0);
   });
 
+  it("does not split a pair when one store states the pack only in an attribute", async () => {
+    const milk = await seedRow(xciteId, "Almarai Fresh Low Fat Milk 1 L", "x-1");
+    await db.query(
+      `insert into raw_offers (retailer_id, external_id, source_url, payload, fetched_at)
+       values ($1, 'a-8', 'https://astore.example/8', $2::jsonb, now())`,
+      [
+        astoreId,
+        JSON.stringify({
+          externalId: "a-8",
+          sourceUrl: "https://astore.example/8",
+          title: "Almarai Fresh Low Fat Milk",
+          identities: [],
+          imageUrls: [],
+          priceKwd: "5.000",
+          inStock: true,
+          fetchedAt: new Date().toISOString(),
+        }),
+      ],
+    );
+    // The size is the store's structured variant attribute, so its title states none.
+    await insertOffer(milk, astoreId, "a-8", "5.000", { size: "1 L" });
+    const result = await splitConsumableMixes(db);
+    expect(result.moved).toBe(0);
+    const { rows } = await db.query<{ product_id: string }>(
+      "select product_id from offers order by external_id",
+    );
+    expect(new Set(rows.map((row) => row.product_id)).size).toBe(1);
+  });
+
   it("splits a legacy merge that put a Laban offer on the Milk card", async () => {
     const milk = await seedRow(xciteId, "Almarai Fresh Low Fat Milk 1 L", "x-1");
     await db.query(
