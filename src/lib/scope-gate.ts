@@ -143,7 +143,7 @@ const PRODUCE_AR: readonly string[] = [
 const CLASS_PATTERNS: readonly { id: string; re: RegExp }[] = [
   {
     id: "food",
-    re: /\b(chocolates?|biscuits?|cookies?|cereal|cereals|bread|cheese|yogurt|yoghurt|butter|oil|rice|pasta|noodles?|sauce|ketchup|mayonnaise|honey|jam|snacks?|chips|candy|sweets?|nuts?|flour|sugar|salt|spices?|seasonings?|frozen|canned|pickles?|pickled|olives?|tuna|soup|vinegar|labneh|halva|baklava)\b/i,
+    re: /\b(chocolates?|biscuits?|cookies?|cereal|cereals|bread|cheese|yogurt|yoghurt|butter|oil|rice|pasta|noodles?|sauce|ketchup|mayonnaise|honey|jam|snacks?|chips|candy|sweets?|nuts?|flour|sugar|salt|spices?|seasonings?|frozen|canned|pickles?|pickled|olives?|tuna|soup|vinegar|labneh|halva|baklava|chicken|beef|lamb|meat|fish|shrimp|prawns?|eggs?|infant formula|follow[- ]?up formula|growing[- ]?up formula|baby formula)\b/i,
   },
   {
     id: "beverage",
@@ -151,7 +151,7 @@ const CLASS_PATTERNS: readonly { id: string; re: RegExp }[] = [
   },
   {
     id: "personal-care",
-    re: /\b(soaps?|deodorants?|antiperspirants?|shampoos?|conditioners?|body ?wash|lotion|creams?|toothpaste|mouthwash|shav\w*|razors?|tissues?|wipes|cleansers?|serum|perfume|cologne|sunscreen|diapers?|makeup|cosmetics?|lipsticks?|mascara|foundation|blush|eyeliners?)\b/i,
+    re: /\b(soaps?|deodorants?|antiperspirants?|shampoos?|conditioners?|body ?wash|lotion|creams?|toothpaste|mouthwash|shav\w*|razors?|tissues?|wipes|cleansers?|serum|perfume|cologne|edp|edt|parfum|eau de parfum|eau de toilette|sunscreen|diapers?|makeup|cosmetics?|lipsticks?|mascara|foundation|blush|eyeliners?)\b/i,
   },
   {
     id: "household",
