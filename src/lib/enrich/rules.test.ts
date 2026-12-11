@@ -611,7 +611,7 @@ describe("live-sample regressions", () => {
     ["سكرية مع ملعقة - أخضر", "kitchen-dining"],
     ["Skid Fusion School Bus Play Tent, 668-75", "toys-games"],
     ["Slim Fit Suspender Set With girls' Shorts 3-4", "fashion-kids"],
-    ["Terminator 2 Way 3 m Universal Power Extension – White", "home"],
+    ["Terminator 2 Way 3 m Universal Power Extension – White", "electronics-accessories"],
     ["Xiaomi Air Fryer 6.5L BHR084KGB White", "air-fryers"],
     ["Master Kettle Cooked Sea Salt Potato Chips 76g", "snacks"],
   ];
