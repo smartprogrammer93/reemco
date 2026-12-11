@@ -605,7 +605,7 @@ describe("live-sample regressions", () => {
     ["Krups Coffee Grinder, 110Watt, GVX231 - Black and Silver", "kitchen-appliances"],
     ["LePRESSO Smooth Crema Blended Coffee Capsules - Pink Color", "drinks"],
     ["Magnetic Rubber Bracelet (6 Pieces)", "watches-jewellery"],
-    ["Optimal Narrow Neck Feeding Bottle 140 ml", "home"],
+    ["Optimal Narrow Neck Feeding Bottle 140 ml", "pharmacy"],
     ["Pampers Ultimate Comfort Taped Diapers, Size 4, Mega Pack", "mother-baby"],
     ["Porodo LifeStyle Neck and Back Massager - Dark Grey", "personal-care"],
     ["سكرية مع ملعقة - أخضر", "kitchen-dining"],
