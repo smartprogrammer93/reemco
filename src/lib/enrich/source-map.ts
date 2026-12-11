@@ -765,9 +765,9 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     pharmacy: "broad",
   },
   lulu: {
+    "outdoor accessories": "broad",
     "fresh fish": "fresh",
     "scooters rideons": "toys-games",
-    "outdoor accessories": "home",
     "health monitors": "medical-devices",
     "streaming": "other",
     "automotive": "broad",
@@ -794,6 +794,7 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "rice cooker": "kitchen-appliances",
   },
   boutiqaat: {
+    "pyjamas": "fashion-women",
     "bands gloves": "fashion-women",
     "cleaners": "broad",
     "bag accessories": "fashion-women",
@@ -865,6 +866,7 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "power banks": "phones",
   },
   "sultan-center": {
+    "kitchen utensils": "home",
     "shower bath": "personal-care",
     "bottles accessories": "mother-baby",
     "birthday accessories": "toys-games",
@@ -886,6 +888,8 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "peripherals w g": "broad",
   },
   xcite: {
+    "outdoor play": "sports",
+    "karcher": "tools-diy",
     "gym accessories": "sports",
     "scale models cars": "toys-games",
     "robotics": "broad",
@@ -949,6 +953,7 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     fabrics: "home",
   },
   "home-centre": {
+    "kids schoolessentials schoolbags": "bags",
     "household homefragrance airrevitalisersandhumidifiers": "appliances",
     "household general accessories electronics": "appliances",
     "kids school essentials stationery": "broad",
@@ -966,6 +971,8 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     household: "broad",
   },
   chicbom: {
+    "iphone 16 pro case": "phones",
+    "usb cable": "electronics-accessories",
     "blenders": "kitchen-appliances",
     "security camera": "cameras",
     flasks: "kitchen-dining",
