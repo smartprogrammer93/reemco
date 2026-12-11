@@ -117,7 +117,7 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
   },
   {
     slug: "bags",
-    pattern: /\b(backpacks?|school bags?|laptop bags?|laptop sleeves?|laptop cases?|laptop briefcases?|handbags?|purses?|clutch(?:es)?|totes?|duffels?|luggage|suitcases?|trolleys?|trollys?|trollies?|wallets?|sleeves?|storage bags?|camping bags?|equipment bags?|waterproof bags?|meal prep bags?|garbage bags?|bin bags?|trash bags?|toiletry bags?|briefcases?)\b/i,
+    pattern: /\b(backpacks?|school bags?|laptop bags?|laptop sleeves?|laptop cases?|laptop briefcases?|handbags?|purses?|clutch(?:es)?|totes?|duffels?|luggage|suitcases?|trolleys?|trollys?|trollies?|wallets?|sleeves?|storage bags?|camping bags?|equipment bags?|waterproof bags?|meal prep bags?|pedal bins?|garbage bags?|bin bags?|trash bags?|toiletry bags?|briefcases?)\b/i,
     exclude: /\b(camera bags?|golf bags?|sleeping bags?|water bottles?|bottles?|luggage scales?|weighing scales?|ride ?on|ride-on|food trolleys?|warming trolleys?)\b/i,
   },
   {

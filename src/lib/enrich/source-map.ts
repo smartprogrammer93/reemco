@@ -797,6 +797,7 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "rice cooker": "kitchen-appliances",
   },
   boutiqaat: {
+    "bottoms": "fashion-women",
     "curling irons": "hair",
     "smart scale": "personal-care",
     "insoles": "shoes",
@@ -969,6 +970,7 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "home fitness functional yoga": "sports",
   },
   "ace-hardware": {
+    "blenders": "kitchen-appliances",
     "hats": "fashion-women",
     "bicycle": "sports",
     "miscellaneous kitchen utensils and gadgets": "kitchen-dining",
