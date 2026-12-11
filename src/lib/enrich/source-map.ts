@@ -765,9 +765,13 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     pharmacy: "broad",
   },
   lulu: {
+    "fresh fish": "fresh",
     "scooters rideons": "toys-games",
     "outdoor accessories": "home",
     "health monitors": "medical-devices",
+    "streaming": "other",
+    "automotive": "broad",
+    "baby": "broad",
     "diabetes friendly food": "fresh",
     "medicine cabinet": "broad",
     "personal care": "broad",
@@ -790,6 +794,8 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "rice cooker": "kitchen-appliances",
   },
   boutiqaat: {
+    "bands gloves": "fashion-women",
+    "cleaners": "broad",
     "bag accessories": "fashion-women",
     "chokers": "watches-jewellery",
     "loafers mocassins": "shoes",
@@ -880,6 +886,7 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "peripherals w g": "broad",
   },
   xcite: {
+    "gym accessories": "sports",
     "scale models cars": "toys-games",
     "robotics": "broad",
     "for men": "broad",
@@ -915,6 +922,8 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     laptops: "broad",
   },
   wibi: {
+    "stationary colored pencils": "stationery-books",
+    "cool gadgets health personal care": "broad",
     "accessories mobiles tablets mobiles wireless chargers": "electronics-accessories",
     "accessories power power protection surge protector": "electronics-accessories",
     "appliances home cleaning equipment": "vacuums-cleaning",
@@ -965,6 +974,7 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "insulated cup sleeve": "kitchen-dining",
   },
   best: {
+    "gaming": "broad",
     "baby products": "broad",
     "small appliances": "broad",
   },
