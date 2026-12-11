@@ -91,6 +91,46 @@ describe("disambiguateCardTitles", () => {
     expect(new Set(titles).size).toBe(2);
   });
 
+  it("uses the retailer's colour clause for a shared phone model", () => {
+    const resolved = disambiguateCardTitles([
+      {
+        id: "blue",
+        title: "Apple iPhone 17 Pro Max 1 TB",
+        rawTitle:
+          'Apple iPhone 17 Pro Max - 1 TB / Deep Blue / 5G / 6.9" / Middle East Version',
+      },
+      {
+        id: "orange",
+        title: "Apple iPhone 17 Pro Max 1 TB",
+        rawTitle:
+          "Apple iPhone 17 Pro Max - 1 TB / Cosmic Orange / Nano Physical SIM + E-Sim",
+      },
+    ]);
+    expect(resolved.get("blue")?.variantChip).toBe("Deep Blue");
+    expect(resolved.get("orange")?.variantChip).toBe("Cosmic Orange");
+    expect(resolved.get("blue")?.title).not.toContain("Middle East Version");
+  });
+
+  it("adds the distinguishing clause when two rows share a colourway", () => {
+    const resolved = disambiguateCardTitles([
+      {
+        id: "sim",
+        title: "Apple iPhone 17 Pro Max 2 TB",
+        rawTitle:
+          "Apple iPhone 17 Pro Max - 2 TB / Cosmic Orange / Nano Physical SIM + E-Sim",
+      },
+      {
+        id: "5g",
+        title: "Apple iPhone 17 Pro Max 2 TB",
+        rawTitle: 'Apple iPhone 17 Pro Max - 2 TB / Cosmic Orange / 5G / 6.9" / Middle East Version',
+      },
+    ]);
+    expect(resolved.get("sim")?.variantChip).toBe(
+      "Cosmic Orange · Nano Physical SIM + E-Sim",
+    );
+    expect(resolved.get("5g")?.variantChip).toBe("Cosmic Orange · 5G");
+  });
+
   it("falls back to the store when two rows share every title token", () => {
     const resolved = disambiguateCardTitles([
       { id: "a", title: "Anker Power Bank", rawTitle: "Anker Power Bank", store: "Xcite" },
