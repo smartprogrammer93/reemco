@@ -84,6 +84,7 @@ export function ResultsGrid({
               fallbackSrc={card.fallbackSrc}
               variantCount={card.variantCount}
               variantLabel={card.variantLabel}
+              variantChip={card.variantChip}
               priority={index === 0}
               outOfStock={card.outOfStock}
               official={card.official}

@@ -22,6 +22,7 @@
  */
 import { canonicalFields } from "@/lib/ingest/canonical-product";
 import { displayCardTitle } from "@/lib/display-title";
+import { disambiguateCardTitles } from "@/lib/results/card-variant";
 import { effectiveKwdOfOffer } from "@/lib/price-composition";
 import { proxiedImageSrc } from "@/lib/image-proxy";
 import { resultsShelfSections } from "@/lib/results-shelf";
@@ -79,6 +80,10 @@ export type ResultCard = {
   familyId: string;
   href: string;
   title: string;
+  /** The colour/device variant token a card shows when its cleaned title would
+   *  otherwise be identical to another card in the same answer (a 375 px grid
+   *  clamps the title before a long variant tail, so the chip carries it). */
+  variantChip?: string;
   /** The media URL the card renders: a stored /img/ rendition when the
    *  catalog has one, else the retailer URL (or its /api/image proxy). */
   imageSrc?: string;
@@ -482,6 +487,10 @@ function groupFamilies(
   return [...groups.values()];
 }
 
+/** A card plus the retailer title it was derived from, consumed by the
+ *  visible-title disambiguation pass and never serialized to the client. */
+type BuiltCard = ResultCard & { rawTitle: string };
+
 function toCard(
   group: FamilyGroup,
   relevance: number,
@@ -489,7 +498,7 @@ function toCard(
   query: string,
   probe: string | null,
   catalog = false,
-): ResultCard {
+): BuiltCard {
   // A tied price must still pick one lead, or the card id could change between
   // requests and a batch boundary would move. The id is the tiebreak.
   const sorted = [...group.members].sort(
@@ -608,6 +617,7 @@ function toCard(
       probe,
     ),
     title,
+    rawTitle: titleSource,
     imageSrc: proxiedImageSrc(image),
     imageSourceUrl: image,
     imageAlt: title,
@@ -1032,11 +1042,33 @@ export function buildResultsView(
     isFullTitleQuery(query, product.title) ||
     (product.titleAr ? isFullTitleQuery(query, product.titleAr) : false);
   const families = groupFamilies(shelf, nowMs, !catalog, allowUnconfirmedOnly);
-  const allCards = families.map((group, index) => {
+  const builtCards = families.map((group, index) => {
     const lead = [...group.members].sort(
       (a, b) => a.price - b.price || a.product.productId.localeCompare(b.product.productId),
     )[0];
     return toCard(group, relevanceOf.get(lead.product.productId) ?? index, locale, query, probe, catalog);
+  });
+  // A cleaned card title can collapse distinct variants to one string (five
+  // Greenland Pro MS colour/device rows, no family). Make every visible title
+  // in this answer unique before filtering and sorting, and carry the variant
+  // token as the card's chip so a 375 px grid still shows it.
+  const disambiguation = disambiguateCardTitles(
+    builtCards.map((card) => ({
+      id: card.id,
+      title: card.title,
+      rawTitle: card.rawTitle,
+      store: card.stores[0]?.name,
+    })),
+  );
+  const allCards: ResultCard[] = builtCards.map(({ rawTitle, ...card }) => {
+    const resolved = disambiguation.get(card.id);
+    if (!resolved) return card;
+    return {
+      ...card,
+      title: resolved.title,
+      imageAlt: resolved.title,
+      ...(resolved.variantChip ? { variantChip: resolved.variantChip } : {}),
+    };
   });
 
   const filtered = applyFilters(allCards, params.filters);
