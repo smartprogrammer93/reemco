@@ -37,7 +37,8 @@ import type { CountryCode } from "@/lib/country";
 import { shareMarketParam } from "@/lib/canonical-url";
 import { cleanDisplayTitle } from "@/lib/display-title";
 import { formatCountryPrice, toKwdNumeric } from "@/lib/format";
-import { getStrings, type Locale } from "@/lib/i18n";
+import type { Locale } from "@/lib/i18n";
+import { SHARE_COPY } from "@/lib/share-copy";
 import { localizedPath } from "@/lib/locale-url";
 import { HOME_MARKET, isCrossMarketOffer } from "@/lib/market";
 import type { NormalizedProduct, PriceOffer } from "@/types/product";
@@ -192,7 +193,7 @@ export function buildWhatsAppShare(opts: {
    */
   variantDeltaKwd?: number;
 }): WhatsAppShare {
-  const t = getStrings(opts.locale);
+  const t = SHARE_COPY[opts.locale];
   const scope = opts.country ?? HOME_MARKET;
   const title = capShareTitle(opts.shareTitle ?? opts.product.title);
   const pdpUrl = buildPdpShareUrl(

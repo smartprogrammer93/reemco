@@ -13,7 +13,9 @@
  */
 import type { CountryCode } from "@/lib/country";
 import { comparisonMerchantCount } from "@/lib/offer-integrity";
-import { fill, getStrings, type Locale } from "@/lib/i18n";
+import { fill } from "@/lib/fill";
+import type { Locale } from "@/lib/i18n";
+import { SHELF_COPY } from "@/lib/shelf-copy";
 import {
   carriesExactModel,
   categoryIntent,
@@ -56,7 +58,7 @@ export function isThinShelf(
  * and the ladder is testable.
  */
 export function inScopeCountTemplate(locale: Locale, n: number): string {
-  const t = getStrings(locale);
+  const t = SHELF_COPY[locale];
   if (n === 1) return t.inScopeCountOne;
   if (n === 2) return t.inScopeCountDual;
   if (n >= 3 && n <= 10) return t.inScopeCountFew;
@@ -112,7 +114,7 @@ export function exactModelCountTemplate(
   n: number,
   noneInMarket: boolean,
 ): string {
-  const t = getStrings(locale);
+  const t = SHELF_COPY[locale];
   if (noneInMarket) {
     if (n === 1) return t.exactModelNoneInMarketOne;
     if (n === 2) return t.exactModelNoneInMarketDual;

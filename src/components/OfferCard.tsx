@@ -5,9 +5,11 @@ import { safeHref } from "@/lib/safe-url";
 import { absoluteStamp, ageSeconds, isTenMinutesOld, relativeAge } from "@/lib/relative-time";
 import { formatPrice, parseDiscountAmount } from "@/lib/format";
 import type { Coupon } from "@/types/product";
-import { clientLocale, getStrings, type Locale } from "@/lib/i18n";
+import { type Locale } from "@/lib/i18n";
+import { clientLocale } from "@/lib/locale-pref";
 import { couponTermsFor, isStaleCoupon } from "@/lib/coupon-validity";
 import CouponLine from "@/components/CouponLine";
+import { useStrings } from "@/components/StringsProvider";
 
 /**
  * Design v3 offer card (design-v3 §5.2–§5.5), paired with realtime-policy §6.
@@ -114,7 +116,7 @@ function FreshnessChip({
   locale?: Locale;
   renderStartMs?: number;
 }) {
-  const t = getStrings(locale ?? clientLocale());
+  const t = useStrings();
   // REEA-283/REEA-1091 — the baked clock is the single reference on the first
   // paint (the streamed card hydrates with the same value). An offer collected
   // inside the same render carries a stamp a beat AFTER renderStartMs, so the
@@ -178,7 +180,7 @@ export default function OfferCard({
   // REEA-224 F2 — same render-time sanitization ProductResultCard applies via
   // resolveOfferUrl (REEA-13 allowlist): a crafted scheme lands as an empty
   // href instead of an inline-JavaScript anchor.
-  const t = getStrings(locale ?? clientLocale());
+  const t = useStrings();
   const href = safeHref(url) ?? "";
   // REEA-1177 AC 6a-2 — the coupon line states the applied amount (or the
   // honest "up to") beside the code, never an unreconciled face value.

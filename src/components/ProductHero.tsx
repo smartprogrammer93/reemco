@@ -201,7 +201,7 @@ function PriceRuler({
               <tr key={`${o.merchant}-${o.price}-${i}`}>
                 <th scope="row">{o.merchant}</th>
                 <td>{formatCountryPrice(o.price, "KWD", HOME_MARKET, l).primary}</td>
-                <td>{statusCopy(offerStatusForLiveOffer(o, nowMs), l).label}</td>
+                <td>{statusCopy(offerStatusForLiveOffer(o, nowMs), t).label}</td>
               </tr>
             ))}
           </tbody>

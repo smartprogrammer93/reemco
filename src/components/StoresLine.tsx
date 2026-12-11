@@ -1,5 +1,6 @@
 import { localizedAgeFor } from "@/lib/relative-time";
-import { storesLineText, type Locale } from "@/lib/i18n";
+import { type Locale } from "@/lib/i18n";
+import { storesLineText } from "@/lib/i18n-age";
 
 /**
  * REEA-1773 (Recovery Plan §5.1) — the ONE quiet provenance line a shopper

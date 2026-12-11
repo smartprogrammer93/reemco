@@ -1,5 +1,6 @@
-import { getStrings, type Locale } from "@/lib/i18n";
+import { type Locale } from "@/lib/i18n";
 import { localizedPath } from "@/lib/locale-url";
+import { useStrings } from "@/components/StringsProvider";
 
 /**
  * REEA-1328 — the home surface's share entry point. REEA-1316 measured
@@ -19,7 +20,7 @@ export default function ShareHomeButton({
   /** Server-resolved canonical origin (lib/site-origin.ts). */
   origin: string;
 }) {
-  const t = getStrings(locale);
+  const t = useStrings();
   // REEA-1321 — the shared home link is locale-scoped: an Arabic surface
   // shares /ar so the recipient opens Arabic (URL is the source of truth).
   const homeUrl = `${origin.replace(/\/+$/, "")}${localizedPath(locale, "/")}`;

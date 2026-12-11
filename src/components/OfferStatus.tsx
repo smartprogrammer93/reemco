@@ -1,5 +1,6 @@
-import { getStrings, type Locale } from "@/lib/i18n";
+import { type Locale, type Strings } from "@/lib/i18n";
 import type { OfferStatus } from "@/lib/offer-status";
+import { useStrings } from "@/components/StringsProvider";
 
 /**
  * REEA-1069 — Direction A status system (REEA-1055 spec §3 / token diff §2).
@@ -40,8 +41,7 @@ function StaleIcon() {
   );
 }
 
-export function statusCopy(status: OfferStatus, locale?: Locale) {
-  const t = getStrings(locale ?? "en");
+export function statusCopy(status: OfferStatus, t: Strings) {
   if (status === "verified") {
     return { label: t.statusVerified, tip: t.statusVerifiedTip, cls: "is-verified" };
   }
@@ -66,8 +66,8 @@ export default function OfferStatusToken({
    */
   title?: string;
 }) {
-  const t = getStrings(locale ?? "en");
-  const copy = statusCopy(status, locale);
+  const t = useStrings();
+  const copy = statusCopy(status, t);
   const tip = title ?? copy.tip;
   return (
     <span
@@ -100,7 +100,7 @@ export default function OfferStatusToken({
  * are repeated per row.
  */
 export function StatusLegend({ locale }: { locale?: Locale }) {
-  const t = getStrings(locale ?? "en");
+  const t = useStrings();
   // Compact, always-visible legend: the three tokens with their tooltips.
   // It sits once under the results heading and once on the product page; at
   // 22px tall it does not push the first price below the fold (AC15).

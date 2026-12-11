@@ -1,5 +1,6 @@
 import LocaleLink from "@/components/LocaleLink";
-import { getStrings, type Locale } from "@/lib/i18n";
+import { type Locale } from "@/lib/i18n";
+
 
 /**
  * Brand v2 lockup: the tag mark (a price tag with a punched-out R) plus the
@@ -58,20 +59,25 @@ export function BrandMark({ size = "header" }: { size?: "header" | "footer" }) {
 export default function BrandLockup({
   locale,
   size = "header",
+  wordmark,
+  aria,
 }: {
   locale: Locale;
   size?: "header" | "footer";
+  /** The locale's wordmark, supplied by the caller so this lockup renders in
+   *  both Server and Client trees without importing either string table. */
+  wordmark: string;
+  aria: string;
 }) {
-  const t = getStrings(locale);
   return (
     <LocaleLink
       href="/"
       className={`sc-brand${size === "footer" ? " sc-brand--footer" : ""}`}
-      aria-label={t.brandHomeAria}
+      aria-label={aria}
     >
       <BrandMark size={size} />
       <span className="sc-wordmark" lang={locale}>
-        {t.wordmark}
+        {wordmark}
       </span>
     </LocaleLink>
   );

@@ -117,7 +117,7 @@ export default function SiteHeader({
   return (
     <header className="sc-header" role="banner" data-search={isHome ? "false" : "true"}>
       <div className="sc-header-inner">
-        <BrandLockup locale={locale} />
+        <BrandLockup locale={locale} wordmark={t.wordmark} aria={t.brandHomeAria} />
         <nav className="sc-nav" aria-label={t.primaryNav}>
           <LocaleLink href="/#departments">{t.navCategories}</LocaleLink>
           <details className="sc-dept-nav">

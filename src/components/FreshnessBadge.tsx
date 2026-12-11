@@ -9,7 +9,10 @@
  * explicit "may be outdated" suffix. Missing metadata renders "updated date
  * unknown" — never a fabricated date.
  */
-import { clientLocale, fill, getStrings, type Locale } from "@/lib/i18n";
+import { type Locale } from "@/lib/i18n";
+import { fill } from "@/lib/fill";
+import { clientLocale } from "@/lib/locale-pref";
+import { useStrings } from "@/components/StringsProvider";
 
 export default function FreshnessBadge({
   scrapedAt,
@@ -25,7 +28,7 @@ export default function FreshnessBadge({
   /** REEA-279 chrome locale resolved server-side; client chain otherwise. */
   locale?: Locale;
 }) {
-  const t = getStrings(locale ?? clientLocale());
+  const t = useStrings();
   const stampMs = scrapedAt ? Date.parse(scrapedAt) : NaN;
   if (!scrapedAt || Number.isNaN(stampMs)) {
     return (
