@@ -17,7 +17,8 @@ import {
 import type { ServeKind } from "@/lib/metrics";
 import type { LiveSearchResult } from "@/lib/collect/coverage";
 import { catalogDb } from "@/lib/catalog/db";
-import { searchCatalog, SEARCH_RESULT_LIMIT } from "@/lib/search/catalog-search";
+import { SEARCH_RESULT_LIMIT } from "@/lib/search/catalog-search";
+import { cachedSearchCatalog } from "@/lib/search/search-memo";
 import { catalogSnapshot, catalogUnavailableSnapshot } from "@/lib/search/catalog-results";
 
 export type ResultsSource = LiveSearchStages;
@@ -59,7 +60,7 @@ export async function getResultsSource(
   }
   const now = new Date();
   try {
-    const result = await searchCatalog(catalogDb(), {
+    const result = await cachedSearchCatalog(catalogDb(), {
       query,
       now,
       limit: SEARCH_RESULT_LIMIT,
