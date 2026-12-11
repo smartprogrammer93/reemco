@@ -831,11 +831,6 @@ if [ "$DRY_RUN" = "1" ]; then
   exit 0
 fi
 
-# Save the rollback target BEFORE mutating anything: the tag the currently
-# active slot is serving. rollback.sh starts that slot again and switches back.
-write_prev "$ACTIVE_TAG" "$ACTIVE"
-log "rollback target recorded: $ACTIVE (${ACTIVE_TAG:-none})"
-
 # Point the target slot at the new tag in the state file. The active slot keeps
 # its tag, so both images stay addressable by compose.
 if [ "$TARGET" = "app" ]; then
@@ -882,6 +877,12 @@ fi
 # REEA-1845 — warm the new slot's stats memo before it serves, so the first
 # /api/catalog/stats call after the switch is a memo hit, not a cold 8.7 s scan.
 warm_stats_memo "$TARGET"
+
+# REEA-1919 — record the rollback target only now, immediately before the
+# switch. A deploy that fails earlier (a migration, readiness) used to overwrite
+# the target left by the last successful deploy, losing the older rollback.
+write_prev "$ACTIVE_TAG" "$ACTIVE"
+log "rollback target recorded: $ACTIVE (${ACTIVE_TAG:-none})"
 
 if ! switch_upstream "$TARGET"; then
   log "caddy reload failed — proxy kept ${ACTIVE}:3000; stopping $TARGET"

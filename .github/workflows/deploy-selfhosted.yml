@@ -173,6 +173,7 @@ jobs:
           - name: page-weight
             run: |
               DATABASE_URL="$GATE_DATABASE_URL" node scripts/gate-catalog.mjs
+              DATABASE_URL="$GATE_DATABASE_URL" node scripts/migration-lock-check.mjs
               DATABASE_URL="$GATE_DATABASE_URL" npm run migrate
               DATABASE_URL="$GATE_DATABASE_URL" npm run page-weight
           # REEA-1802 — the paint number, not just the document bytes. The gate
@@ -181,6 +182,7 @@ jobs:
           - name: lcp
             run: |
               DATABASE_URL="$GATE_DATABASE_URL" node scripts/gate-catalog.mjs
+              DATABASE_URL="$GATE_DATABASE_URL" node scripts/migration-lock-check.mjs
               DATABASE_URL="$GATE_DATABASE_URL" npm run migrate
               DATABASE_URL="$GATE_DATABASE_URL" npm run lcp
           # Plan D3.3 — the phone chrome is a layout contract: a fixed tab bar
@@ -189,6 +191,7 @@ jobs:
           - name: mobile-audit
             run: |
               DATABASE_URL="$GATE_DATABASE_URL" node scripts/gate-catalog.mjs
+              DATABASE_URL="$GATE_DATABASE_URL" node scripts/migration-lock-check.mjs
               DATABASE_URL="$GATE_DATABASE_URL" npm run migrate
               DATABASE_URL="$GATE_DATABASE_URL" npm run mobile-audit -- --skip-build
           # Boot the ingest worker the way production runs it: plain `node`

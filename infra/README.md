@@ -73,6 +73,23 @@ inside the plan's off-peak window) and keeps 7 daily dumps in
 `pgdata`/`images` volumes in the restic set, so the same night's off-box backup
 carries the dump. A failed or truncated dump is never rotated in.
 
+Migrations (`scripts/migrate.mjs`, run by `deploy.sh` before the new slot starts
+and by the worker at startup):
+
+- A `-- no-transaction` file runs outside a transaction for
+  `CREATE INDEX CONCURRENTLY`; the runner sets `statement_timeout = 0`, checks
+  `pg_index.indisvalid` after every file, drops an invalid index and fails so
+  the next deploy rebuilds it (REEA-1919).
+- The runner holds a session advisory lock, so the worker's startup run and a
+  deploy's run serialize instead of replaying the same file.
+- CI runs `scripts/migration-lock-check.mjs` against the gate DB before applying
+  pending migrations: a transactional migration that alters a populated table
+  and rewrites it in the same transaction (0014's 73 s lock), or builds a
+  non-concurrent index on one, fails the check.
+- `write_prev` is recorded immediately before the proxy switch, so a deploy that
+  fails at a migration or readiness check keeps the rollback target the last
+  successful deploy left.
+
 Check the stack from the host:
 
 ```sh

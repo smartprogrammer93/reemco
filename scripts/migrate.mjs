@@ -54,6 +54,20 @@ await client.connect();
 // Migrations get their own timeout; the index validity is checked below.
 await client.query("set statement_timeout = 0");
 
+// REEA-1919 — the worker applies migrations at startup and a deploy runs the
+// same runner before its switch, so the two could interleave: both see a file
+// unapplied and the second replays it. Serialize them on a session advisory
+// lock (released when the connection closes). Wait up to 120 s; the loser
+// usually finds everything already applied.
+for (let waited = 0; ; waited += 2000) {
+  const { rows } = await client.query("select pg_try_advisory_lock(424242) as ok");
+  if (rows[0]?.ok) break;
+  if (waited >= 120_000) {
+    throw new Error("migrate: another migration run holds the advisory lock (waited 120 s)");
+  }
+  await sleep(2000);
+}
+
 async function invalidIndexes() {
   const { rows } = await client.query(
     `select c.relname as name
