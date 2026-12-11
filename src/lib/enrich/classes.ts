@@ -104,7 +104,7 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
   },
   {
     slug: "electronics-accessories",
-    pattern: /\b(toner\s?cartridges?|ink\s?cartridges?|ink\s?bottles?|ink|inkjet|laserjet|deskjet|printers?|print supplies?|mice|mouse|keyboards?|mouse pads?|webcams?|routers?|mesh|modems?|switches?|network switches?|hubs?|card readers?|flash drives?|memory cards?|sd cards?|external ssds?|ssds?|hard drives?|power stations?|solar panels?|power strips?|surge protection strips?|extension leads?|surge protectors?|shredders?|cables?|charging cables?|sync cables?|usb cables?|mounts?|car mounts?|phone holders?|airtags?|air tags?|multi ?adaptors?|adaptors?|adapters?|batter(?:y|ies)|wan|lan|trackers?|power extensions?)\b/i,
+    pattern: /\b(toner\s?cartridges?|ink\s?cartridges?|ink\s?bottles?|ink|inkjet|laserjet|deskjet|printers?|print supplies?|mice|mouse|keyboards?|mouse pads?|webcams?|routers?|mesh|modems?|switches?|network switches?|hubs?|card readers?|flash drives?|memory cards?|sd cards?|external ssds?|ssds?|hard drives?|power stations?|solar panels?|power strips?|surge protection strips?|extension leads?|surge protectors?|shredders?|cables?|charging cables?|sync cables?|usb cables?|mounts?|car mounts?|phone holders?|phone cases?|phone covers?|tablet cases?|tablet covers?|screen protectors?|tempered glass|airtags?|air tags?|multi ?adaptors?|adaptors?|adapters?|batter(?:y|ies)|wan|lan|trackers?|power extensions?)\b/i,
     exclude: /\b(mickey|minnie|swim|pool|character|plush|gaming|backpacks?|switches? (?:for|cover)|light switches?|battery refills?|battery operated|battery-powered|batteries included|cable ties?|cable clips?|cable organizers?|zip ties?|cable locks?|bike locks?|padlocks?|locks?|ink colou?rs?|ballpoint|pens?|pencils?|bp monitors?|blood pressure|heart rate|glucose|baby monitors?|temperature|humidity|fitness trackers?|activity trackers?|health trackers?|sleep trackers?|galaxy rings?|smart rings?|colanders?|strainers?|mesh tops?|lumbar supports?|bookstands?|press stands?|self stick notes?|stamp pad inks?|ink refills?|backpacks?|packing cubes?|packing organizers?|mounting rolls?|costumes?|warranties?)\b/i,
   },
   {
@@ -158,7 +158,7 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
   },
   {
     slug: "fragrance",
-    pattern: /\b(edt|edp|eau de parfum|eau de toilette|eau de toillete|parfum|parfums|cologne|colognes?|perfumes?|fragrances?|body mists?|all over sprays?|deodorants?)\b|عطر/i,
+    pattern: /\b(edt|edp|eau de parfum|eau de toilette|eau de toillete|parfum|parfums|cologne|colognes?|perfumes?|fragrances?|body mists?|all over sprays?)\b|عطر/i,
     exclude: /\b(home fragrances?|home scents?|room sprays?|diffusers?|air fresheners?)\b/i,
   },
   {
