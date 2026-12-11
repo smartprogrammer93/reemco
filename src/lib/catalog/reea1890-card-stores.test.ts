@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { readDepartmentShowcase } from "@/lib/catalog/departments-read";
 import { readCategory } from "@/lib/catalog/categories-read";
 import { readStore } from "@/lib/catalog/store-read";
+import { readCardPaints } from "@/lib/category/paint";
 import { createTestCatalog, rawItem, store, type TestCatalog } from "@/lib/catalog/test-catalog";
 
 const NOW = new Date();
@@ -73,6 +74,10 @@ describe("a card names the stores at its shown price", () => {
     const blink = await readStore(catalog.db, "blink", { now: NOW });
     const card = blink?.products.find((row) => row.titleEn.includes("EarPods"));
     expect(card).toBeTruthy();
-    expect(card!.stores).toEqual(["Lulu"]);
+    // The listing read carries no store names; the page reads them for the
+    // cards it paints (lib/category/paint.ts).
+    expect(card!.stores).toEqual([]);
+    const paints = await readCardPaints(catalog.db, [card!.id], NOW);
+    expect(paints.stores.get(card!.id)).toEqual(["Lulu"]);
   });
 });
