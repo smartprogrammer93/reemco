@@ -23,7 +23,8 @@ import type { CSSProperties, ReactNode } from "react";
 import CollectionStrip from "@/components/CollectionStrip";
 import LocaleLink from "@/components/LocaleLink";
 import { useProbeTag } from "@/components/ProbeProvider";
-import { fill, type Locale } from "@/lib/i18n";
+import { type Locale } from "@/lib/i18n";
+import { fill } from "@/lib/fill";
 import { buildResultsHref } from "@/lib/country";
 // REEA-1714 — the empty-state suggestion pills are search links in the flow.
 import { withProbe } from "@/lib/probe-carry";

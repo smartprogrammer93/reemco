@@ -20,7 +20,8 @@ import { marketScope, sortOffersByMarket } from "@/lib/market";
 import { effectivePriceKwd, formatPrimaryPrice } from "@/lib/format";
 import TrackedOutboundLink from "@/components/TrackedOutboundLink";
 import CollectionPulse, { PulseOfferCascade } from "@/components/CollectionPulse";
-import { clientLocale, type Locale } from "@/lib/i18n";
+import { type Locale } from "@/lib/i18n";
+import { clientLocale } from "@/lib/locale-pref";
 import { useStrings } from "@/components/StringsProvider";
 
 function OfferRow({ offer, best, locale, now }: { offer: LiveOffer; best: boolean; locale?: Locale; now?: number }) {

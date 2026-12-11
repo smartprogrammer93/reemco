@@ -64,7 +64,10 @@ import { categoryArtOf } from "@/lib/category-art";
 import type { SavedProduct } from "@/lib/shopper-list";
 import { cheapestListedKwd, foldAlternativeRows } from "@/components/ProductResultCard";
 import { absoluteStamp, ageSeconds, localizedAgeFor, localizedAgeFromStamp } from "@/lib/relative-time";
-import { checkedAgeBareLabel, checkedAgeLabel, clientLocale, fill, type Locale } from "@/lib/i18n";
+import { type Locale } from "@/lib/i18n";
+import { fill } from "@/lib/fill";
+import { checkedAgeBareLabel, checkedAgeLabel } from "@/lib/i18n-age";
+import { clientLocale } from "@/lib/locale-pref";
 import { isStaleCoupon } from "@/lib/coupon-validity";
 import {
   applicablePromotions,

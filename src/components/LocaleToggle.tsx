@@ -2,7 +2,9 @@
 
 import { usePathname, useSearchParams } from "next/navigation";
 import { useHydrated } from "@/components/chrome/use-hydrated";
-import { LOCALE_COOKIE, fill, rememberLocale, type Locale } from "@/lib/i18n";
+import { type Locale } from "@/lib/i18n";
+import { fill } from "@/lib/fill";
+import { LOCALE_COOKIE, rememberLocale } from "@/lib/locale-pref";
 import { localeSwitchHref, localeSwitchCookieValue } from "@/lib/locale-url";
 import { useStrings } from "@/components/StringsProvider";
 

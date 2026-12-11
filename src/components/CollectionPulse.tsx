@@ -8,7 +8,8 @@ import {
 import { effectivePrice, effectivePriceKwd, formatPrimaryPrice } from "@/lib/format";
 import type { Coupon } from "@/types/product";
 import OfferCard from "@/components/OfferCard";
-import { fill, type Locale } from "@/lib/i18n";
+import { type Locale } from "@/lib/i18n";
+import { fill } from "@/lib/fill";
 import type { CountryCode } from "@/lib/country";
 // REEA-1246 AC3 — one chip per RETAILER, not per listing: the runner fans out
 // one scrape per retailer+SKU listing, so a retailer's several listings used

@@ -1,7 +1,8 @@
 "use client";
 
 import { rememberShowOutOfStock } from "@/lib/stock";
-import { fill, type Locale, type Strings } from "@/lib/i18n";
+import { type Locale, type Strings } from "@/lib/i18n";
+import { fill } from "@/lib/fill";
 import { useStrings } from "@/components/StringsProvider";
 
 /** REEA-1359 / Mizan §4.2 — the per-filter counts the chips carry.

@@ -28,7 +28,7 @@ import { withProbe } from "@/lib/probe-carry";
 import type { CatalogVariantSummary } from "@/lib/product/read-pdp";
 import type { SavedProduct } from "@/lib/shopper-list";
 import type { NormalizedProduct } from "@/types/product";
-import { fill } from "@/lib/i18n";
+import { fill } from "@/lib/fill";
 import { localizeEta, productCopy } from "@/lib/product/copy";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

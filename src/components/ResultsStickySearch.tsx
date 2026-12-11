@@ -17,7 +17,9 @@
  * so the first paint and hydration agree.
  */
 import { useEffect, useRef, useState } from "react";
-import { clientLocale, fill, type Locale } from "@/lib/i18n";
+import { type Locale } from "@/lib/i18n";
+import { fill } from "@/lib/fill";
+import { clientLocale } from "@/lib/locale-pref";
 import { useProbeTag } from "@/components/ProbeProvider";
 import { localeHref } from "@/lib/locale-url";
 import type { CountryCode } from "@/lib/country";

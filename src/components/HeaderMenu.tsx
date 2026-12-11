@@ -4,7 +4,8 @@ import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent }
 import LocaleLink from "@/components/LocaleLink";
 import LocaleToggle from "@/components/LocaleToggle";
 import ThemeToggle from "@/components/ThemeToggle";
-import { clientLocale, type Locale } from "@/lib/i18n";
+import { type Locale } from "@/lib/i18n";
+import { clientLocale } from "@/lib/locale-pref";
 import { shopperCopy } from "@/lib/shopper-copy";
 import { COMPARE_ENABLED } from "@/lib/features";
 import {

@@ -23,7 +23,9 @@
 import { useEffect, useRef, useState } from "react";
 import { summarizeResponders, type LiveSearchResult } from "@/lib/collect/coverage";
 import type { CoverageLedger } from "@/lib/coverage-ledger";
-import { clientLocale, storesLineText, type Locale } from "@/lib/i18n";
+import { type Locale } from "@/lib/i18n";
+import { storesLineText } from "@/lib/i18n-age";
+import { clientLocale } from "@/lib/locale-pref";
 import { localizedAgeFor } from "@/lib/relative-time";
 import { ledgerMerchantsOf, ledgerMerchantsOfCards, paintedShelfFromStagesSync } from "@/lib/results-shelf";
 import type { CountryCode } from "@/lib/country";

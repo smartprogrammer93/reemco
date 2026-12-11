@@ -13,7 +13,8 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import type { CountryCode } from "@/lib/country";
-import { clientLocale, type Locale } from "@/lib/i18n";
+import { type Locale } from "@/lib/i18n";
+import { clientLocale } from "@/lib/locale-pref";
 import { hasPageViewBeenCounted } from "@/lib/page-view-ack";
 import { trackEvent } from "@/lib/telemetry";
 import { buildPdpShareUrl, buildWhatsAppShare, capShareTitle } from "@/lib/whatsapp-share";

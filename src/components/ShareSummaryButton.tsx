@@ -2,7 +2,8 @@
 
 import { useRef, useState } from "react";
 import type { CountryCode } from "@/lib/country";
-import { clientLocale, type Locale } from "@/lib/i18n";
+import { type Locale } from "@/lib/i18n";
+import { clientLocale } from "@/lib/locale-pref";
 import { buildShareSummary } from "@/lib/share-summary";
 import { trackEvent } from "@/lib/telemetry";
 import type { NormalizedProduct } from "@/types/product";

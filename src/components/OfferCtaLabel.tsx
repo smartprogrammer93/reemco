@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { ageSeconds, localizedAgeFromStamp } from "@/lib/relative-time";
-import { clientLocale, type Locale } from "@/lib/i18n";
+import { type Locale } from "@/lib/i18n";
+import { clientLocale } from "@/lib/locale-pref";
 import { useStrings } from "@/components/StringsProvider";
 
 /**

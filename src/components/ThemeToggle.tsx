@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { fill, type Locale } from "@/lib/i18n";
+import { type Locale } from "@/lib/i18n";
+import { fill } from "@/lib/fill";
 import { nextTheme, rememberTheme, type Theme } from "@/lib/theme";
 import { useStrings } from "@/components/StringsProvider";
 
