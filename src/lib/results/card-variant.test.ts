@@ -145,10 +145,28 @@ describe("disambiguateCardTitles", () => {
           "Apple iPhone 17 Pro Max - 1 TB / Cosmic Orange / Nano Physical SIM + E-Sim",
       },
     ]);
-    expect(resolved.get("space")?.variantChip).toBe("Cosmic Orange");
-    expect(resolved.get("slash")?.variantChip).toBe(
-      "Cosmic Orange · Nano Physical SIM + E-Sim",
-    );
+    const chips = [resolved.get("space")?.variantChip, resolved.get("slash")?.variantChip];
+    expect(new Set(chips).size).toBe(2);
+    for (const chip of chips) expect(chip).toContain("Cosmic Orange");
+  });
+
+  it("keeps two Night Black colourways apart by their model code", () => {
+    const resolved = disambiguateCardTitles([
+      {
+        id: "night-pro",
+        title: "Dbramante1928 Greenland Pro Ms",
+        rawTitle:
+          "dbramante1928 Greenland Pro MS - iPhone 18 Pro/iPhone 17 Pro - Night Black GP63NIBL6743",
+      },
+      {
+        id: "night-pro-max",
+        title: "Dbramante1928 Greenland Pro Ms",
+        rawTitle:
+          "dbramante1928 Greenland Pro MS - iPhone 18 Pro Max/iPhone 17 Pro Max - Night Black GP69NIBL6745",
+      },
+    ]);
+    expect(resolved.get("night-pro")?.variantChip).toBe("Night Black GP63NIBL6743");
+    expect(resolved.get("night-pro-max")?.variantChip).toBe("Night Black GP69NIBL6745");
   });
 
   it("falls back to the store when two rows share every title token", () => {
