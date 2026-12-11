@@ -382,6 +382,11 @@ async function evaluate(decisionsFile, corpusFile, holdoutPct = 20) {
   const byDepartment = new Map();
   const fit = { correct: 0, judged: 0 };
   const held = { correct: 0, judged: 0 };
+  // The acceptance names department and category accuracy separately, so each
+  // is tallied on its own: a wrong category is also a wrong placement, but the
+  // two bars differ (97% / 90%).
+  const deptFit = { correct: 0, judged: 0 };
+  const deptHeld = { correct: 0, judged: 0 };
   let correct = 0;
   let judged = 0;
   let missing = 0;
@@ -401,9 +406,13 @@ async function evaluate(decisionsFile, corpusFile, holdoutPct = 20) {
     } else {
       regressions.push({ id: row.id, title: row.title, expected, got, rule: decision.rule, note: row.note ?? "" });
     }
-    const slice = isHeldOut(row.id, holdoutPct) ? held : fit;
+    const heldOut = isHeldOut(row.id, holdoutPct);
+    const slice = heldOut ? held : fit;
+    const deptSlice = heldOut ? deptHeld : deptFit;
     slice.judged += 1;
     if (hit) slice.correct += 1;
+    deptSlice.judged += 1;
+    if (decision.department === row.department) deptSlice.correct += 1;
     let bucket = byDepartment.get(row.department);
     if (!bucket) {
       bucket = { judged: 0, correct: 0 };
@@ -412,14 +421,18 @@ async function evaluate(decisionsFile, corpusFile, holdoutPct = 20) {
     bucket.judged += 1;
     if (hit) bucket.correct += 1;
   }
-  return { correct, judged, missing, regressions, correctIds, byDepartment, fit, held, holdoutPct };
+  return { correct, judged, missing, regressions, correctIds, byDepartment, fit, held, deptFit, deptHeld, holdoutPct };
 }
 
 function reportScore(label, result, corpusFile) {
   const pct = (correct, judged) => (judged ? ((100 * correct) / judged).toFixed(1) : "0.0");
   console.log(
-    `${label}: fit ${result.fit.correct}/${result.fit.judged} (${pct(result.fit.correct, result.fit.judged)}%), ` +
+    `${label}: category fit ${result.fit.correct}/${result.fit.judged} (${pct(result.fit.correct, result.fit.judged)}%), ` +
       `held-out ${result.held.correct}/${result.held.judged} (${pct(result.held.correct, result.held.judged)}% ± ${accuracyInterval(result.held.correct, result.held.judged).toFixed(1)} pt)`,
+  );
+  console.log(
+    `${label}: department fit ${result.deptFit.correct}/${result.deptFit.judged} (${pct(result.deptFit.correct, result.deptFit.judged)}%), ` +
+      `held-out ${result.deptHeld.correct}/${result.deptHeld.judged} (${pct(result.deptHeld.correct, result.deptHeld.judged)}% ± ${accuracyInterval(result.deptHeld.correct, result.deptHeld.judged).toFixed(1)} pt)`,
   );
   console.log(`basis: the judged corpus at ${path.relative(process.cwd(), corpusFile)} (${result.judged + result.missing} judged products, ${result.missing} not in this decisions file, ${result.holdoutPct}% held out by id hash)`);
   console.log(`\nper department:`);
