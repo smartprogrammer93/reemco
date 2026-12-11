@@ -150,7 +150,10 @@ fi
 # only. One shared board credential lives in app.env, never in git; generate it
 # once on the box so a fresh deploy does not leave /admin answering 401. The
 # value is logged on that first deploy only (the app.env file is the source of
-# truth); rotate by editing /etc/reemco/app.env and restarting the app slot.
+# truth); rotate by editing /etc/reemco/app.env and letting the next deploy
+# recreate the slot. The generation line is emitted as a GitHub Actions
+# ::add-mask:: first, so the value is masked in the public Actions log; the
+# on-box log keeps it (root-only).
 if ! grep -q '^ADMIN_PASSWORD=.' "$APP_ENV" 2>/dev/null; then
   admin_password=$(openssl rand -hex 16)
   if grep -q '^ADMIN_PASSWORD=' "$APP_ENV" 2>/dev/null; then
@@ -159,6 +162,7 @@ if ! grep -q '^ADMIN_PASSWORD=.' "$APP_ENV" 2>/dev/null; then
   else
     printf 'ADMIN_PASSWORD=%s\n' "$admin_password" >>"$APP_ENV"
   fi
+  printf '::add-mask::%s\n' "$admin_password"
   log "generated ADMIN_PASSWORD in $APP_ENV for /admin (user: ${ADMIN_USER:-reemco}): $admin_password"
   unset admin_password
 fi

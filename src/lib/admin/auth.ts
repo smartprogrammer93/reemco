@@ -9,20 +9,14 @@
  *  - `ADMIN_PASSWORD` (with `ADMIN_USER`, default `reemco`) from the
  *    environment: the rotating credential, set in `/etc/reemco/app.env` on the
  *    box and never committed. deploy.sh generates one on the first deploy.
- *  - the documented bootstrap credential below, accepted ONLY while no
- *    environment password is set. It keeps the pages reachable when app.env is
- *    rebuilt from the example (ansible recreates the file when absent, which
- *    drops a generated value). Once deploy.sh provisions the rotating
- *    credential, the known shared phrase stops opening the pages.
  *
- * With neither credential available the pages fail closed (401).
+ * There is no public-repo fallback password: an empty `ADMIN_PASSWORD` fails
+ * closed (401), so a known shared phrase can never open the admin pages on a
+ * mis-provisioned box.
  */
 import { createHash, timingSafeEqual } from "node:crypto";
 
 export const ADMIN_REALM = "Reemco board";
-
-/** Documented shared board phrase (see infra/app.env.example). */
-export const BOOTSTRAP_BOARD_PASSWORD = "reemco-board";
 
 export interface AdminAuthConfig {
   user: string;
@@ -45,12 +39,11 @@ function sameSecret(a: string, b: string): boolean {
 
 /**
  * The credential that opens the admin surfaces for this deployment. The
- * environment password is authoritative; the documented bootstrap phrase is
- * only a fallback for a box whose app.env has not been provisioned yet, so a
- * known shared phrase never stays valid once a real credential exists.
+ * environment password is the only accepted one; with none, the list is empty
+ * and every request fails closed.
  */
 export function acceptedBoardPasswords(config: AdminAuthConfig = adminAuthFromEnv()): string[] {
-  return config.password ? [config.password] : [BOOTSTRAP_BOARD_PASSWORD];
+  return config.password ? [config.password] : [];
 }
 
 /**
