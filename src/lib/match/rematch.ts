@@ -40,6 +40,18 @@ const STATE_ID = "catalog";
  *  finish well inside a deploy's patience. */
 const BATCH = 200;
 const ZERO_UUID = "00000000-0000-0000-0000-000000000000";
+/** A chunk can lose a deadlock with a concurrent ingest write, or wait on a
+ *  lock a long sweep holds. Neither is a bad row: retrying the same committed
+ *  cursor is safe, because a chunk writes only shadow rows and advances the
+ *  cursor in one transaction. Before this, one such batch stopped the whole
+ *  pass until the next deploy, so it sat mid-pass for hours. */
+const CHUNK_ATTEMPTS = 3;
+const RETRYABLE_CHUNK =
+  /deadlock detected|could not serialize|serialization failure|lock timeout/i;
+
+export function chunkErrorIsRetryable(message: string): boolean {
+  return RETRYABLE_CHUNK.test(message);
+}
 
 export interface RematchReport {
   status: "ok" | "failed";
@@ -311,6 +323,9 @@ async function rebuildChunk(db: CatalogDb, batch: RawRow[], cursor: { retailer: 
   };
 
   return db.transaction(async (tx) => {
+    // A chunk must not sit behind a long ingest sweep forever: a lock it
+    // cannot get in 5 s aborts the chunk and is retried by the caller.
+    await tx.exec("set local lock_timeout = '5s'");
     const result: ChunkResult = {
       items: 0,
       skipped: 0,
@@ -374,6 +389,36 @@ async function rebuildChunk(db: CatalogDb, batch: RawRow[], cursor: { retailer: 
     }
     return result;
   });
+}
+
+/**
+ * Run one chunk, retrying the transient failures a shared database hands out
+ * (deadlock with ingest, lock timeout on a long sweep). A batch that still
+ * cannot commit after the attempts is stepped over: its offers keep their old
+ * row, and `rematchPreRebuildOffers` re-resolves them after the swap because
+ * their product is not on the rebuilt version. A non-transient error is a real
+ * fault, so it is rethrown and the pass records it instead of skipping.
+ */
+export async function retryRebuildChunk<T>(
+  run: () => Promise<T>,
+  fallback: () => T,
+  log: (message: string, data?: Record<string, unknown>) => void,
+  sleep: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+): Promise<T> {
+  let lastError = "";
+  for (let attempt = 1; attempt <= CHUNK_ATTEMPTS; attempt += 1) {
+    try {
+      return await run();
+    } catch (error) {
+      lastError = error instanceof Error ? error.message : String(error);
+      if (!chunkErrorIsRetryable(lastError)) throw error;
+      if (attempt === CHUNK_ATTEMPTS) break;
+      log("rebuild-chunk-retry", { attempt, error: lastError });
+      await sleep(attempt * 1000);
+    }
+  }
+  log("rebuild-chunk-skipped", { error: lastError });
+  return fallback();
 }
 
 /** An offer that arrived while the rebuild ran was resolved by the ingest loop
@@ -694,7 +739,21 @@ export async function rematchCatalog(
       );
       if (batch.length === 0) break;
 
-      const result = await rebuildChunk(db, batch, { retailer: cursorRetailer, external: cursorExternal }, log);
+      const result = await retryRebuildChunk(
+        () => rebuildChunk(db, batch, { retailer: cursorRetailer, external: cursorExternal }, log),
+        () => {
+          const last = batch[batch.length - 1];
+          return {
+            items: 0,
+            skipped: batch.length,
+            errors: batch.length,
+            firstError: "chunk retries exhausted",
+            lastRetailer: last.retailer_id,
+            lastExternal: last.external_id,
+          } satisfies ChunkResult;
+        },
+        log,
+      );
       items += result.items;
       skipped += result.skipped;
       errors += result.errors;

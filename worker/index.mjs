@@ -676,9 +676,13 @@ async function main() {
         log("consumable-split-done", consumableSplit);
         await rebuildProductStats(db, log, 3, shutdown.signal);
       }
-      // The rules and aggregates from the startup backfills must be in place
-      // before the matcher re-resolves offers against them.
-      await catalogTask;
+      // The rebuild reads only the stored raw payloads, identities and
+      // aliases: none of the commercial or price backfills and none of the
+      // aggregates `catalogTask` writes. It starts beside them instead of
+      // behind them. Waiting for that task used to cost the pass its whole
+      // window: the backfills scan ~370k offers and a deploy restarted the
+      // worker before the rebuild reached its first chunk, so it sat mid-pass
+      // for hours.
       // Repair the stored evidence BEFORE the long re-resolution. The rebuild
       // takes hours, but every reader (the integrity SQL, the split, the twin
       // repair, the audit) must see axesOf() keys now, and the axis mixes must
