@@ -280,7 +280,9 @@ const FORM_PATTERNS: readonly { id: string; re: RegExp }[] = [
 function consoleFormOf(folded: string): string {
   const disc = /\b(?:disc|disk)\b|\bblu[\s-]?ray\b/i.test(folded);
   const digital = /\bdigital\b/i.test(folded);
-  if (disc === digital) return "gaming-console";
+  // A title that states no medium (or both, "Disc/Digital compatible") is
+  // unknown, not a third form: an unknown never blocks a join.
+  if (disc === digital) return "";
   return disc ? "gaming-console-disc" : "gaming-console-digital";
 }
 
