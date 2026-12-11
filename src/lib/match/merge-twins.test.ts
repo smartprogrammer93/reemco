@@ -472,6 +472,13 @@ describe("REEA-1898 grocery twins", () => {
     expect(result.merged).toBe(0);
   });
 
+  it("re-merges a pair split when one title states no pack size", async () => {
+    await seedRow(xciteId, "Almarai Fresh Low Fat Milk 1 L", "x-1");
+    await seedRow(astoreId, "Almarai Fresh Low Fat Milk", "a-1");
+    const result = await mergeTitleTwins(db);
+    expect(result.merged).toBe(1);
+  });
+
   it("does not split a pair when one store states the pack only in an attribute", async () => {
     const milk = await seedRow(xciteId, "Almarai Fresh Low Fat Milk 1 L", "x-1");
     await db.query(
