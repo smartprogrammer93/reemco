@@ -163,3 +163,63 @@ describe("family variant rows", () => {
     expect(ids).not.toContain(byTitle.get("Apple iPhone 17 Pro 256GB Blue"));
   });
 });
+
+describe("the picker's colour chips", () => {
+  it("carries the cheapest live row of a colour, not the id-first one", async () => {
+    // The two Silver spellings carry different model codes, so the matcher
+    // keeps them as two rows of one family (as production does).
+    for (const [externalId, title, mpn] of [
+      ["orange-256", "Apple iPhone 17 Pro 256GB Cosmic Orange", "ORANGE-256"],
+      ["silver-a", 'Apple iPhone 17 Pro - 256GB / Silver / 5G / 6.3" / Middle East Version', "MG854AH/A"],
+      ["silver-b", "Apple iPhone 17 Pro 6.1 inch 256GB Silver", "A19PRO-SILVER"],
+      ["black-256", "Apple iPhone 17 Pro 256GB Black", "BLACK-256"],
+      ["blue-256", "Apple iPhone 17 Pro 256GB Blue", "BLUE-256"],
+      ["gold-256", "Apple iPhone 17 Pro 256GB Gold", "GOLD-256"],
+      ["red-256", "Apple iPhone 17 Pro 256GB Red", "RED-256"],
+    ] as const) {
+      await store(
+        catalog,
+        catalog.blinkId,
+        rawItem({
+          externalId,
+          sourceUrl: `https://blink.com.kw/products/${externalId}`,
+          title,
+          attributes: {},
+          identities: [{ kind: "mpn", value: mpn, scope: "global" }],
+          priceKwd: "100.000",
+          fetchedAt: new Date(),
+        }),
+      );
+    }
+    await catalog.db.query(
+      "update products set family_id = null, family_key = 'apple|iphone17 pro' where title_en like 'Apple iPhone 17 Pro%'",
+    );
+    const silver = await catalog.db.query<{ id: string; slug: string }>(
+      "select id, slug from products where title_en in ('Apple iPhone 17 Pro - 256GB / Silver / 5G / 6.3\" / Middle East Version','Apple iPhone 17 Pro 6.1 inch 256GB Silver') order by id",
+    );
+    expect(silver.rows).toHaveLength(2);
+    // The row that sorts first by id is the pricier one: an id-ordered pick
+    // would open KD 329.900 while the fold opens KD 324.900.
+    for (const [row, price] of [
+      [silver.rows[0], "329.900"],
+      [silver.rows[1], "324.900"],
+    ] as const) {
+      await catalog.db.query(
+        "update product_stats set lowest_total_kwd = $1::numeric, lowest_total_at = now() where product_id = $2::uuid",
+        [price, row.id],
+      );
+      await catalog.db.query("update offers set price_kwd = $1::numeric where product_id = $2::uuid", [
+        price,
+        row.id,
+      ]);
+    }
+    const orange = await catalog.db.query<{ id: string }>(
+      "select id from products where title_en = 'Apple iPhone 17 Pro 256GB Cosmic Orange'",
+    );
+    const variants = await readFamilyVariantRows(catalog.db, orange.rows[0].id);
+    const carriedSilver = variants.filter((row) => silver.rows.some((s) => s.id === row.id));
+    expect(carriedSilver).toHaveLength(1);
+    expect(carriedSilver[0].id).toBe(silver.rows[1].id);
+    expect(carriedSilver[0].slug).toBe(silver.rows[1].slug);
+  });
+});
