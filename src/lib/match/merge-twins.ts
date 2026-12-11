@@ -261,10 +261,25 @@ export async function splitConsumableMixes(
     const ownerWords = consumableIdentityWords(entry.title);
     if (!ownerWords) continue;
     const ownerSize = consumableSizeOf(entry.title);
+    // A fragrance is a consumable by class, but its sellable identity is the
+    // perfume identity (house, line, concentration, volume, tester, gift set).
+    // The consumable key drops the concentration and does not know that
+    // "Christian Dior" and "Dior" are one house, so it would split a pair the
+    // merge pass just joined.
+    const ownerPerfume = perfumeOf(entry.title);
     const groups = new Map<string, typeof entry.offers>();
     for (const offer of entry.offers) {
       const title = typeof offer.payload?.title === "string" ? offer.payload.title : "";
       if (title === "") continue;
+      const offerPerfume = perfumeOf(title);
+      if (ownerPerfume && offerPerfume) {
+        if (samePerfume(ownerPerfume, offerPerfume)) continue;
+        const key = `${perfumeBlockKey(offerPerfume)}|${offerPerfume.concentration}|${offerPerfume.volumeMl ?? ""}|${offerPerfume.tester}|${offerPerfume.giftSet}|${offerPerfume.gender}`;
+        const list = groups.get(key) ?? [];
+        list.push(offer);
+        groups.set(key, list);
+        continue;
+      }
       const words = consumableIdentityWords(title);
       if (!words) continue;
       const sameWords = words.size === ownerWords.size && [...words].every((word) => ownerWords.has(word));
