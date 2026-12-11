@@ -41,14 +41,15 @@ export function normalizeSearchText(text: string): string {
     .join(" ");
 }
 
+// A model spelling split across tokens ("galaxy s 25", "macbook air m 4",
+// "ps 5") is one model code in the catalog ("S25", "M4", "PS5"). Only the
+// model letter prefixes join; "tv 55" must stay two tokens, or the shelf
+// word "tv" becomes the nonsense code "tv55".
+const MODEL_PREFIX = new Set(["s", "m", "a", "x", "ps", "p", "g", "z"]);
+
 export function tokenizeSearchText(text: string): string[] {
   const normalized = normalizeSearchText(text);
   if (normalized.length === 0) return [];
-  // A model spelling split across tokens ("galaxy s 25", "macbook air m 4",
-  // "ps 5") is one model code in the catalog ("S25", "M4", "PS5"). Only the
-  // model letter prefixes join; "tv 55" must stay two tokens, or the shelf
-  // word "tv" becomes the nonsense code "tv55".
-  const MODEL_PREFIX = new Set(["s", "m", "a", "x", "ps", "p", "g", "z"]);
   const raw = normalized.split(" ");
   const joined: string[] = [];
   for (let index = 0; index < raw.length; index += 1) {
@@ -62,6 +63,19 @@ export function tokenizeSearchText(text: string): string[] {
     }
   }
   return joined;
+}
+
+/**
+ * The two halves of a token the tokenizer joined as a model code ("x2160" was
+ * "x 2160"). The catalog document keeps the typed spacing, so a query that
+ * joined a dimension ("3840 x 2160") must also read it as the two words the
+ * title carries. Returns null when the token is not a joined prefix+number.
+ */
+export function modelPrefixSplit(token: string): [string, string] | null {
+  const match = /^([a-z]{1,2})(\d+)$/i.exec(token);
+  if (!match) return null;
+  if (!MODEL_PREFIX.has(match[1].toLowerCase())) return null;
+  return [match[1], match[2]];
 }
 
 /** True when the text carries an Arabic-script character. */

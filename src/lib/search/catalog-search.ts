@@ -70,6 +70,7 @@ import {
   relevanceOf,
   sortProducts,
 } from "./ranking";
+import { isFullTitleQuery } from "./phrase";
 import { detectRetailerScope, retailerScopeBySlug, type RetailerScope } from "./retailer-scope";
 import { searchClock, type CatalogSearchTimings, type SearchClock } from "./search-timing";
 
@@ -170,6 +171,10 @@ export interface CatalogSearchProduct {
   /** 2 = the title carries the query's model phrase/identity, 1 = same head
    *  noun only, 0 = neither. This is the "named product first" rank. */
   namedProductRank: number;
+  /** 3 = a fresh in-stock offer, 2 = a stale in-stock offer, 1 = out of stock,
+   *  0 = only size-unconfirmed. Only a product the shopper named can carry a
+   *  rank below 3; it still answers, badged, instead of "No matches". */
+  stockRank: number;
   /** The listing's own condition: new single, used, refurbished or bundle. */
   listingKind: ListingKind;
   /** 0 = new single, 1 = used/refurbished, 2 = bundle (the shelf order). */
@@ -369,6 +374,40 @@ async function offerRows(
         and o.fetched_at > $2::timestamptz - interval '${SEARCH_OFFER_MAX_AGE_HOURS} hours'
       order by o.price_kwd asc`,
     [ids, now.toISOString(), retailerId],
+  );
+  return rows;
+}
+
+/**
+ * Every priceable Kuwait offer for the products the shopper NAMED, without the
+ * fresh/in-stock filter. A title the shopper pasted is the product they want:
+ * its page exists and lists a store, so the results shelf answers with that
+ * card — badged out of stock, "check size", or with its last-seen price —
+ * instead of "No matches". A merely word-matching product never takes this
+ * path (the caller only asks for the named ids), so a broad query's shelf
+ * keeps its fresh in-stock population.
+ */
+async function fallbackOfferRows(
+  db: CatalogDb,
+  ids: readonly string[],
+  retailerId: string | null = null,
+): Promise<OfferRow[]> {
+  if (ids.length === 0) return [];
+  const { rows } = await db.query<OfferRow>(
+    `select o.id, o.product_id, o.source_url, o.price_kwd::text as price_kwd,
+            o.was_price_kwd::text as was_price_kwd, o.in_stock,
+            o.delivery_fee_kwd::text as delivery_fee_kwd, o.delivery_eta,
+            o.warranty_type, o.payment_methods, o.fetched_at, o.variant_unconfirmed,
+            r.slug as retailer_slug, r.name as retailer_name
+       from offers o
+       join retailers r
+         on r.id = o.retailer_id and r.enabled and r.country = 'KW' and r.currency = 'KWD'
+      where o.product_id = any($1::uuid[])
+        and o.price_available
+        and not o.suspect
+        and ($2::uuid is null or r.id = $2::uuid)
+      order by o.product_id, o.in_stock desc, o.price_kwd asc`,
+    [ids, retailerId],
   );
   return rows;
 }
@@ -711,11 +750,44 @@ async function rankAttempt(
     else offersByProduct.set(offer.product_id, [offer]);
   }
 
+  // The products the shopper named by title or model. A named product whose
+  // only offers are out of stock, size-unconfirmed or older than 48 h still
+  // answers with its card (its page exists and lists a store); every other
+  // product keeps the fresh in-stock shelf. This is the class behind a pasted
+  // full title answering "No matches" while its product page is live.
+  const named = new Map<string, boolean>();
+  for (const row of candidates.rows) {
+    named.set(
+      row.id,
+      exactModelMatch(attempt.query, row.title_en) ||
+        isFullTitleQuery(attempt.query.raw, row.title_en),
+    );
+  }
+  const fallbackIds = candidates.rows
+    .filter((row) => {
+      if (named.get(row.id) !== true) return false;
+      const list = offersByProduct.get(row.id) ?? [];
+      return !list.some((offer) => offer.in_stock && !offer.variant_unconfirmed);
+    })
+    .map((row) => row.id);
+  if (fallbackIds.length > 0) {
+    const fallback = await clock.run("offers", () =>
+      fallbackOfferRows(db, fallbackIds, attempt.retailerId),
+    );
+    for (const id of fallbackIds) offersByProduct.delete(id);
+    for (const offer of fallback) {
+      const list = offersByProduct.get(offer.product_id);
+      if (list) list.push(offer);
+      else offersByProduct.set(offer.product_id, [offer]);
+    }
+  }
+  const allOffers = [...offersByProduct.values()].flat();
+
   // A validated drop is a display fact on every card and a ranking fact only
   // for the drop sort, so only that sort reads it across the candidate window.
   let dropByOffer = new Map<string, ValidatedDrop>();
   if (sort === "drop") {
-    const offerIds = offers.map((offer) => offer.id);
+    const offerIds = allOffers.map((offer) => offer.id);
     const drops = offerIds.length > 0
       ? await clock.run("drops", () =>
           validatedDrops(db, { now, offerIds, minDropPercent: 0 }).catch(() => []),
@@ -741,17 +813,42 @@ async function rankAttempt(
     const mappedOffers = productOffers.map((offer) => offerOf(offer, dropByOffer.get(offer.id)));
     // REEA-1891 — the card's headline is the cheapest CONFIRMED row; an
     // unconfirmed row still paints its store, but never the "from" price.
-    // A row whose every offer is variant-unconfirmed cannot state a headline
-    // price, and the results view drops it (its own cheapestOf skips those
-    // rows). Drop it here too, so the served count, the cards and the chips
-    // describe one population instead of three.
+    // The same tier order the product page uses picks the headline: a fresh
+    // in-stock row, then a stale in-stock one, then an out-of-stock row, then
+    // a size-unconfirmed one. A product the shopper named answers from that
+    // tier even when it is not fresh in stock; every other product must have a
+    // fresh in-stock row, so a broad shelf keeps its sellable population.
+    const freshCutoff = now.getTime() - SEARCH_OFFER_MAX_AGE_HOURS * 60 * 60 * 1000;
+    const isFresh = (offer: CatalogSearchOffer) => Date.parse(offer.fetchedAt) > freshCutoff;
     const confirmedOffers = mappedOffers.filter((offer) => !offer.variantUnconfirmed);
-    if (confirmedOffers.length === 0) continue;
-    const lowest = confirmedOffers.reduce((best, offer) =>
+    const freshInStockConfirmed = confirmedOffers.filter((offer) => offer.inStock && isFresh(offer));
+    const staleInStockConfirmed = confirmedOffers.filter((offer) => offer.inStock && !isFresh(offer));
+    const outOfStockConfirmed = confirmedOffers.filter((offer) => !offer.inStock);
+    const unconfirmedOffers = mappedOffers.filter((offer) => offer.variantUnconfirmed);
+    const isNamed = named.get(row.id) === true;
+    if (!isNamed && freshInStockConfirmed.length === 0) continue;
+    const headlinePool =
+      freshInStockConfirmed.length > 0
+        ? freshInStockConfirmed
+        : staleInStockConfirmed.length > 0
+          ? staleInStockConfirmed
+          : outOfStockConfirmed.length > 0
+            ? outOfStockConfirmed
+            : unconfirmedOffers;
+    if (headlinePool.length === 0) continue;
+    const lowest = headlinePool.reduce((best, offer) =>
       kwd3ToFils(offer.totalKwd) < kwd3ToFils(best.totalKwd) ? offer : best,
     );
-    const storeCount = new Set(mappedOffers.map((offer) => offer.retailerSlug)).size;
-    const dropPercent = mappedOffers.reduce((best, offer) => Math.max(best, offer.dropPercent ?? 0), 0);
+    const stockRank =
+      freshInStockConfirmed.length > 0
+        ? 3
+        : staleInStockConfirmed.length > 0
+          ? 2
+          : outOfStockConfirmed.length > 0
+            ? 1
+            : 0;
+    const storeCount = new Set(headlinePool.map((offer) => offer.retailerSlug)).size;
+    const dropPercent = headlinePool.reduce((best, offer) => Math.max(best, offer.dropPercent ?? 0), 0);
     const scope: ProductScope = accessory ? "accessory" : "primary";
     const matchReason: MatchReason = exactModel || brandMatch ? "brand_family" : "query_token";
     // The query's own product type against the title's rightmost product noun.
@@ -821,6 +918,7 @@ async function rankAttempt(
       headNoun,
       headNounRank: headNounRankOf(headNoun),
       namedProductRank,
+      stockRank,
       listingKind,
       listingRank: listingRankOf(listingKind),
       scope,

@@ -13,6 +13,7 @@ import { isAccessoryTitle } from "@/lib/relevance";
 import type { SearchQuery } from "./query";
 import type { CatalogSearchProduct, CatalogSearchSort } from "./catalog-search";
 import type { HeadNounRelation, ListingKind } from "./head-noun";
+import { titleCarriesQuery } from "./phrase";
 
 /** Accessory classes a device query demotes. The shared `isAccessoryTitle`
  *  covers cases/cables/stands; the classes the card audit measured — shells,
@@ -126,8 +127,7 @@ export function exactModelMatch(query: SearchQuery, title: string): boolean {
 
 /** True when the title carries the shopper's query as one phrase. */
 export function phraseMatch(query: SearchQuery, title: string): boolean {
-  if (query.normalized.length < 4) return false;
-  return title.toLowerCase().includes(query.normalized);
+  return titleCarriesQuery(query.raw, title);
 }
 
 export function brandMatchOf(query: SearchQuery, brand: string | null): boolean {
@@ -168,6 +168,9 @@ export function sortProducts(
         if (b.departmentRank !== a.departmentRank) return b.departmentRank - a.departmentRank;
         if (!accessoryQuery && a.isAccessory !== b.isAccessory) return a.isAccessory ? 1 : -1;
         if (b.namedProductRank !== a.namedProductRank) return b.namedProductRank - a.namedProductRank;
+        // Among the products the shopper named, what can be bought now leads
+        // what is only listed (out of stock, or last seen before 48 h).
+        if (b.stockRank !== a.stockRank) return b.stockRank - a.stockRank;
         if (b.headNounRank !== a.headNounRank) return b.headNounRank - a.headNounRank;
         if (a.listingRank !== b.listingRank) return a.listingRank - b.listingRank;
         if (b.categoryRank !== a.categoryRank) return b.categoryRank - a.categoryRank;

@@ -35,6 +35,7 @@ import {
   type DepartmentSlug,
 } from "@/lib/department-copy";
 import { facetSpecsOf } from "@/lib/search/facets";
+import { isFullTitleQuery, titleCarriesModel } from "@/lib/search/phrase";
 import { adaptivePriceBuckets, parsePriceBucket, priceInBucket } from "@/lib/search/price-buckets";
 import { isUnitPriceDepartment, lowestUnitPrice, type UnitPrice } from "@/lib/catalog/pack";
 import { storeArtOf } from "@/lib/stores/tiles";
@@ -316,18 +317,32 @@ function collectedMsOf(offer: PriceOffer): number | undefined {
   return undefined;
 }
 
-/** The offer rows a card may claim as current. Unknown age is kept; old is not. */
+/**
+ * The offer rows a card may claim as current, in the product page's own tier
+ * order: a fresh in-stock row, then a stale in-stock one, then an out-of-stock
+ * row, then a size-unconfirmed one. The card and the product page then quote
+ * the same "from" price for a product whose only row is out of stock, stale or
+ * unconfirmed — a live page must never answer "No matches" for it.
+ */
 export function currentOffersOf(product: NormalizedProduct, nowMs: number): PriceOffer[] {
-  const inStock = product.offers.filter((offer) => offer.inStock !== false);
-  const fresh = inStock.filter((offer) => {
+  const isFresh = (offer: PriceOffer): boolean => {
     const ms = collectedMsOf(offer);
     return ms === undefined || nowMs - ms <= OFFER_MAX_AGE_MS;
-  });
-  // R-14: a stale catalogue still shows its product, but "from" must not be a
-  // live claim. The card keeps the freshest rows it has; the freshness line
-  // carries the age. If the whole set is stale, the freshest stale row is the
-  // honest headline.
-  return fresh.length > 0 ? fresh : inStock;
+  };
+  const fresh = product.offers.filter(isFresh);
+  const stale = product.offers.filter((offer) => !isFresh(offer));
+  const confirmed = (list: readonly PriceOffer[]) => list.filter((offer) => !offer.variantUnconfirmed);
+  const inStock = (list: readonly PriceOffer[]) => list.filter((offer) => offer.inStock !== false);
+  const tiers = [
+    inStock(confirmed(fresh)),
+    inStock(confirmed(stale)),
+    [...confirmed(fresh), ...confirmed(stale)].filter((offer) => offer.inStock === false),
+    product.offers.filter((offer) => offer.variantUnconfirmed),
+  ];
+  for (const tier of tiers) {
+    if (tier.length > 0) return tier;
+  }
+  return [];
 }
 
 function cheapestOf(offers: readonly PriceOffer[]): PriceOffer | null {
@@ -335,8 +350,19 @@ function cheapestOf(offers: readonly PriceOffer[]): PriceOffer | null {
   let bestValue = Infinity;
   for (const offer of offers) {
     // REEA-1891 — a variant_unconfirmed row may price another size; it never
-    // sets a card's headline.
+    // sets a card's headline when a confirmed row is available.
     if (offer.variantUnconfirmed) continue;
+    const value = effectiveKwdOfOffer(offer);
+    if (Number.isFinite(value) && value < bestValue) {
+      bestValue = value;
+      best = offer;
+    }
+  }
+  if (best !== null) return best;
+  // A product whose only rows are size-unconfirmed still has a store and a
+  // price the product page quotes ("check size at the store"); the card says
+  // the same instead of vanishing.
+  for (const offer of offers) {
     const value = effectiveKwdOfOffer(offer);
     if (Number.isFinite(value) && value < bestValue) {
       bestValue = value;
@@ -436,12 +462,17 @@ function groupFamilies(
   /** Catalog rows are already canonical products, so they are not folded by
    *  title: one card per row keeps the page in the API's own order. */
   fold = true,
+  /** True when a product whose only rows are size-unconfirmed may still paint
+   *  (the shopper pasted its full title); false keeps the pre-existing rule
+   *  that such a row has no headline and paints no card. */
+  allowUnconfirmedOnly: (product: NormalizedProduct) => boolean = () => false,
 ): FamilyGroup[] {
   const groups = new Map<string, FamilyGroup>();
   for (const product of products) {
     const offers = currentOffersOf(product, nowMs);
     const best = cheapestOf(offers);
     if (best === null) continue;
+    if (best.variantUnconfirmed && !allowUnconfirmedOnly(product)) continue;
     const key = fold ? familyKeyOf(product) : `id:${product.productId}`;
     const existing = groups.get(key);
     const member = { product, price: effectiveKwdOfOffer(best), offers };
@@ -996,7 +1027,11 @@ export function buildResultsView(
   }
   const relevanceOf = new Map<string, number>();
   shelf.forEach((product, index) => relevanceOf.set(product.productId, index));
-  const families = groupFamilies(shelf, nowMs, !catalog);
+  const allowUnconfirmedOnly = (product: NormalizedProduct): boolean =>
+    titleCarriesModel(query, product.title) ||
+    isFullTitleQuery(query, product.title) ||
+    (product.titleAr ? isFullTitleQuery(query, product.titleAr) : false);
+  const families = groupFamilies(shelf, nowMs, !catalog, allowUnconfirmedOnly);
   const allCards = families.map((group, index) => {
     const lead = [...group.members].sort(
       (a, b) => a.price - b.price || a.product.productId.localeCompare(b.product.productId),
