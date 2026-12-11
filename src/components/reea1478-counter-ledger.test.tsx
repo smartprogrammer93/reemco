@@ -114,8 +114,8 @@ describe("REEA-1478 — the answered counter is the painted ledger", () => {
   it("the pending first paint states the check, never a 0-answered claim", () => {
     const html = renderToStaticMarkup(<CollectionStrip laneTotal={20} locale="en" loading />);
     // REEA-1773 — no dispatched-denominator counter in the flash; it states
-    // the one honest status it knows.
-    expect(html).toContain("Checking stores…");
+    // the one honest status it knows: the products are loading.
+    expect(html).toContain("Loading products…");
     expect(html).toContain('data-collection-pending="true"');
     expect(html).not.toContain("20 STORES");
     expect(html).not.toContain("0 / 20 ANSWERED");

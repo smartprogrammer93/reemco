@@ -265,7 +265,7 @@ export default function CollectionStrip({
   }, []);
 
   // The loading flash has no store count yet, so it states the one status it
-  // honestly knows ("Checking live stores…"), never "0 / 20 ANSWERED".
+  // honestly knows ("Loading products…"), never "0 / 20 ANSWERED".
   if (loading && stores <= 0) {
     return (
       <div

@@ -38,7 +38,6 @@ const SHOPPER_KEYS = [
   "homeMethodBody",
   "trustBest",
   "trustProvenance",
-  "homeModuleLoading",
   "homeDropsEmptyNote",
   "errorRetailersTitle",
   "errorRetailersBody",
