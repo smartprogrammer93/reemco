@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   acceptedBoardPasswords,
   adminAuthFromEnv,
-  BOOTSTRAP_BOARD_PASSWORD,
   isAdminAuthorized,
   isAdminPath,
 } from "@/lib/admin/auth";
@@ -12,11 +11,12 @@ function basic(user: string, password: string): string {
 }
 
 describe("admin board auth", () => {
-  it("accepts the documented bootstrap credential when no env password is set", () => {
+  it("fails closed when no env password is set", () => {
     const config = adminAuthFromEnv({});
     expect(config).toEqual({ user: "reemco", password: null });
-    expect(acceptedBoardPasswords(config)).toEqual([BOOTSTRAP_BOARD_PASSWORD]);
-    expect(isAdminAuthorized(basic("reemco", BOOTSTRAP_BOARD_PASSWORD), config)).toBe(true);
+    expect(acceptedBoardPasswords(config)).toEqual([]);
+    // The old public-repo phrase no longer opens the pages.
+    expect(isAdminAuthorized(basic("reemco", "reemco-board"), config)).toBe(false);
     expect(isAdminAuthorized(basic("reemco", "wrong"), config)).toBe(false);
     expect(isAdminAuthorized(null, config)).toBe(false);
   });
@@ -25,8 +25,7 @@ describe("admin board auth", () => {
     const config = adminAuthFromEnv({ ADMIN_USER: "board", ADMIN_PASSWORD: "s3cret" });
     expect(acceptedBoardPasswords(config)).toEqual(["s3cret"]);
     expect(isAdminAuthorized(basic("board", "s3cret"), config)).toBe(true);
-    // The documented bootstrap phrase is a fallback, not a permanent backdoor.
-    expect(isAdminAuthorized(basic("board", BOOTSTRAP_BOARD_PASSWORD), config)).toBe(false);
+    expect(isAdminAuthorized(basic("board", "reemco-board"), config)).toBe(false);
     expect(isAdminAuthorized(basic("board", "wrong"), config)).toBe(false);
     expect(isAdminAuthorized(basic("someone", "s3cret"), config)).toBe(false);
   });
