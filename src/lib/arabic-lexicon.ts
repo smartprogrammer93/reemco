@@ -424,6 +424,27 @@ const ENTRIES: readonly ArabicAliasEntry[] = [
   { kind: "brand", arabic: ["نستله"], latin: "nestle", forms: ["nestle"], brand: "Nestle" },
   { kind: "brand", arabic: ["كوكاكولا", "كوكا كولا"], latin: "coca-cola", forms: ["coca-cola", "coke"], brand: "Coca-Cola" },
   { kind: "brand", arabic: ["بيبسي"], latin: "pepsi", forms: ["pepsi"], brand: "Pepsi" },
+
+  /* ---- Colours ----
+   * REEA-1930 — a colour adjective inside an Arabic title ("حلقات مناديل
+   * ملونة فضية على شكل فانوس") is the colourway of one product, exactly like
+   * "… Silver" in a Latin title. Without these entries the Arabic word stayed
+   * in the model line and forked the same product into a row per colour. The
+   * Latin value must be one the canonical colour vocabulary reads. */
+  { kind: "family", arabic: ["فضي", "فضية", "فضيه"], latin: "silver", forms: ["silver"] },
+  { kind: "family", arabic: ["ذهبي", "ذهبية", "ذهبيه"], latin: "gold", forms: ["gold"] },
+  { kind: "family", arabic: ["ابيض", "بيضاء", "بيضه"], latin: "white", forms: ["white"] },
+  { kind: "family", arabic: ["اسود", "سوداء", "سوده"], latin: "black", forms: ["black"] },
+  { kind: "family", arabic: ["احمر", "حمراء", "حمره"], latin: "red", forms: ["red"] },
+  { kind: "family", arabic: ["ازرق", "زرقاء", "زرقا"], latin: "blue", forms: ["blue"] },
+  { kind: "family", arabic: ["اخضر", "خضراء", "خضرا"], latin: "green", forms: ["green"] },
+  { kind: "family", arabic: ["اصفر", "صفراء", "صفرا"], latin: "yellow", forms: ["yellow"] },
+  { kind: "family", arabic: ["رمادي", "رمادية", "رماديه"], latin: "grey", forms: ["grey", "gray"] },
+  { kind: "family", arabic: ["بنفسجي", "بنفسجية", "بنفسجيه"], latin: "purple", forms: ["purple"] },
+  { kind: "family", arabic: ["وردي", "وردية", "ورديه"], latin: "pink", forms: ["pink"] },
+  { kind: "family", arabic: ["برتقالي", "برتقالية", "برتقاليه"], latin: "orange", forms: ["orange"] },
+  { kind: "family", arabic: ["بيج"], latin: "beige", forms: ["beige"] },
+  { kind: "family", arabic: ["بني", "بنية", "بنيه"], latin: "brown", forms: ["brown"] },
 ];
 
 const TOKEN_ALIASES = new Map<string, ArabicAliasEntry>();

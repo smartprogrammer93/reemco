@@ -462,7 +462,7 @@ const RESTAMP_STATE_ID = "axis-restamp";
 /** Bump when the axis parser changes in a way that must reach stored offers.
  *  It is deliberately independent of MATCHER_VERSION: a parser fix re-stamps
  *  the evidence without forcing a whole catalog re-resolution. */
-const AXIS_PARSER_VERSION = 12;
+const AXIS_PARSER_VERSION = 13;
 
 /**
  * Re-stamp the stored axis evidence from each offer's own raw payload.

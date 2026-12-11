@@ -29,6 +29,7 @@ import {
   isKnownBrand,
 } from "@/lib/ingest/canonical-product";
 import { departmentOf } from "@/lib/departments";
+import { matchableTitle } from "@/lib/match/normalize";
 import { normalizeStorage } from "@/lib/product/variant-options";
 
 export interface ColourVariantRow {
@@ -119,14 +120,18 @@ function modelTokensOf(tokens: readonly string[]): string[] {
  * alone would merge a GT6 with a Fit 4.
  */
 export function modelSignatureOf(title: string): string {
-  const fields = canonicalFields(title);
+  // REEA-1930 — read the title through the bilingual fold the matcher uses:
+  // an Arabic colour adjective ("فضية" → silver) must leave the signature,
+  // exactly like "… Silver" in a Latin title.
+  const folded = matchableTitle(title);
+  const fields = canonicalFields(folded);
   const lineTokens = tokensOf(fields.modelLine);
   const line =
     lineTokens.length > 1 || (lineTokens.length === 1 && !GENERIC_MODEL.has(lineTokens[0]))
       ? lineTokens
       : [];
   if (line.length > 0) return line.join(" ");
-  const tokens = canonicalTokens(title);
+  const tokens = canonicalTokens(folded);
   const generic = tokens.findIndex((token) => GENERIC_MODEL.has(token));
   if (generic > 0) {
     const before = modelTokensOf(tokens.slice(0, generic));
@@ -155,7 +160,7 @@ function ramOf(title: string): string {
 }
 
 function preparedOf(row: ColourVariantRow): Prepared {
-  const fields = canonicalFields(row.titleEn);
+  const fields = canonicalFields(matchableTitle(row.titleEn));
   const storage =
     normalizeStorage(fields.storage) ?? normalizeStorage(axisText(row.axes, "storage")) ?? "";
   const capacity = fields.capacity || axisText(row.axes, "capacity");

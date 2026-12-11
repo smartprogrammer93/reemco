@@ -73,7 +73,10 @@ describe("narrowSkuLead — the serve-time guard", () => {
   });
 
   it("serves the identical order for the Arabic-script twin of the same query", () => {
-    const en = narrowSkuLead(SKU_Q, [FILLER_A, MATCHER]).map((p) => p.productId);
+    // "أسود" is a colour word ("black"), so the Arabic twin carries the same
+    // descriptive word as the English query: both turn the plain ladder back
+    // on instead of narrowing to the code.
+    const en = narrowSkuLead(`black ${SKU_Q}`, [FILLER_A, MATCHER]).map((p) => p.productId);
     const ar = narrowSkuLead(`${SKU_Q} أسود`, [FILLER_A, MATCHER]).map((p) => p.productId);
     expect(ar).toEqual(en);
   });

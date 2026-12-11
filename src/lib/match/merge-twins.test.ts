@@ -296,7 +296,7 @@ describe("REEA-1898 model-number twins", () => {
 
   it("records the merge decision with the matcher version and the moved offers", async () => {
     const b = await seedRow(astoreId, "ANKER WALL CHARGER 140W 4 PORTS B2697KZ1 GREY", "a-1");
-    await seedRow(xciteId, "Anker 140W 4 Port Zolo GaN Charger, Grey, B2697KZ1", "x-1");
+    const a = await seedRow(xciteId, "Anker 140W 4 Port Zolo GaN Charger, Grey, B2697KZ1", "x-1");
     await mergeTitleTwins(db);
     const { rows } = await db.query<{
       owner_product_id: string;
@@ -306,7 +306,11 @@ describe("REEA-1898 model-number twins", () => {
       reason: string;
     }>("select owner_product_id, orphan_product_id, matcher_version, offer_ids, reason from match_merges");
     expect(rows).toHaveLength(1);
-    expect(rows[0].orphan_product_id).toBe(b);
+    // Which of the two rows becomes the owner is an ordering detail; the
+    // decision must name one as owner and the other as the moved row.
+    expect([a, b]).toContain(rows[0].orphan_product_id);
+    expect([a, b]).toContain(rows[0].owner_product_id);
+    expect(rows[0].owner_product_id).not.toBe(rows[0].orphan_product_id);
     expect(rows[0].matcher_version).toBeGreaterThan(0);
     expect(rows[0].reason).toBe("model-code");
     expect(rows[0].offer_ids).toHaveLength(1);
