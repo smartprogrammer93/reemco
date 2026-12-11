@@ -197,40 +197,59 @@ export async function splitConsumableMixes(
   options: MergeTwinsOptions = {},
 ): Promise<{ products: number; moved: number }> {
   const log = options.log ?? (() => {});
+  // One read for every row that holds offers from two or more stores, with the
+  // offers' own fetched payloads. The pass then decides in memory; a per-row
+  // query made it too slow to finish between deploys.
   const { rows } = await db.query<{
-    id: string;
+    product_id: string;
     title_en: string;
     family_id: string | null;
     category_id: string | null;
+    offer_id: string;
+    retailer_id: string;
+    external_id: string;
+    payload: { title?: string } | null;
   }>(
-    `select p.id, p.title_en, p.family_id, p.category_id
+    `select p.id as product_id, p.title_en, p.family_id, p.category_id,
+            o.id as offer_id, o.retailer_id, o.external_id, ro.payload
        from products p
+       join offers o on o.product_id = p.id
+       left join raw_offers ro
+         on ro.retailer_id = o.retailer_id and ro.external_id = o.external_id
       where p.status = 'active' and p.title_en <> ''
-        and (select count(distinct o.retailer_id) from offers o where o.product_id = p.id) >= 2
+        and p.id in (
+          select product_id from offers group by product_id having count(distinct retailer_id) >= 2
+        )
       order by p.id`,
   );
+  const byProduct = new Map<
+    string,
+    {
+      title: string;
+      familyId: string | null;
+      categoryId: string | null;
+      offers: { id: string; retailerId: string; payload: { title?: string } | null }[];
+    }
+  >();
+  for (const row of rows) {
+    const entry = byProduct.get(row.product_id) ?? {
+      title: row.title_en,
+      familyId: row.family_id,
+      categoryId: row.category_id,
+      offers: [],
+    };
+    entry.offers.push({ id: row.offer_id, retailerId: row.retailer_id, payload: row.payload });
+    byProduct.set(row.product_id, entry);
+  }
   let products = 0;
   let moved = 0;
-  for (const row of rows) {
+  for (const [productId, entry] of byProduct) {
     if (options.signal?.aborted) break;
-    if (!isConsumableTitle(row.title_en)) continue;
-    const ownerKey = consumableIdentityKey(row.title_en);
+    if (!isConsumableTitle(entry.title)) continue;
+    const ownerKey = consumableIdentityKey(entry.title);
     if (ownerKey === "") continue;
-    const { rows: offers } = await db.query<{
-      id: string;
-      retailer_id: string;
-      external_id: string;
-      payload: { title?: string } | null;
-    }>(
-      `select o.id, o.retailer_id, o.external_id, ro.payload
-         from offers o
-         left join raw_offers ro
-           on ro.retailer_id = o.retailer_id and ro.external_id = o.external_id
-        where o.product_id = $1`,
-      [row.id],
-    );
-    const groups = new Map<string, typeof offers>();
-    for (const offer of offers) {
+    const groups = new Map<string, typeof entry.offers>();
+    for (const offer of entry.offers) {
       const title = typeof offer.payload?.title === "string" ? offer.payload.title : "";
       const key = title === "" ? "" : consumableIdentityKey(title);
       if (key === "" || key === ownerKey) continue;
@@ -244,18 +263,18 @@ export async function splitConsumableMixes(
       if (!raw) continue;
       const created = await createProduct(
         db,
-        list[0].retailer_id,
+        list[0].retailerId,
         raw,
         matchAttributes(raw.title, raw.brand),
-        row.category_id,
-        row.family_id,
+        entry.categoryId,
+        entry.familyId,
         null,
       );
       await db.query(
         "update offers set product_id = $1, updated_at = now() where id = any($2::uuid[])",
         [created, list.map((offer) => offer.id)],
       );
-      await refreshProductStats(db, [created, row.id]);
+      await refreshProductStats(db, [created, productId]);
       products += 1;
       moved += list.length;
     }
