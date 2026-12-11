@@ -307,3 +307,12 @@ html[lang="ar"] * {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* The 500 face is not loaded: it is one more woff2 the browser could fetch on
+ * every page, and the design's "medium" labels sit between 400 and 600. They
+ * render at 600 rather than dropping to 400, so the emphasis they were written
+ * for survives. Unlayered on purpose: it must beat Tailwind's utility layer,
+ * the same way the base heading rules do. */
+.font-medium {
+  font-weight: 600;
+}
