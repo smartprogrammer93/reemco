@@ -406,21 +406,34 @@ function arabicNoise(token: string): boolean {
  *  is read as the `form` axis. */
 const MODEL_LINE_CHROME = new Set([
   "middle", "east", "arabic", "european", "international", "regional",
-  "imported", "r1", "r2", "r3", "r4",
+  "imported",
   "amd", "ryzen", "zen", "intel", "graphics", "macos", "nvidia", "geforce",
   "rtx", "gtx", "ddr", "nvme", "gpu", "chipset", "processor", "chassis",
 ]);
+
+/** A region code ("R2") is chrome only when the title also names a market or
+ *  a version ("… - R2 European Version"); "R1"/"R2" is a model suffix as
+ *  often as a region ("Rare Brand Budget Phone R1"), and dropping it there
+ *  folds four different phones into one model line. */
+const REGION_CODE_RE = /^r[1-4]$/;
+const REGION_QUALIFIER_RE = /\bversion\b|\bedition\b|\beuropean\b|\bregion(?:al)?\b|\bmiddle\s+east\b/i;
 
 /** A stable spelling of a model line. "Disk" and "Blu-ray" are the Disc
  *  console, and market/spec chrome is dropped; word order is left alone so
  *  the stored `model_head` keeps the retailer's own first word (the family
  *  key sorts the tokens instead, see `familyKeyOf`). */
-function canonicalModelLine(line: readonly string[]): string[] {
+function canonicalModelLine(line: readonly string[], regionQualified: boolean): string[] {
   const tokens: string[] = [];
   let bluray = false;
   for (const token of line) {
     if (token === "blu" || token === "ray") {
       bluray = true;
+      continue;
+    }
+    if (REGION_CODE_RE.test(token)) {
+      // The region code rides the market qualifier: drop it with the
+      // qualifier, keep it when the title names no region at all.
+      if (!regionQualified) tokens.push(token);
       continue;
     }
     // The tokenizer glues a figure onto its word ("Zen 2" → "zen2"), so the
@@ -1101,7 +1114,7 @@ function computeCanonicalFields(title: string): CanonicalFields {
 
   return {
     brand,
-    modelLine: canonicalModelLine(line).join(" "),
+    modelLine: canonicalModelLine(line, REGION_QUALIFIER_RE.test(title)).join(" "),
     platform,
     storage,
     color: color || pendingColorWord,
