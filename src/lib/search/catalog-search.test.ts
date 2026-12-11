@@ -331,6 +331,36 @@ describe("catalog search", () => {
     expect(result.timings.totalMs).toBeGreaterThanOrEqual(0);
     expect(result.timings.attempts).toBeGreaterThanOrEqual(1);
   });
+
+  it("does not paint a failed store placeholder on a result card", async () => {
+    const placeholder = await store(
+      catalog,
+      catalog.blinkId,
+      item({
+        externalId: "placeholder-only",
+        sourceUrl: "https://www.taw9eel.com/en/placeholder-only",
+        title: "Placeholder Only Taw9eel",
+        brand: "Taw9eel",
+        categorySlug: "home-furniture",
+        identities: [{ kind: "sku", value: "placeholder-only", scope: "retailer" }],
+        imageUrls: [
+          "https://cdn.taw9eel.com/media/catalog/product/cache/2/small_image/220x/placeholder/default/Taw9eel_1.png",
+        ],
+        priceKwd: "12.000",
+      }),
+    );
+    // The image worker stored the placeholder, then the cleanup marked the row
+    // failed. The card must not keep painting its rendition.
+    await catalog.db.query(
+      `update images set status = 'failed', last_error = 'placeholder', sha = $2, stored_path = $2
+        where product_id = $1`,
+      [placeholder.productId, "bd5f01ce9763492d0f8ba1804f602c04"],
+    );
+    const result = await searchCatalog(catalog.db, { query: "placeholder only taw9eel", now: NOW });
+    const card = result.products.find((product) => product.id === placeholder.productId);
+    expect(card).toBeDefined();
+    expect(card?.imageUrl).toBeNull();
+  });
 });
 
 describe("catalog search before the index migration", () => {

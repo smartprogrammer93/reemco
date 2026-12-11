@@ -80,6 +80,7 @@ export async function readSimilarProducts(
          select source_url, stored_path
            from images
           where product_id = ranked.id
+            and status <> 'failed'
           order by (stored_path is null) asc, position asc
           limit 1
        ) i on true
