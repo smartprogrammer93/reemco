@@ -100,7 +100,9 @@ describe("a family needs a model head", () => {
   });
 
   it("keeps a real model head", () => {
-    expect(familyKeyOf(variantAxesOf("Samsung Galaxy A56 Pink"))).toBe("samsung|galaxy a56");
+    // REEA-1930 — the family key is the SET of model words, so word order in
+    // the retailer's title cannot fork one model into two families.
+    expect(familyKeyOf(variantAxesOf("Samsung Galaxy A56 Pink"))).toBe("samsung|a56 galaxy");
     expect(familyHeadOf(variantAxesOf("Samsung Galaxy A56 Pink"))).toBe("galaxy");
   });
 

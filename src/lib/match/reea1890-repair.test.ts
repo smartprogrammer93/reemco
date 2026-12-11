@@ -17,6 +17,7 @@ import type { RawProduct } from "@/lib/retailers/types";
 import { integrityViolations, splitAxisMixes } from "./rematch";
 import { repairSplitMerges, repairState } from "./repair";
 import { MATCHER_VERSION } from "./version";
+import { REPAIR_RULES_VERSION } from "./repair";
 
 let db: PgliteDb;
 let blinkId: string;
@@ -163,7 +164,9 @@ describe("resumable and versioned", () => {
     expect(first.done).toBe(true);
     expect(first.moved).toBeGreaterThan(0);
     const state = await repairState(db);
-    expect(state?.version).toBe(MATCHER_VERSION);
+    // The split repair's marker moves with the RULES, not the matcher
+    // version: a rules fix re-reads the offer evidence without a rebuild.
+    expect(state?.version).toBe(REPAIR_RULES_VERSION);
     expect(state?.done).toBe(true);
     const again = await repairSplitMerges(db, {});
     expect(again.scanned).toBe(0);
@@ -218,6 +221,6 @@ describe("the repair only runs on the swapped-in catalog", () => {
     const forced = await repairSplitMerges(db, { postSwap: true });
     expect(forced.done).toBe(true);
     expect(forced.moved).toBeGreaterThan(0);
-    expect((await repairState(db))?.version).toBe(MATCHER_VERSION);
+    expect((await repairState(db))?.version).toBe(REPAIR_RULES_VERSION);
   });
 });

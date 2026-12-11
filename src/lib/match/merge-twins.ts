@@ -32,6 +32,7 @@ import {
 import { deviceCategoryOf } from "@/lib/ingest/category-guard";
 import { titleProductClasses } from "@/lib/scope-gate";
 import { matchAttributes, sameSkuForCatalog } from "./attributes";
+import { axesEvidence, familySignatureOf } from "./variant";
 import { joinBlock } from "./join-guard";
 import { perfumeBlockKey, perfumeOf, samePerfume } from "./perfume";
 import { identityConflictBlocks } from "./resolve";
@@ -233,6 +234,43 @@ export function twinAxesCompatible(
   return true;
 }
 
+/** Rewrite a row's stored identity columns from its own title with the current
+ *  rules. A merge can join rows whose stored keys were written by an older
+ *  rule set; the owner must carry the canonical keys, or the next ingest of
+ *  the same product looks for a family no row states and creates a duplicate
+ *  card. */
+async function rekeyProductRow(
+  db: CatalogDb,
+  productId: string,
+  title: string,
+  brand: string | null,
+): Promise<void> {
+  const attrs = matchAttributes(title, brand ?? undefined);
+  const axes = attrs.axes;
+  await db.query(
+    `update products set family_key = $2, variant_key = $3, brand_norm = $4,
+            model_head = $5, capacity = $6, storage = $7, screen_size = $8,
+            pack_size = $9, model_number = $10, colour = $11, bundle = $12,
+            axes = $13::jsonb, updated_at = now()
+      where id = $1`,
+    [
+      productId,
+      attrs.familyKey,
+      attrs.variantKey,
+      axes.brand,
+      axes.modelLine.split(" ")[0] ?? "",
+      axes.capacity,
+      axes.storage,
+      axes.screenSize,
+      axes.packSize,
+      axes.modelNumber,
+      axes.colour,
+      axes.bundle,
+      JSON.stringify(axesEvidence(axes)),
+    ],
+  );
+}
+
 /** Join the single-store rows whose titles state the same sellable variant. */
 export async function mergeTitleTwins(
   db: CatalogDb,
@@ -365,7 +403,12 @@ export async function mergeTitleTwins(
         if (mergedRows.has(list[j].id)) continue;
         const a = retailersByProduct.get(list[i].id) ?? new Set<string>();
         const b = retailersByProduct.get(list[j].id) ?? new Set<string>();
-        if ([...a].some((retailer) => b.has(retailer))) continue;
+        // Two rows that share a store are usually two listings of DIFFERENT
+        // SKUs that store carries. A one-store row is a single listing, though:
+        // when its title states the same variant as a card that already holds
+        // that store's second listing (Blink lists the same PS5 twice), the
+        // shared store is the same console listed twice, not a different one.
+        if (a.size > 1 && b.size > 1 && [...a].some((retailer) => b.has(retailer))) continue;
         const skip =
           reason === "model-code"
             ? CODE_SKIP
@@ -425,6 +468,7 @@ export async function mergeTitleTwins(
           continue;
         }
         moved += await mergeProductRows(db, list[i].id, list[j].id, list[j].title_en, reason);
+        await rekeyProductRow(db, list[i].id, list[i].title_en, list[i].brand);
         mergedRows.add(list[j].id);
         merged += 1;
         // The owner now holds the orphan's offers; carry their stated axes so
@@ -440,20 +484,23 @@ export async function mergeTitleTwins(
     }
   };
 
-  // Group on brand + the first two model tokens: the same PS5 is stored under
-  // "slim disc" and "slim disc amd ryzen zen2", and a family-key group would
-  // never pair them. `sameSkuForCatalog` still decides the merge, so a
-  // different model line or a different colour stays apart.
+  // REEA-1930 — group on the canonical family signature (the family key
+  // without the brand), not on brand + the first two model words: one console
+  // is stored under "slim disc" and "disc slim", and one side may print no
+  // brand at all ("Playstation 5 Disc Console Slim - R2 European Version").
+  // A brand-less row is a candidate in every branded group of its signature;
+  // `sameSkuForCatalog` and `joinBlock` still decide the merge, so a
+  // different model, form or colour stays apart.
   const byHead = new Map<string, TwinRow[]>();
   const byCode = new Map<string, TwinRow[]>();
+  const bySignature = new Map<string, TwinRow[]>();
   for (const row of rows) {
     const attrs = attrsById.get(row.id) ?? matchAttributes(row.title_en, row.brand ?? undefined);
-    const head = attrs.axes.modelLine.split(" ").slice(0, 2).join(" ");
-    if (attrs.fields.brand !== "" || head !== "") {
-      const key = `${attrs.fields.brand}|${head}`;
-      const list = byHead.get(key);
+    const signature = familySignatureOf(attrs.axes);
+    if (signature !== "") {
+      const list = bySignature.get(signature);
       if (list) list.push(row);
-      else byHead.set(key, [row]);
+      else bySignature.set(signature, [row]);
     }
     const code = specificModelCode(row.model_number);
     const brand = (row.brand_norm ?? "").trim();
@@ -462,6 +509,27 @@ export async function mergeTitleTwins(
       const list = byCode.get(key);
       if (list) list.push(row);
       else byCode.set(key, [row]);
+    }
+  }
+  for (const [signature, list] of bySignature) {
+    const branded = new Map<string, TwinRow[]>();
+    const unbranded: TwinRow[] = [];
+    for (const row of list) {
+      const brand = attrsById.get(row.id)?.fields.brand ?? "";
+      if (brand === "") {
+        unbranded.push(row);
+        continue;
+      }
+      const bucket = branded.get(brand);
+      if (bucket) bucket.push(row);
+      else branded.set(brand, [row]);
+    }
+    if (branded.size === 0) {
+      byHead.set(signature, unbranded);
+      continue;
+    }
+    for (const [brand, bucket] of branded) {
+      byHead.set(`${brand}|${signature}`, unbranded.length > 0 ? [...bucket, ...unbranded] : bucket);
     }
   }
   for (const list of byHead.values()) {

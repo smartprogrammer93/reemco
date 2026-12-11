@@ -30,6 +30,11 @@ import { titleAliasKey } from "@/lib/match/normalize";
 import { MATCHER_VERSION } from "@/lib/match/rematch";
 
 const REPAIR_STATE_ID = "axis-repair";
+/** Bump when the axis rules change in a way that must re-read the stored
+ *  offers. Deliberately independent of MATCHER_VERSION: a rules fix re-stamps
+ *  the offer evidence and re-splits the rows, but the catalog itself is
+ *  already resolved and must not be rebuilt for it. */
+export const REPAIR_RULES_VERSION = 2;
 const ZERO_UUID = "00000000-0000-0000-0000-000000000000";
 /** Products per batch: small enough to finish inside a deploy's patience. */
 const BATCH = 500;
@@ -75,7 +80,7 @@ export async function repairState(
     version: row.version,
     scanned: row.report?.scanned ?? 0,
     moved: row.report?.moved ?? 0,
-    done: row.version >= MATCHER_VERSION,
+    done: row.version >= REPAIR_RULES_VERSION,
   };
 }
 
@@ -211,7 +216,7 @@ export async function repairSplitMerges(
     version: number;
     report: { cursor?: string; scanned?: number; products?: number; moved?: number; skipped?: number } | null;
   }>("select version, report from matcher_state where id = $1", [REPAIR_STATE_ID]);
-  if ((marker[0]?.version ?? 0) >= MATCHER_VERSION) {
+  if ((marker[0]?.version ?? 0) >= REPAIR_RULES_VERSION) {
     return { scanned: 0, products: 0, moved: 0, skipped: 0, done: true };
   }
   let cursor = marker[0]?.report?.cursor ?? ZERO_UUID;
@@ -266,7 +271,7 @@ export async function repairSplitMerges(
        values ($1, $2, now(), $3::jsonb)
        on conflict (id) do update
          set version = excluded.version, ran_at = now(), report = excluded.report`,
-      [REPAIR_STATE_ID, MATCHER_VERSION, JSON.stringify({ scanned, products, moved, skipped })],
+      [REPAIR_STATE_ID, REPAIR_RULES_VERSION, JSON.stringify({ scanned, products, moved, skipped })],
     );
     log("axis-repair-done", { scanned, products, moved, skipped });
   }

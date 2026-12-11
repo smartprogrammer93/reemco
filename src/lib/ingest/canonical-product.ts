@@ -170,6 +170,10 @@ const COLORS = new Set([
   // "Chroma Indigo" (the modifier pair kept "chroma" in the model line when
   // the base word was unknown). They are base colours, not modifiers.
   "emerald", "indigo",
+  // REEA-1930 — the Arabic colour vocabulary folds onto base colours
+  // ("أصفر" → yellow, "بني" → brown); an unrecognized base colour forks one
+  // product into a row per colour.
+  "yellow", "brown",
 ]);
 
 /** Modifier words that open a two-word official colour name (§1 step 2):
@@ -394,6 +398,40 @@ function arabicNoise(token: string): boolean {
   return stripped.length >= 3 && NOISE.has(stripped);
 }
 
+/** REEA-1930 — qualifiers that fork one console across its own cards. The
+ *  same PS5 is sold as a "Middle East Version", an "R2 European Version", an
+ *  "Arabic Edition" and a "Blu-ray Edition": those words name the market or
+ *  the channel, not a different console, exactly like the spec tails above.
+ *  The console's MEDIUM stays (Disc vs Digital) — it is the sellable form and
+ *  is read as the `form` axis. */
+const MODEL_LINE_CHROME = new Set([
+  "middle", "east", "arabic", "european", "international", "regional",
+  "imported", "r1", "r2", "r3", "r4",
+  "amd", "ryzen", "zen", "intel", "graphics", "macos", "nvidia", "geforce",
+  "rtx", "gtx", "ddr", "nvme", "gpu", "chipset", "processor", "chassis",
+]);
+
+/** A stable spelling of a model line. "Disk" and "Blu-ray" are the Disc
+ *  console, and market/spec chrome is dropped; word order is left alone so
+ *  the stored `model_head` keeps the retailer's own first word (the family
+ *  key sorts the tokens instead, see `familyKeyOf`). */
+function canonicalModelLine(line: readonly string[]): string[] {
+  const tokens: string[] = [];
+  let bluray = false;
+  for (const token of line) {
+    if (token === "blu" || token === "ray") {
+      bluray = true;
+      continue;
+    }
+    // The tokenizer glues a figure onto its word ("Zen 2" → "zen2"), so the
+    // chrome vocabulary reads the word back the same way NOISE does.
+    if (MODEL_LINE_CHROME.has(token) || MODEL_LINE_CHROME.has(token.replace(/\d+$/, ""))) continue;
+    tokens.push(token === "disk" ? "disc" : token);
+  }
+  if (bluray && !tokens.includes("disc")) tokens.push("disc");
+  return tokens;
+}
+
 function noised(token: string): boolean {
   return (
     NOISE.has(token) ||
@@ -481,6 +519,10 @@ export function canonicalTokens(title: string): string[] {
     // trailing quote after a size figure must tokenize exactly like the
     // spelled form (`6.9"` ≡ `6.9 inch`), not ride inside the number token.
     .replace(/["“″”"'‘]/g, " ")
+    // REEA-1930 — a trademark mark is decoration, not part of the model code:
+    // "PS5®" must reach the same platform token as "PS5", not ride in the
+    // model line as its own word.
+    .replace(/[®™©]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
   const base = raw.split(" ").filter(Boolean);
@@ -767,6 +809,10 @@ function computeCanonicalFields(title: string): CanonicalFields {
   // DualSense…" lands on ONE model line. The field itself still discriminates
   // a real platform split (PS5 vs PS4 game) through compatibleFields.
   const rawTokens = canonicalTokens(title);
+  // REEA-1930 — an Arabic title states its colour as an adjective inside the
+  // product's name ("حلقات مناديل ملونة فضية على شكل فانوس"); the words after
+  // it still name the product (the shape), so they stay in the line.
+  const arabicTitle = /[\u0600-\u06FF]/.test(title);
   const platform = platformOfTokens(rawTokens);
   const tokens = identityTokens(rawTokens.filter((t) => !PLATFORM_TOKENS.has(t)));
 
@@ -896,7 +942,7 @@ function computeCanonicalFields(title: string): CanonicalFields {
         continue;
       }
       color = t;
-      stopped = true;
+      if (!arabicTitle) stopped = true;
       continue;
     }
 
@@ -1055,7 +1101,7 @@ function computeCanonicalFields(title: string): CanonicalFields {
 
   return {
     brand,
-    modelLine: line.join(" "),
+    modelLine: canonicalModelLine(line).join(" "),
     platform,
     storage,
     color: color || pendingColorWord,
@@ -1183,8 +1229,14 @@ function headTokensAgree(shortToken: string, longToken: string): boolean {
 
 export function lineCompatible(a: string, b: string): boolean {
   if (a === b) return true;
-  const at = a.split(" ");
-  const bt = b.split(" ");
+  const at = a.split(" ").filter(Boolean);
+  const bt = b.split(" ").filter(Boolean);
+  // REEA-1930 — a model line is a set of words: the same console is written
+  // "Slim Disc Console" and "Disc Console Slim", and the retailer's own word
+  // order is not identity.
+  if (at.length === bt.length && [...at].sort().join(" ") === [...bt].sort().join(" ")) {
+    return true;
+  }
   const [short, long] = at.length <= bt.length ? [at, bt] : [bt, at];
   if (!short.every((t, i) => headTokensAgree(t, long[i] ?? ""))) return false;
   // The long tail must be chrome only — a real word extends the identity.

@@ -272,10 +272,24 @@ const FORM_PATTERNS: readonly { id: string; re: RegExp }[] = [
   { id: "camera", re: /\b(?:cameras?|webcams?)\b/i },
 ];
 
+/** REEA-1930 — a console's medium is its sellable form: a Disc console is
+ *  not the Digital one, even when both print the same chassis MPN
+ *  (CFI-2016). Without this the identity path joined Wibi's 30th-Anniversary
+ *  DIGITAL console onto the PS5 Slim Disc card. A title that names both
+ *  ("Disc/Digital compatible") names neither and stays the shelf class. */
+function consoleFormOf(folded: string): string {
+  const disc = /\b(?:disc|disk)\b|\bblu[\s-]?ray\b/i.test(folded);
+  const digital = /\bdigital\b/i.test(folded);
+  if (disc === digital) return "gaming-console";
+  return disc ? "gaming-console-disc" : "gaming-console-digital";
+}
+
 function formOf(title: string): string {
   const folded = matchableTitle(title);
   for (const { id, re } of FORM_PATTERNS) if (re.test(folded)) return id;
-  return deviceCategoryOf(title) ?? "";
+  const shelf = deviceCategoryOf(title);
+  if (shelf === "gaming-console") return consoleFormOf(folded);
+  return shelf ?? "";
 }
 
 /** REEA-1890 — the connector a title names. A Lightning AirPods is not the
@@ -685,15 +699,23 @@ export function familyHeadOf(axes: VariantAxes): string {
  *  Portable" one, so a colour variant with a live offer is reachable from its
  *  family's card. A title with neither has NO family; keying it on the brand
  *  alone grouped a Motorola, a Samsung and a hair dryer under one "pink". */
-export function familyKeyOf(axes: VariantAxes): string {
+/** The family's model signature: the model words (as a set) and the platform,
+ *  WITHOUT the brand. Two spellings of one model, or one listing that omits
+ *  the brand, share it. REEA-1930 — identity is the set of model words, not
+ *  their order: one console is written "Slim - Disc Console" and "Disc
+ *  Console Slim", and an order-sensitive key made each spelling its own
+ *  family. */
+export function familySignatureOf(axes: VariantAxes): string {
   const head = familyHeadOf(axes);
-  if (head !== "") {
-    return [axes.brand, axes.modelLine, axes.platform].filter((value) => value !== "").join("|");
-  }
-  if (axes.series !== "") {
-    return [axes.brand, axes.series, axes.platform].filter((value) => value !== "").join("|");
-  }
-  return "";
+  const identity =
+    head !== "" ? axes.modelLine.split(" ").filter(Boolean).sort().join(" ") : axes.series;
+  return [identity, axes.platform].filter((value) => value !== "").join("|");
+}
+
+export function familyKeyOf(axes: VariantAxes): string {
+  const signature = familySignatureOf(axes);
+  if (signature === "") return "";
+  return [axes.brand, signature].filter((value) => value !== "").join("|");
 }
 
 /** The sellable variant inside that family. */
