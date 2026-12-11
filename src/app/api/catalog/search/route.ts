@@ -11,10 +11,10 @@
 import { NextResponse } from "next/server";
 import { catalogDb } from "@/lib/catalog/db";
 import {
-  searchCatalog,
   SEARCH_RESULT_LIMIT,
   type CatalogSearchSort,
 } from "@/lib/search/catalog-search";
+import { cachedSearchCatalog } from "@/lib/search/search-memo";
 import { isDepartmentSlug } from "@/lib/department-copy";
 import { serverTimingHeader } from "@/lib/search/search-timing";
 
@@ -51,7 +51,7 @@ export async function GET(request: Request) {
   }
 
   try {
-    const result = await searchCatalog(catalogDb(), {
+    const result = await cachedSearchCatalog(catalogDb(), {
       query,
       now: new Date(),
       sort,
