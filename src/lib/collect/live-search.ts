@@ -101,7 +101,7 @@ import {
 import type { SharedKv } from "@/lib/collect/kv";
 import { attachSeenRanges, type SeenRow } from "@/lib/seen-range";
 import { resolveExternalUrl } from "@/lib/safe-url";
-import { normalizedListingUrlOf } from "@/lib/collect/types";
+import { normalizedListingUrlOf } from "@/lib/ingest/types";
 import { effectivePriceKwd, formatPrice } from "@/lib/format";
 import { savingsFor } from "@/lib/savings";
 import { composePrice, compositionOfOffer } from "@/lib/price-composition";
@@ -109,7 +109,7 @@ import {
   computeCohortSanity,
   logSanitySummary,
   type CohortSanity,
-} from "@/lib/collect/price-sanity";
+} from "@/lib/ingest/price-sanity";
 // REEA-1646 (R5) — the price-plausibility guardrail: an offer below 0.6× the
 // same-canonical-product cross-retailer median is flagged and never crowned
 // until a later read confirms it. Runs on the served groups below.
@@ -130,14 +130,14 @@ import {
   storageFromListingUrl,
   uniqueGroupSlugs,
   type CanonicalFields,
-} from "@/lib/collect/canonical-product";
+} from "@/lib/ingest/canonical-product";
 // REEA-1817 — the category guard: two listings share a card only inside one
 // product category (air fryer ≠ seasoning packet, watch ≠ phone). The guard
 // can only refuse a merge; identity still decides whether one happens.
 import {
   categoryGuardAllows,
   deviceCategoryOf,
-} from "@/lib/collect/category-guard";
+} from "@/lib/ingest/category-guard";
 // REEA-1837 — the join refusal gate (brand, model family, category/accessory/
 // consumable, grocery family). The live grouping applies it on every candidate
 // member so the degraded path can never re-introduce a W50 wrong join.

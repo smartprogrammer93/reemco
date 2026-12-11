@@ -31,7 +31,7 @@ vi.mock("next/link", () => ({
 
 import ProductHero from "@/components/ProductHero";
 import { checkedAgeBareLabel, checkedAgeLabel } from "@/lib/i18n";
-import type { CollectJob, LiveOffer } from "@/lib/collect/types";
+import type { CollectJob, LiveOffer } from "@/lib/ingest/types";
 import type { NormalizedProduct } from "@/types/product";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

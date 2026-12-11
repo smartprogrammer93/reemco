@@ -23,7 +23,7 @@
  * retailer with two real prices is still ONE retailer.
  */
 
-import { normalizedListingUrlOf } from "@/lib/collect/types";
+import { normalizedListingUrlOf } from "@/lib/ingest/types";
 
 export interface RetailerRowKey {
   merchant: string;

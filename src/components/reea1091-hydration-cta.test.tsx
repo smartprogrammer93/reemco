@@ -23,7 +23,7 @@ import ProductHero from "@/components/ProductHero";
 import { PulseOfferCascade } from "@/components/CollectionPulse";
 import { resetSessionCacheForTests } from "@/lib/collect/useCollection";
 import { checkedAgeBareLabel } from "@/lib/i18n";
-import type { CollectJob } from "@/lib/collect/types";
+import type { CollectJob } from "@/lib/ingest/types";
 import type { NormalizedProduct } from "@/types/product";
 
 // React 19 act() support for the async `use(firstStage)` render below.

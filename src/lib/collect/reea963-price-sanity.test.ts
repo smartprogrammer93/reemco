@@ -15,7 +15,7 @@ import {
   medianOf,
   sanityOutlierRatio,
   type SanityInputHit,
-} from "@/lib/collect/price-sanity";
+} from "@/lib/ingest/price-sanity";
 
 type TestHit = SanityInputHit & { title: string; inStock: boolean };
 

@@ -1,4 +1,4 @@
-import type { CollectJob } from "@/lib/collect/types";
+import type { CollectJob } from "@/lib/ingest/types";
 
 /**
  * Real progress derivation from W1 collection-job states (REEA-84 plan AC2,

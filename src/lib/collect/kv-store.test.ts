@@ -12,7 +12,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { CollectJob } from "@/lib/collect/types";
+import type { CollectJob } from "@/lib/ingest/types";
 
 const cacheDir = mkdtempSync(join(tmpdir(), "reemco-kv-test-"));
 process.env.COLLECT_CACHE_DIR = cacheDir;

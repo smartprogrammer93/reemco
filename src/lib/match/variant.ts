@@ -29,8 +29,8 @@
  * field); nothing is catalog data. `variantAxesConflict` can only REFUSE a
  * join, never create one.
  */
-import { canonicalFields, canonicalTokens, isColourToken, modelNumbersAgree } from "@/lib/collect/canonical-product";
-import { deviceCategoryOf } from "@/lib/collect/category-guard";
+import { canonicalFields, canonicalTokens, isColourToken, modelNumbersAgree } from "@/lib/ingest/canonical-product";
+import { deviceCategoryOf } from "@/lib/ingest/category-guard";
 import { parseSizePack } from "@/lib/catalog/pack";
 import { matchableTitle } from "@/lib/match/normalize";
 

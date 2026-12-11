@@ -39,7 +39,7 @@ import {
   groupHitsAll,
   type SearchHit,
 } from "@/lib/collect/live-search";
-import { listingIdentity, productSlugFor } from "@/lib/collect/canonical-product";
+import { listingIdentity, productSlugFor } from "@/lib/ingest/canonical-product";
 import {
   diskCollectedQueries,
   readLatestSeenSnapshots,

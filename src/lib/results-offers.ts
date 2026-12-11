@@ -16,7 +16,7 @@
  * rows the shopper sees. No fetch, no bundled catalogue, no client work.
  */
 import type { CountryCode } from "@/lib/country";
-import { dedupVariantKey, gradeBadgeLabel } from "@/lib/collect/canonical-product";
+import { dedupVariantKey, gradeBadgeLabel } from "@/lib/ingest/canonical-product";
 import { formatKWD } from "@/lib/format";
 import {
   cheapestCrossMarketOffer,

@@ -232,7 +232,7 @@ export function CatalogPdp({
   ];
   const jsonLd = buildProductStructuredData({
     product: base.structuredProduct,
-    offers: base.structuredProduct.offers as unknown as import("@/lib/collect/types").LiveOffer[],
+    offers: base.structuredProduct.offers as unknown as import("@/lib/ingest/types").LiveOffer[],
     locale,
     country: "KW",
     nowMs,

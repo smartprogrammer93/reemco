@@ -25,7 +25,7 @@ const {
   inflightCollectionCount,
   resetCollectionInflightForTests,
 } = await import("@/lib/collect/inflight");
-const { INFLIGHT_STALE_MS } = await import("@/lib/collect/types");
+const { INFLIGHT_STALE_MS } = await import("@/lib/ingest/types");
 
 const okHtml = '<script type="application/ld+json">{"price":"11.5"}</script>';
 

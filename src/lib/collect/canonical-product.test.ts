@@ -11,7 +11,7 @@
  * table, no precomputed merged-product row.
  */
 import { describe, expect, it } from "vitest";
-import { canonicalKey, canonicalFields, compatibleFields, listingLabel } from "@/lib/collect/canonical-product";
+import { canonicalKey, canonicalFields, compatibleFields, listingLabel } from "@/lib/ingest/canonical-product";
 import { groupHits, type SearchHit } from "@/lib/collect/live-search";
 
 const A4_TITLES = [

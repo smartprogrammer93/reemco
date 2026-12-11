@@ -47,7 +47,7 @@ import {
   sameListingIdentity,
   storageFromListingUrl,
   type ListingIdentity,
-} from "@/lib/collect/canonical-product";
+} from "@/lib/ingest/canonical-product";
 import type { NormalizedProduct, SeenRange } from "@/types/product";
 
 /** Rolling observation window for the confidence line. */

@@ -9,7 +9,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { foldLaneChipsByRetailer } from "@/lib/lane-chips";
-import type { RetailerSubtask } from "@/lib/collect/types";
+import type { RetailerSubtask } from "@/lib/ingest/types";
 
 function sub(overrides: Partial<RetailerSubtask>): RetailerSubtask {
   return {

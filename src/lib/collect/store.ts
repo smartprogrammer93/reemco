@@ -20,8 +20,8 @@
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { CollectJob } from "@/lib/collect/types";
-import { CACHE_TTL_MS, isFreshCompleted } from "@/lib/collect/types";
+import type { CollectJob } from "@/lib/ingest/types";
+import { CACHE_TTL_MS, isFreshCompleted } from "@/lib/ingest/types";
 import { getSharedKv, type SharedKv } from "@/lib/collect/kv";
 
 /**

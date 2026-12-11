@@ -31,7 +31,7 @@ import type { CountryCode } from "@/lib/country";
 import { countryForCurrency } from "@/lib/country";
 import { toKwdFactor } from "@/lib/format";
 import type { OfferSanity, SanityReason } from "@/types/product";
-import { normalizedListingUrlOf } from "@/lib/collect/types";
+import { normalizedListingUrlOf } from "@/lib/ingest/types";
 
 /** FR-1.5 — cohorts smaller than this skip the outlier check (median noise). */
 export const SANITY_MIN_COHORT = 5;

@@ -43,7 +43,7 @@
  */
 import type { CountryCode } from "@/lib/country";
 import { offerMarket } from "@/lib/market";
-import { normalizedListingUrlOf } from "@/lib/collect/types";
+import { normalizedListingUrlOf } from "@/lib/ingest/types";
 // REEA-1178 — the ONE sanity predicate, dependency-free so lib/market.ts can
 // read it too (headline eligibility) without an import cycle.
 import {

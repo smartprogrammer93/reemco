@@ -1,7 +1,7 @@
 /**
  * REEA-1646 (R5 honesty, I3) — the price-plausibility guardrail.
  *
- * The shipped cohort sanity pass (REEA-963, lib/collect/price-sanity.ts) flags
+ * The shipped cohort sanity pass (REEA-963, lib/ingest/price-sanity.ts) flags
  * an offer only when it is 15× off the QUERY-cohort median (and the renderer
  * treats ratio < 0.1 as a possible mismatch). A query cohort is not one
  * product: `samsung galaxy` collected a Xcite "Samsung A57 … 512GB" listing at
@@ -57,9 +57,9 @@ import {
   mergeCompatible,
   storageFromListingUrl,
   type CanonicalFields,
-} from "@/lib/collect/canonical-product";
-import { normalizedListingUrlOf } from "@/lib/collect/types";
-import { medianOf } from "@/lib/collect/price-sanity";
+} from "@/lib/ingest/canonical-product";
+import { normalizedListingUrlOf } from "@/lib/ingest/types";
+import { medianOf } from "@/lib/ingest/price-sanity";
 import { COLLECT_CACHE_DIR } from "@/lib/collect/store";
 
 /**

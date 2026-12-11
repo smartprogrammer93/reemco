@@ -16,7 +16,7 @@ import {
   canonicalFields,
   consumableMergeCompatible,
   sameSkuCompatible,
-} from "@/lib/collect/canonical-product";
+} from "@/lib/ingest/canonical-product";
 import { joinBlock } from "@/lib/match/join-guard";
 import { variantAxesConflict, variantAxesOf } from "@/lib/match/variant";
 import { titleProductClasses } from "@/lib/scope-gate";

@@ -38,7 +38,7 @@
  * `nowMs` guard.
  */
 import type { CountryCode } from "@/lib/country";
-import { normalizedListingUrlOf } from "@/lib/collect/types";
+import { normalizedListingUrlOf } from "@/lib/ingest/types";
 import {
   cheapestCrossMarketOffer,
   headlineOfferFor,

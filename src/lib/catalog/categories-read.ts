@@ -13,7 +13,7 @@
  * the listing and 35.4 s for the 15-category counts.
  */
 import { boundedSet } from "@/lib/bounded-cache";
-import { canonicalFields } from "@/lib/collect/canonical-product";
+import { canonicalFields } from "@/lib/ingest/canonical-product";
 import { groupColourVariants } from "@/lib/catalog/colour-variants";
 import type { CatalogDb } from "@/lib/catalog/db";
 import { CRAWL_SHELF_TTL_MS } from "@/lib/crawl-shelf";

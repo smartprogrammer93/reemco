@@ -35,7 +35,7 @@ import { join } from "node:path";
 import type { CountryCode } from "@/lib/country";
 import { COLLECT_CACHE_DIR } from "@/lib/collect/store";
 import { getSharedKv } from "@/lib/collect/kv";
-import { listingIdentity, type ListingIdentity } from "@/lib/collect/canonical-product";
+import { listingIdentity, type ListingIdentity } from "@/lib/ingest/canonical-product";
 import { SEEN_WINDOW_MS, type SeenRow } from "@/lib/seen-range";
 import type { SearchHit } from "@/lib/collect/live-search";
 

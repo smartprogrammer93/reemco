@@ -5,7 +5,7 @@
  */
 import "./test-cache-dir";
 import { describe, expect, it, vi } from "vitest";
-import { PER_RETAILER_TIMEOUT_MS } from "@/lib/collect/types";
+import { PER_RETAILER_TIMEOUT_MS } from "@/lib/ingest/types";
 import { COVERAGE_ORDER } from "@/lib/collect/coverage";
 
 /**
@@ -103,7 +103,7 @@ import {
   canonicalKey,
   compatibleFields,
   gradeBadgeLabel,
-} from "@/lib/collect/canonical-product";
+} from "@/lib/ingest/canonical-product";
 import { isAccessoryTitle, partitionForQuery } from "@/lib/relevance";
 import { bestBadgeIndex } from "@/lib/stock";
 import { toKwdNumeric } from "@/lib/format";

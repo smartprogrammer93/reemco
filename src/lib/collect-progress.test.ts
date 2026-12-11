@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isJobSettled, jobProgress } from "@/lib/collect-progress";
-import type { CollectJob, RetailerSubtask } from "@/lib/collect/types";
+import type { CollectJob, RetailerSubtask } from "@/lib/ingest/types";
 
 function job(subtasks: RetailerSubtask[], status: CollectJob["status"] = "collecting"): CollectJob {
   return {

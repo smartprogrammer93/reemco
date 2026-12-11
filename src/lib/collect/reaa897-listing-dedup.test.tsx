@@ -37,7 +37,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { SearchHit } from "@/lib/collect/live-search";
 import { groupHits } from "@/lib/collect/live-search";
-import { normalizedListingUrlOf } from "@/lib/collect/types";
+import { normalizedListingUrlOf } from "@/lib/ingest/types";
 import { PulseOfferCascade } from "@/components/CollectionPulse";
 import type { NormalizedProduct } from "@/types/product";
 

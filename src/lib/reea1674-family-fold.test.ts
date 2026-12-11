@@ -18,7 +18,7 @@ import {
   consumableFamilyIdentity,
   consumableMergeCompatible,
   isConsumableTitle,
-} from "@/lib/collect/canonical-product";
+} from "@/lib/ingest/canonical-product";
 import { groupHits, groupHitsAll, type SearchHit } from "@/lib/collect/live-search";
 import { comparisonMerchantCount } from "@/lib/offer-integrity";
 

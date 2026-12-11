@@ -20,7 +20,7 @@
  * `Date.now()` inside the view: the caller passes the one server clock read
  * (`nowMs`) so SSR and hydration can never disagree.
  */
-import { canonicalFields } from "@/lib/collect/canonical-product";
+import { canonicalFields } from "@/lib/ingest/canonical-product";
 import { displayCardTitle } from "@/lib/display-title";
 import { effectiveKwdOfOffer } from "@/lib/price-composition";
 import { proxiedImageSrc } from "@/lib/image-proxy";

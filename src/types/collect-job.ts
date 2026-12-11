@@ -12,6 +12,6 @@ export type {
   LiveOffer,
   RetailerSubtask,
   SubtaskStatus,
-} from "@/lib/collect/types";
-export { CACHE_TTL_MS, collectedAgoLabel, OVERALL_BUDGET_MS, PER_RETAILER_TIMEOUT_MS } from "@/lib/collect/types";
+} from "@/lib/ingest/types";
+export { CACHE_TTL_MS, collectedAgoLabel, OVERALL_BUDGET_MS, PER_RETAILER_TIMEOUT_MS } from "@/lib/ingest/types";
 export { isJobSettled, jobProgress } from "@/lib/collect-progress";

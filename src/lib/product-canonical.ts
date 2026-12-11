@@ -17,7 +17,7 @@ import {
   canonicalFields,
   compatibleFields,
   type CanonicalFields,
-} from "@/lib/collect/canonical-product";
+} from "@/lib/ingest/canonical-product";
 import type { NormalizedProduct } from "@/types/product";
 
 function catalogIdForFields(fields: CanonicalFields): string | null {

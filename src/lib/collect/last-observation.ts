@@ -35,7 +35,7 @@
  * when the page would paint a row), so the advertised URL and the served page
  * cannot disagree about whether there is something to show.
  */
-import type { LiveOffer } from "@/lib/collect/types";
+import type { LiveOffer } from "@/lib/ingest/types";
 import { findLastCompleted } from "@/lib/collect/store";
 import {
   exactModelIdentityProduct,

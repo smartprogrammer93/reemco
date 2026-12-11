@@ -17,7 +17,7 @@ import {
   canonicalKey,
   mergeCompatible,
   modelIdentityConflict,
-} from "@/lib/collect/canonical-product";
+} from "@/lib/ingest/canonical-product";
 import { groupHits, type SearchHit } from "@/lib/collect/live-search";
 
 const EUREKA = "Samsung Refrigerator SBS 650L 23 C.F RS80F64GDTKW Inox";

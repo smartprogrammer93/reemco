@@ -14,7 +14,7 @@
  * when every listing it owns failed). Pure and client-safe: no React, no I/O,
  * no clock.
  */
-import type { RetailerSubtask } from "@/lib/collect/types";
+import type { RetailerSubtask } from "@/lib/ingest/types";
 
 export interface LaneChip {
   /** The retailer name exactly as the served subtasks spell it. */

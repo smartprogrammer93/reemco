@@ -27,7 +27,7 @@
  */
 import "./test-cache-dir";
 import { describe, expect, it, vi } from "vitest";
-import { PER_RETAILER_TIMEOUT_MS } from "@/lib/collect/types";
+import { PER_RETAILER_TIMEOUT_MS } from "@/lib/ingest/types";
 import { scrapeOffer } from "@/lib/collect/scraper";
 import { collectLiveResultsStaged } from "@/lib/collect/live-search";
 
@@ -86,7 +86,7 @@ describe("REEA-866 Sultan Center shared lane budget", () => {
   it("keeps no per-lane exception: SC hosts ride the shared per-retailer budget", async () => {
     // The retired symbols must stay retired — the shared budget is the only
     // ceiling on every lane again (adapter symmetry, REEA-866).
-    const types = await import("@/lib/collect/types");
+    const types = await import("@/lib/ingest/types");
     expect("SC_LANE_TIMEOUT_MS" in types).toBe(false);
     const scraper = await import("@/lib/collect/scraper");
     expect("laneCeilingFor" in scraper).toBe(false);

@@ -15,7 +15,7 @@ import {
   exactModelOnlyOutsideMarket,
   isExactModelQuery,
 } from "@/lib/shelf-honesty";
-import type { LiveOffer } from "@/lib/collect/types";
+import type { LiveOffer } from "@/lib/ingest/types";
 import type { NormalizedProduct, PriceOffer } from "@/types/product";
 
 /**

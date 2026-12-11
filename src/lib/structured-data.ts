@@ -18,7 +18,7 @@
  * second fetch, no client work — the script tag is rendered by a server
  * component (components/ResultsStructuredData.tsx).
  */
-import type { LiveOffer } from "@/lib/collect/types";
+import type { LiveOffer } from "@/lib/ingest/types";
 import type { CountryCode } from "@/lib/country";
 import { fill, getStrings, type Locale } from "@/lib/i18n";
 import { proxiedImageSrc } from "@/lib/image-proxy";

@@ -17,12 +17,12 @@ import {
   canonicalFields,
   sameSkuCompatible,
   type CanonicalFields,
-} from "@/lib/collect/canonical-product";
+} from "@/lib/ingest/canonical-product";
 import {
   categoryGuardAllows,
   consumableCategoriesOf,
   deviceCategoryOf,
-} from "@/lib/collect/category-guard";
+} from "@/lib/ingest/category-guard";
 import { matchableTitle } from "./normalize";
 import {
   axesEvidence,

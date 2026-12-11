@@ -23,7 +23,7 @@
 import { Suspense, useEffect, useRef, useState, use } from "react";
 import LocaleLink from "@/components/LocaleLink";
 import { useCollection, type CollectionPhase } from "@/lib/collect/useCollection";
-import type { CollectJob, LiveOffer } from "@/lib/collect/types";
+import type { CollectJob, LiveOffer } from "@/lib/ingest/types";
 import type { CountryCode } from "@/lib/country";
 import {
   HOME_MARKET,

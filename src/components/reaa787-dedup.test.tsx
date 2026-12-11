@@ -17,7 +17,7 @@
  * geometry) ride in results-loading.test.ts and ResultsClient.test.tsx.
  */
 import ProductResultCard, { foldAlternativeRows, foldRetailerRows } from "@/components/ProductResultCard";
-import { dedupVariantKey } from "@/lib/collect/canonical-product";
+import { dedupVariantKey } from "@/lib/ingest/canonical-product";
 import type { NormalizedProduct, PriceOffer, ProductAlternative } from "@/types/product";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
