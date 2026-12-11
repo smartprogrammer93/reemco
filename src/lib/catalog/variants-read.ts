@@ -139,25 +139,13 @@ export async function readFamilyVariantRows(
   );
   const row = current.rows[0];
   if (!row) return [];
-  if (row.family_id) {
-    const { rows } = await db.query<CandidateRow>(
-      `select p.id, p.slug, coalesce(p.display_title, p.title_en) as title_en,
-              p.accessory, p.bundle, p.category_id, p.axes,
-              coalesce(s.lowest_total_at > now() - interval '48 hours', false) as has_offer
-         from products p
-         left join product_stats s on s.product_id = p.id
-        where p.status = 'active'
-          and (p.id = $1::uuid or p.family_id = $1::uuid)
-        order by p.id
-        limit $2`,
-      [row.family_id, CANDIDATE_LIMIT],
-    );
-    const sameModel = rows.filter((candidate) => sameProduct(row, candidate, productId));
-    return pickVariants(row, sameModel, bounded);
-  }
+  // The matcher's `family_id` roots are fragmented: one model can have several
+  // heads, and a colour row with a head does not point at the rows that kept
+  // null. Read the head's children AND the normalised family key, so a Silver
+  // page sees the Orange and Blue rows the results card grouped with it.
   const { rows } = await db.query<CandidateRow>(
     `with current as (
-       select id, ${familyNormSql("family_key")} as family_norm
+       select id, family_id, ${familyNormSql("family_key")} as family_norm
          from products
         where id = $1::uuid
      )
@@ -171,6 +159,8 @@ export async function readFamilyVariantRows(
         and (
           p.id = c.id
           or p.family_id = c.id
+          or (c.family_id is not null and p.family_id = c.family_id)
+          or (c.family_id is not null and p.id = c.family_id)
           or (c.family_norm <> '' and ${familyNormSql("p.family_key")} = c.family_norm)
         )
       order by p.id
