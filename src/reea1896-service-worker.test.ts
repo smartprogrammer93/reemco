@@ -63,4 +63,15 @@ describe("service worker cache versioning", () => {
     expect(sw).toContain('url.pathname.startsWith("/api/")');
     expect(sw).toContain("/offline");
   });
+
+  it("never swaps a live worker and holds its own cache writes open", () => {
+    // A deploy that activates a new worker while a page streams through the old
+    // one cancels the body (Firefox: React #412 "Connection closed").
+    expect(sw).not.toContain("self.skipWaiting()");
+    expect(sw).not.toContain("self.clients.claim()");
+    // cache.put reads the whole body; it must run under waitUntil so the worker
+    // stays alive for it, without delaying the page that is being served.
+    expect(sw).toContain("event.waitUntil(keepPage(");
+    expect(sw).toContain("event.respondWith(pageFromNetwork(request, url, event))");
+  });
 });

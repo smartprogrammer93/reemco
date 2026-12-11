@@ -23,15 +23,14 @@ export default function ServiceWorkerRegister() {
       navigator.serviceWorker
         .register("/sw.js", { scope: "/" })
         .then(() => navigator.serviceWorker.ready)
-        .then(() => {
-          const prime = () => {
-            navigator.serviceWorker.controller?.postMessage({ type: "prime", url: window.location.href });
-          };
-          if (navigator.serviceWorker.controller) {
-            prime();
-            return;
-          }
-          navigator.serviceWorker.addEventListener("controllerchange", prime, { once: true });
+        .then((registration) => {
+          // The worker never calls clients.claim(), so a first install does not
+          // fire controllerchange during this page's lifetime. Message the
+          // active worker directly instead: a page does not have to be
+          // controlled to message it, and without this the first results page
+          // of a visit would never be kept for offline.
+          const worker = navigator.serviceWorker.controller ?? registration.active;
+          worker?.postMessage({ type: "prime", url: window.location.href });
         })
         .catch(() => undefined);
     };
