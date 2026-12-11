@@ -188,6 +188,11 @@ describe("source path extraction", () => {
       ["Feeric Santa Claus Costume for Men, Traditional, 3 Piece", "home-centre", "costumes", "toys-games"],
       ["Rubies Frozen 2 Elsa Costume", "boutiqaat", "costumes-dress-up", "toys-games"],
       ["Faber-Castell Textliner 1546 Highlighter Chisel Tip", "jarir-kw", "office-supplies", "stationery-books"],
+      // A title that says gaming stays gaming; the plain mouse/keyboard above
+      // is the accessory.
+      ["Corsair K68 RGB Mechanical Gaming Keyboard (CHERRY MX Red Switch) - Black", "blink", "gaming-keyboard", "gaming"],
+      ["Razer Basilisk V3 35K Fully Customizable Ergonomic Wired RGB Gaming Mouse - Black", "blink", "gaming-mouse", "gaming"],
+      ["Glorious GMP 2 Edgeless Cloth Gaming Mouse Pad 3XL - Black", null, null, "gaming"],
     ];
     for (const [title, retailer, path, expected] of cases) {
       const result = enrich({ title, retailerSlug: retailer, retailerName: retailer, sourceCategory: path, brandField: null, gtin: null });

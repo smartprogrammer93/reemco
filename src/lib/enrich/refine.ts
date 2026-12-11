@@ -39,7 +39,7 @@ const ELECTRONICS: readonly RefineRule[] = [
   rule("laptops", /\b(laptops?|macbooks?|chromebooks?|desktop computers?|all in one pcs?|imacs?|mac mini|mac studio)\b|لابتوب/i, /\b(notebook paper|backpacks?|webcams?|laptop memory|cables?|hubs?|headsets?|headphones?|earbuds?|earphones?)\b/i),
   rule("phones", /\b(iphones?|smartphones?|phones?|mobile phones?|galaxy (?:s|a|z|m|note|fold|flip|buds)\d*|redmi|pixel|honor|oppo|vivo|realme|oneplus|nokia|infinix|tecno)\b|هاتف|جوال|ايفون|آيفون/i, /\b(earbuds?|earphones?|headphones?|airpods?|watch(?:es)?|smartwatch(?:es)?)\b/i),
   rule("tv", /\b(televisions?|smart\s?tvs?|tvs?|projectors?)\b|تلفاز|تلفزيون/i),
-  rule("gaming", /\b(playstation|ps[45]|xbox|nintendo|console|controllers?|gamepads?|gaming monitors?|case fans?|cpu coolers?|pc fans?|(?:case|pc|cooling|rgb|\d{2,3}\s?mm)\s?fans?)\b|بلايستيشن|قيمنق/i, /\b(gaming chair|gaming desk|cables?)\b/i),
+  rule("gaming", /\b(gaming|playstation|ps[45]|xbox|nintendo|console|controllers?|gamepads?|gaming monitors?|case fans?|cpu coolers?|pc fans?|(?:case|pc|cooling|rgb|\d{2,3}\s?mm)\s?fans?)\b|بلايستيشن|قيمنق/i, /\b(gaming chair|gaming desk|cables?)\b/i),
   rule("headphones", /\b(headphones?|earbuds?|earphones?|airpods?|headsets?|soundcore|neckband)\b|سماع(?:ة|ات)/i, /\b(speakers?|sound ?bars?)\b/i),
   rule("audio", /\b(speakers?|sound\s?bars?|loudspeakers?|microphones?|mics?|home audio|hi fi|hifi)\b|مكبر|صوتيات/i),
   rule("watches", /\b(watch(?:es)?|smartwatch(?:es)?|smart ?bands?|wearables?)\b|ساعة/i, /\b(watch bands?|watch straps?|bands? for|straps? for)\b/i),

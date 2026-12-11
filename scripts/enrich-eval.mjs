@@ -51,7 +51,8 @@ function usage() {
   enrich-eval run [--snapshot DIR] [--out FILE] [--limit N]
   enrich-eval diff --base <git-ref> [--out review.md]
   enrich-eval diff <a.jsonl.gz> <b.jsonl.gz> [--out review.md]
-  enrich-eval score <decisions.jsonl.gz> [--corpus FILE]`);
+  enrich-eval score <decisions.jsonl.gz> [--corpus FILE]
+  enrich-eval gate --base <git-ref> [--snapshot DIR] [--corpus FILE]`);
 }
 
 function args(argv) {
@@ -347,11 +348,8 @@ function runBase(ref, flags) {
   }
 }
 
-/** Score a decisions file against the judged corpus. */
-async function score(flags, rest) {
-  const decisionsFile = rest[0];
-  if (!decisionsFile) throw new Error("score: pass a decisions file");
-  const corpusFile = flags.corpus ?? CORPUS;
+/** Evaluate a decisions file against the judged corpus. */
+async function evaluate(decisionsFile, corpusFile) {
   if (!existsSync(corpusFile)) throw new Error(`score: corpus missing at ${corpusFile}`);
   const corpus = readFileSync(corpusFile, "utf8")
     .split("\n")
@@ -361,6 +359,7 @@ async function score(flags, rest) {
   for await (const decision of decisions(decisionsFile)) decided.set(decision.id, decision);
 
   const regressions = [];
+  const correctIds = new Set();
   const byDepartment = new Map();
   let correct = 0;
   let judged = 0;
@@ -375,8 +374,12 @@ async function score(flags, rest) {
     const got = placement(decision);
     const expected = `${row.department}/${row.category ?? "other"}`;
     const hit = got === expected;
-    if (hit) correct += 1;
-    else regressions.push({ id: row.id, title: row.title, expected, got, rule: decision.rule, note: row.note ?? "" });
+    if (hit) {
+      correct += 1;
+      correctIds.add(row.id);
+    } else {
+      regressions.push({ id: row.id, title: row.title, expected, got, rule: decision.rule, note: row.note ?? "" });
+    }
     let bucket = byDepartment.get(row.department);
     if (!bucket) {
       bucket = { judged: 0, correct: 0 };
@@ -385,18 +388,63 @@ async function score(flags, rest) {
     bucket.judged += 1;
     if (hit) bucket.correct += 1;
   }
+  return { correct, judged, missing, regressions, correctIds, byDepartment };
+}
 
-  console.log(`score: ${correct}/${judged} correct (${judged ? ((100 * correct) / judged).toFixed(1) : "0.0"}%)`);
-  console.log(`basis: the judged corpus at ${path.relative(process.cwd(), corpusFile)} (${corpus.length} judged products, ${missing} not in this decisions file)`);
+function reportScore(label, result, corpusFile) {
+  console.log(`${label}: ${result.correct}/${result.judged} correct (${result.judged ? ((100 * result.correct) / result.judged).toFixed(1) : "0.0"}%)`);
+  console.log(`basis: the judged corpus at ${path.relative(process.cwd(), corpusFile)} (${result.judged + result.missing} judged products, ${result.missing} not in this decisions file)`);
   console.log(`\nper department:`);
-  for (const [department, bucket] of [...byDepartment.entries()].sort((a, b) => b[1].judged - a[1].judged)) {
+  for (const [department, bucket] of [...result.byDepartment.entries()].sort((a, b) => b[1].judged - a[1].judged)) {
     console.log(`  ${department.padEnd(22)} ${bucket.correct}/${bucket.judged} (${((100 * bucket.correct) / bucket.judged).toFixed(1)}%)`);
   }
-  console.log(`\nregressions (${regressions.length}):`);
-  for (const regression of regressions) {
+  console.log(`\nregressions (${result.regressions.length}):`);
+  for (const regression of result.regressions) {
     console.log(`  ${regression.title} — expected ${regression.expected}, got ${regression.got} (${regression.rule})${regression.note ? ` — ${regression.note}` : ""}`);
   }
-  return { correct, judged, regressions };
+}
+
+/** Score a decisions file against the judged corpus. */
+async function score(flags, rest) {
+  const decisionsFile = rest[0];
+  if (!decisionsFile) throw new Error("score: pass a decisions file");
+  const corpusFile = flags.corpus ?? CORPUS;
+  const result = await evaluate(decisionsFile, corpusFile);
+  reportScore("score", result, corpusFile);
+  return result;
+}
+
+/** The rules-change gate: run the base and the current rules over the fixture,
+ *  score both, and fail when a judged row that was correct at the base is
+ *  wrong now (or the decisions file no longer covers the corpus). */
+async function gate(flags) {
+  if (!flags.base) throw new Error("gate: pass --base <ref>");
+  const corpusFile = flags.corpus ?? CORPUS;
+  const snapshot = flags.snapshot ?? DEFAULT_SNAPSHOT;
+  const baseFile = runBase(flags.base, { ...flags, snapshot });
+  const current = await run({
+    ...flags,
+    snapshot,
+    out: path.join(os.tmpdir(), `decisions-gate-${process.pid}.jsonl.gz`),
+  });
+  const base = await evaluate(baseFile, corpusFile);
+  const now = await evaluate(current.out, corpusFile);
+  reportScore(`base ${flags.base}`, base, corpusFile);
+  reportScore("current", now, corpusFile);
+  const lost = [...base.correctIds].filter((id) => !now.correctIds.has(id));
+  if (lost.length > 0 || now.judged < base.judged) {
+    console.error(
+      `gate: FAILED — ${lost.length} judged row(s) correct at the base are wrong now` +
+        (now.judged < base.judged ? `, and coverage fell from ${base.judged} to ${now.judged}` : ""),
+    );
+    for (const regression of now.regressions.filter((entry) => lost.includes(entry.id))) {
+      console.error(`  ${regression.title} — expected ${regression.expected}, got ${regression.got} (${regression.rule})`);
+    }
+    process.exitCode = 1;
+    return { base, current: now, lost };
+  }
+  console.log(`gate: PASSED — ${now.correct}/${now.judged} correct; every judged row correct at the base is still correct`);
+  return { base, current: now, lost };
 }
 
 async function main() {
@@ -405,6 +453,7 @@ async function main() {
   if (flags.help || !command) return usage();
   if (command === "run") return run(flags);
   if (command === "score") return score(flags, rest.slice(1));
+  if (command === "gate") return gate(flags);
   if (command === "diff") {
     if (flags.base) {
       const baseFile = runBase(flags.base, flags);

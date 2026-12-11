@@ -216,6 +216,15 @@ jobs:
               [ "$CODE" -eq 1 ] || { echo "::error::worker exited $CODE, expected 1 (DATABASE_URL is not set)"; exit 1; }
               grep -q "DATABASE_URL is not set" "$OUT" || { echo "::error::worker did not reach the DATABASE_URL fatal — the import graph did not link under Node"; exit 1; }
               echo "worker import graph linked under Node type stripping"
+          # Every rules change is scored before it can land: the current rules
+          # run over the committed catalog fixture, are scored against the
+          # judged corpus, and are compared with the base commit. Any judged
+          # row that was correct at the base and is wrong now fails the gate.
+          - name: enrich-eval gate
+            run: |
+              set -euo pipefail
+              git fetch --no-tags --depth=50 origin main
+              node --experimental-strip-types --import ./scripts/ts-alias.mjs scripts/enrich-eval.mjs gate --base origin/main --snapshot "$GITHUB_WORKSPACE/scripts/fixtures/enrich-eval"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
