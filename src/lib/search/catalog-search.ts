@@ -26,6 +26,7 @@
  * invented and nothing is fetched on the request path.
  */
 import type { CatalogDb } from "@/lib/catalog/db";
+import { groupColourVariants } from "@/lib/catalog/colour-variants";
 import { readDepartmentStoreProductCount } from "@/lib/catalog/departments-read";
 import { kwd3ToFils } from "@/lib/catalog/kwd";
 import { validatedDrops, type ValidatedDrop } from "@/lib/catalog/validated-price";
@@ -133,7 +134,15 @@ export interface CatalogSearchProduct {
   /** The department the catalog category derives to ("other" when unplaced). */
   department: string;
   familyId: string | null;
+  /** The matcher's family key (`apple|iphone17 pro`), a family hint. */
+  familyKey: string | null;
+  /** The structured variant axes the catalog resolved (storage, colour, ...). */
+  axes: Record<string, string | boolean>;
   popularity: number;
+  /** Colours this card groups (a model + storage differing only by colour),
+   *  set on the card the shelf paints; absent when the card is one colour. */
+  colourCount?: number;
+  colourOptions?: string[];
   /** Structured attributes the source published (storage, colour, size). */
   specs: Record<string, string>;
   imageUrl: string | null;
@@ -618,6 +627,51 @@ async function enrichServed(
   }
 }
 
+/**
+ * Collapse the colour rows of one model + storage into the one card a shopper
+ * treats as the product. The lead is the cheapest colour (the card's price and
+ * the page it opens); the card ranks where its best-matching member ranked, so
+ * the cheapest colour can no longer be buried below a pricier one.
+ *
+ * Runs before the class guard, the sort and the cap, so the served count, the
+ * page boundary and the department chips describe one population.
+ */
+function groupColourCards(
+  products: readonly CatalogSearchProduct[],
+): CatalogSearchProduct[] {
+  const rows = products.map((product) => ({
+    id: product.id,
+    titleEn: product.titleEn,
+    familyKey: product.familyKey,
+    axes: product.axes,
+    categorySlug: product.categorySlug,
+    department: product.department,
+    price: Number(product.lowestTotalKwd),
+    product,
+  }));
+  return groupColourVariants(rows).map((group) => {
+    const members = group.members.map((row) => row.product);
+    const lead = group.lead.product;
+    const best = members.reduce((a, b) => (b.relevance > a.relevance ? b : a), members[0]);
+    return {
+      ...lead,
+      relevance: Math.max(...members.map((member) => member.relevance)),
+      namedProductRank: Math.max(...members.map((member) => member.namedProductRank)),
+      headNounRank: Math.max(...members.map((member) => member.headNounRank)),
+      departmentRank: Math.max(...members.map((member) => member.departmentRank)),
+      categoryRank: Math.max(...members.map((member) => member.categoryRank)),
+      popularity: Math.max(...members.map((member) => member.popularity)),
+      exactModel: members.some((member) => member.exactModel),
+      brandMatch: members.some((member) => member.brandMatch),
+      identityHit: members.some((member) => member.identityHit),
+      matchReason: best.matchReason,
+      ...(group.colours.length > 1
+        ? { colourCount: group.colours.length, colourOptions: group.colours }
+        : {}),
+    };
+  });
+}
+
 /** Rank one candidate set into the served cards. */
 async function rankAttempt(
   db: CatalogDb,
@@ -731,6 +785,8 @@ async function rankAttempt(
       categorySlug: row.category_slug,
       department: departmentOf(row.category_slug),
       familyId: row.family_id,
+      familyKey: row.family_key,
+      axes: row.axes ?? {},
       popularity: asNumber(row.popularity),
       specs: row.attributes ?? {},
       // Filled in for the served slice only (see enrichServed).
@@ -765,7 +821,8 @@ async function rankAttempt(
 
   const served = clock.runSync("rank", () => {
     const constrained = applyConstraints(products, attempt.query.constraints);
-    const guarded = applyClassGuard(attempt.query, constrained.products);
+    const grouped = groupColourCards(constrained.products);
+    const guarded = applyClassGuard(attempt.query, grouped);
     // A store shelf, the browse shelf and a category listing read as a
     // catalogue: most-viewed first. A comparison interleaves its two sides;
     // every other intent ranks by query match.

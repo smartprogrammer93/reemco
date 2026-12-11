@@ -334,6 +334,14 @@ export interface NormalizedProduct {
    *  so a card's pack/unit-price read uses the retailer's own statement. */
   specs?: Record<string, string>;
   /**
+   * REEA-1913 — a card that groups one model + storage across its colours.
+   * `variantCount` is the number of colours the card stands for; the card
+   * paints the cheapest colour and opens that colour's page. Absent when the
+   * row is one colour (or a live row that never folded).
+   */
+  variantCount?: number;
+  colourOptions?: string[];
+  /**
    * REEA-1430 — the query intent the serve-time classifier resolved for this
    * card's query. Payload-carried so the renderer, the EN and the AR page read
    * ONE server decision instead of each guessing client-side.

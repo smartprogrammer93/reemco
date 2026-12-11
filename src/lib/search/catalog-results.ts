@@ -68,6 +68,10 @@ function normalizedOf(product: CatalogSearchProduct): NormalizedProduct {
     ...(product.categorySlug ? { categorySlug: product.categorySlug } : {}),
     ...(product.department ? { department: product.department } : {}),
     ...(Object.keys(product.specs).length > 0 ? { specs: product.specs } : {}),
+    // REEA-1913 — the colour group this card stands for. The card paints the
+    // cheapest colour and the picker on its page switches the rest.
+    ...(product.colourCount !== undefined ? { variantCount: product.colourCount } : {}),
+    ...(product.colourOptions !== undefined ? { colourOptions: product.colourOptions } : {}),
     // Every row came from a Kuwait retailer with a fresh in-stock offer.
     marketTier: "in_market",
     // The card quotes every store that carries this product, in stock or

@@ -77,4 +77,40 @@ describe("family variant rows", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0].id).toBe(row.rows[0].id);
   });
+
+  it("finds siblings through family_key when family_id is null, and keeps the model guard", async () => {
+    for (const [externalId, title] of [
+      ["ip-blue", "Apple iPhone 17 Pro 256GB Deep Blue"],
+      ["ip-silver", "Apple iPhone 17 Pro 256GB Silver"],
+      ["fit4", "Huawei Fit 4 Smart Watch Purple"],
+    ] as const) {
+      await store(
+        catalog,
+        catalog.blinkId,
+        rawItem({
+          externalId,
+          sourceUrl: `https://blink.com.kw/products/${externalId}`,
+          title,
+          attributes: {},
+          identities: [{ kind: "mpn", value: externalId.toUpperCase(), scope: "global" }],
+        }),
+      );
+    }
+    // The matcher's bad family key spans the iPhone rows and the Fit 4; the
+    // rows carry no family_id, so only the title's model tokens can separate.
+    await catalog.db.query(
+      "update products set family_id = null, family_key = 'apple|iphone17 pro' where title_en like 'Apple iPhone 17 Pro%' or title_en like 'Huawei Fit 4%'",
+    );
+    const rows = await catalog.db.query<{ id: string; title_en: string }>(
+      "select id, title_en from products where title_en in ('Apple iPhone 17 Pro 256GB Deep Blue','Apple iPhone 17 Pro 256GB Silver','Huawei Fit 4 Smart Watch Purple')",
+    );
+    const blue = rows.rows.find((row) => row.title_en.endsWith("Deep Blue"))!;
+    const silver = rows.rows.find((row) => row.title_en.endsWith("Silver"))!;
+    const fit4 = rows.rows.find((row) => row.title_en.startsWith("Huawei"))!;
+    const variants = await readFamilyVariantRows(catalog.db, blue.id);
+    const ids = variants.map((row) => row.id);
+    expect(ids).toContain(blue.id);
+    expect(ids).toContain(silver.id);
+    expect(ids).not.toContain(fit4.id);
+  });
 });

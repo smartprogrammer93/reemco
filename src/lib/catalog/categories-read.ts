@@ -14,6 +14,7 @@
  */
 import { boundedSet } from "@/lib/bounded-cache";
 import { canonicalFields } from "@/lib/collect/canonical-product";
+import { groupColourVariants } from "@/lib/catalog/colour-variants";
 import type { CatalogDb } from "@/lib/catalog/db";
 import { CRAWL_SHELF_TTL_MS } from "@/lib/crawl-shelf";
 import { validatedDrops } from "@/lib/catalog/validated-price";
@@ -52,6 +53,13 @@ export interface CategoryProduct {
   deliveryToday: boolean;
   /** The validated was-price, when our own price_history observed one. */
   wasPriceKwd: string | null;
+  /** Family identity hints the colour fold reads (REEA-1913). */
+  familyId?: string | null;
+  familyKey?: string | null;
+  axes?: Record<string, string | boolean> | null;
+  /** Set on the one card a colour group paints: how many colours it carries. */
+  variantCount?: number;
+  colourOptions?: string[];
 }
 
 /** The fields a category page's filters, sorts and facet counts read. Built
@@ -65,6 +73,8 @@ export interface CategoryFilterRow {
   price: number;
   storage?: string;
   color?: string;
+  /** Every colour the one card groups (REEA-1913), when it groups colours. */
+  colorOptions?: string[];
   /** Lowercased store names, and their display labels. */
   stores: string[];
   storeLabels: string[];
@@ -180,6 +190,7 @@ export function filterRowOf(product: CategoryProduct): CategoryFilterRow {
     price: Number.isFinite(price) && price > 0 ? price : 0,
     ...(fields.storage ? { storage: fields.storage } : {}),
     ...(fields.color ? { color: fields.color } : {}),
+    ...(product.colourOptions ? { colorOptions: product.colourOptions } : {}),
     stores: (product.stores ?? []).map((name) => name.trim().toLowerCase()),
     storeLabels: product.stores ?? [],
     official: product.official === true,
@@ -251,13 +262,17 @@ async function loadCategory(
     title_en: string;
     title_ar: string | null;
     brand: string | null;
+    family_id: string | null;
+    family_key: string | null;
+    axes: Record<string, string | boolean> | null;
     store_count: number;
     offer_count: number;
     lowest_total_kwd: string;
   }>(
     `with ranked as (
        select p.id, p.slug, coalesce(p.display_title, p.title_en) as title_en, p.title_ar, p.brand,
-              p.accessory, p.popularity, s.store_count, s.fresh_offer_count, s.lowest_total_kwd
+              p.accessory, p.popularity, p.family_id, p.family_key, p.axes,
+              s.store_count, s.fresh_offer_count, s.lowest_total_kwd
          from product_stats s
          join products p on p.id = s.product_id
         where s.category_id = (select id from categories where slug = $2)
@@ -266,6 +281,7 @@ async function loadCategory(
         order by p.accessory asc, s.store_count desc, p.popularity desc, p.title_en asc
      )
      select ranked.id, ranked.slug, ranked.title_en, ranked.title_ar, ranked.brand,
+            ranked.family_id, ranked.family_key, ranked.axes,
             ranked.store_count, ranked.fresh_offer_count as offer_count,
             ranked.lowest_total_kwd::numeric(12,3)::text as lowest_total_kwd
        from ranked
@@ -364,17 +380,40 @@ async function loadCategory(
       // Filled by lib/category/paint.ts for the cards the page paints.
       imageUrl: null,
       categorySlug: category.slug,
+      familyId: row.family_id,
+      familyKey: row.family_key,
+      axes: row.axes,
       stores: fact?.stores ?? [],
       official: fact?.official === true,
       deliveryToday: fact?.delivery_today === true,
       wasPriceKwd: wasByProduct.get(row.id) ?? null,
     };
   });
+  // One card per model + storage across its colours, BEFORE the view filters,
+  // sorts or paginates: the header count, the pages and the facet counts then
+  // describe the cards a shopper actually sees. The lead is the cheapest
+  // colour, so the card states that price and opens that colour's page.
+  const grouped = groupColourVariants(
+    served.map((product) => ({
+      id: product.id,
+      titleEn: product.titleEn,
+      familyKey: product.familyKey,
+      axes: product.axes,
+      categorySlug: product.categorySlug,
+      price: Number(product.lowestTotalKwd),
+      product,
+    })),
+  ).map((group) => ({
+    ...group.lead.product,
+    ...(group.colours.length > 1
+      ? { variantCount: group.colours.length, colourOptions: group.colours }
+      : {}),
+  }));
   return {
     category: categoryOf(category),
-    products: served,
-    filterRows: served.map(filterRowOf),
-    total: category.total,
+    products: grouped,
+    filterRows: grouped.map(filterRowOf),
+    total: grouped.length,
     catalogUpdatedAt: category.updated_at
       ? category.updated_at instanceof Date
         ? category.updated_at.toISOString()

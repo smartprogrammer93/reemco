@@ -23,6 +23,7 @@
  */
 import { boundedSet } from "@/lib/bounded-cache";
 import type { CatalogDb } from "@/lib/catalog/db";
+import { groupColourVariants } from "@/lib/catalog/colour-variants";
 import type { CategoryFilterRow, CategoryProduct } from "@/lib/catalog/categories-read";
 export type { CategoryProduct } from "@/lib/catalog/categories-read";
 import { filterRowOf } from "@/lib/catalog/categories-read";
@@ -171,6 +172,9 @@ async function loadStore(db: CatalogDb, slug: string, options: StoreOptions): Pr
     title_en: string;
     title_ar: string | null;
     brand: string | null;
+    family_id: string | null;
+    family_key: string | null;
+    axes: Record<string, string | boolean> | null;
     store_count: number;
     offer_count: number;
     has_official: boolean;
@@ -191,6 +195,7 @@ async function loadStore(db: CatalogDb, slug: string, options: StoreOptions): Pr
                  o.fetched_at desc
      )
      select p.id, p.slug, coalesce(p.display_title, p.title_en) as title_en, p.title_ar, p.brand,
+            p.family_id, p.family_key, p.axes,
             coalesce(s.store_count, 0)::int as store_count,
             coalesce(s.fresh_offer_count, 0)::int as offer_count,
             coalesce(s.has_official, false) as has_official,
@@ -215,7 +220,7 @@ async function loadStore(db: CatalogDb, slug: string, options: StoreOptions): Pr
 
   // Only rows the facts read could price: a stats row can outlive its
   // sellable offer, and the store page must not paint a card without one.
-  const products: CategoryProduct[] = rows.rows.map((row) => {
+  const served: CategoryProduct[] = rows.rows.map((row) => {
     return {
       id: row.id,
       slug: row.slug,
@@ -229,12 +234,35 @@ async function loadStore(db: CatalogDb, slug: string, options: StoreOptions): Pr
       // Filled by lib/category/paint.ts for the cards the page paints.
       imageUrl: null,
       categorySlug: row.category_slug ?? "",
+      familyId: row.family_id,
+      familyKey: row.family_key,
+      axes: row.axes,
       stores: [],
       official: row.has_official === true,
       deliveryToday: row.delivery_today === true,
       wasPriceKwd: wasByProduct.get(row.id) ?? null,
     };
   });
+
+  // One card per model + storage across its colours, BEFORE the view filters,
+  // sorts or paginates. The lead is the store's cheapest colour, so the card
+  // states the store's own price and opens that colour's page.
+  const products = groupColourVariants(
+    served.map((product) => ({
+      id: product.id,
+      titleEn: product.titleEn,
+      familyKey: product.familyKey,
+      axes: product.axes,
+      categorySlug: product.categorySlug,
+      price: Number(product.lowestTotalKwd),
+      product,
+    })),
+  ).map((group) => ({
+    ...group.lead.product,
+    ...(group.colours.length > 1
+      ? { variantCount: group.colours.length, colourOptions: group.colours }
+      : {}),
+  }));
 
   const updated = summary.rows[0]?.updated_at;
   const profile: StoreProfile = {
