@@ -585,6 +585,36 @@ describe("brand normalisation", () => {
       resolveProductBrand({ title: "Atacand 8 mg 28 tablets", brandField: "Essentials" }),
     ).toEqual({ brand: "Atacand", source: "title" });
   });
+
+  it("rejects a consignment or services field and takes the title's lead brand", () => {
+    expect(isSellerBrand("Al Nahar Plus (Consignment)")).toBe(true);
+    expect(isSellerBrand("B2B Services")).toBe(true);
+    expect(isSellerBrand("Royal International-Credit")).toBe(true);
+    expect(
+      resolveProductBrand({
+        title: "Momax 1-Power S.Pass 5000mAh Qi2 Magnetic Wireless Battery Pack",
+        brandField: "Al Nahar Plus (Consignment)",
+      }),
+    ).toEqual({ brand: "Momax", source: "title" });
+    expect(
+      resolveProductBrand({
+        title: "PanzerGlass® Fender Camera Protector - iPhone 18 Pro Max",
+        brandField: "SMART INFOCOMM (Consignment )",
+      }),
+    ).toEqual({ brand: "PanzerGlass", source: "title" });
+    expect(
+      resolveProductBrand({
+        title: "Naturehike Cloud Up 2 Tent",
+        brandField: "Ningbo Naturehike Import & Export Co., Ltd.",
+      }),
+    ).toEqual({ brand: "Naturehike", source: "title" });
+    expect(
+      resolveProductBrand({
+        title: "Premium Outdoor Foldable Chair",
+        brandField: "Brands Hub (Consignment )",
+      }),
+    ).toEqual({ brand: null, source: "none" });
+  });
 });
 
 describe("beauty and household title classes", () => {
