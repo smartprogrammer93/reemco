@@ -59,6 +59,7 @@ export function ProductCard({
   fallbackSrc,
   variantCount,
   variantLabel,
+  variantChip,
   priority = false,
   outOfStock = false,
   official = false,
@@ -88,6 +89,10 @@ export function ProductCard({
   fallbackSrc: string;
   variantCount?: number;
   variantLabel?: string;
+  /** The colour/device variant this card is, when its cleaned title would
+   *  otherwise match a sibling card in the same grid. Rendered as a chip on
+   *  the image plate so it stays visible under the two-line title clamp. */
+  variantChip?: string;
   /** Above-the-fold grid cards load eagerly so the first paint is not held
    *  behind lazy image scheduling. */
   priority?: boolean;
@@ -211,9 +216,21 @@ export function ProductCard({
               {"\u2009%"}
             </span>
           )}
-          {variantCount !== undefined && variantCount > 1 && (
-            <span className="absolute bottom-2 start-2 rounded-sm bg-surface/90 px-1.5 py-0.5 text-[10px] font-semibold text-ink-muted">
-              {variantLabel ?? variantCountLabel(variantCount, locale)}
+          {(variantChip || (variantCount !== undefined && variantCount > 1)) && (
+            <span className="absolute bottom-2 start-2 flex max-w-[calc(100%-16px)] flex-col items-start gap-1">
+              {variantChip ? (
+                <span
+                  dir="auto"
+                  className="rounded-sm bg-surface/90 px-1.5 py-0.5 text-[10px] font-semibold leading-tight text-ink-muted"
+                >
+                  <bdi>{variantChip}</bdi>
+                </span>
+              ) : null}
+              {variantCount !== undefined && variantCount > 1 && (
+                <span className="rounded-sm bg-surface/90 px-1.5 py-0.5 text-[10px] font-semibold text-ink-muted">
+                  {variantLabel ?? variantCountLabel(variantCount, locale)}
+                </span>
+              )}
             </span>
           )}
         </div>

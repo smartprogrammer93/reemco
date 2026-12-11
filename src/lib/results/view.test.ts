@@ -718,3 +718,83 @@ describe("count and list from one population", () => {
     expect(resultsCountLine(view)).not.toContain("16");
   });
 });
+
+/**
+ * Five Greenland Pro MS colour/device rows have no catalog family, so the
+ * cleaned title keeps only the model head and the grid painted five cards that
+ * looked identical. The view now derives a variant token from each row's own
+ * title and shows it in the title and on the card chip.
+ */
+describe("a catalog answer never paints two indistinguishable titles", () => {
+  const greenland = {
+    catalog: true,
+    products: [
+      product({
+        productId: "greenland-clear-17-pro",
+        title: "dbramante1928 Greenland Pro MS - iPhone 18 Pro/iPhone 17 Pro - Clear",
+        brand: "Dbramante1928",
+        offers: [offer("Xcite", 6.9)],
+      }),
+      product({
+        productId: "greenland-clear-17-pro-code",
+        title: "dbramante1928 Greenland Pro MS - iPhone 18 Pro/iPhone 17 Pro - Clear GP63CL006747",
+        brand: "Dbramante1928",
+        offers: [offer("Xcite", 6.9)],
+      }),
+      product({
+        productId: "greenland-glacier-17-pro-max",
+        title:
+          "dbramante1928 Greenland Pro MS - iPhone 18 Pro Max/iPhone 17 Pro Max - Glacier GP69PLBU6769",
+        brand: "Dbramante1928",
+        offers: [offer("Xcite", 6.9)],
+      }),
+      product({
+        productId: "greenland-clear-17-pro-max",
+        title:
+          "dbramante1928 Greenland Pro MS - iPhone 18 Pro Max/iPhone 17 Pro Max - Clear GP69CL006749",
+        brand: "Dbramante1928",
+        offers: [offer("Xcite", 6.9)],
+      }),
+      product({
+        productId: "greenland-night-black-17-pro-max",
+        title:
+          "dbramante1928 Greenland Pro MS - iPhone 18 Pro Max/iPhone 17 Pro Max - Night Black GP69NIBL6745",
+        brand: "Dbramante1928",
+        offers: [offer("Xcite", 6.9)],
+      }),
+    ],
+  };
+
+  it("gives each of the five Greenland rows a unique visible title and variant chip", () => {
+    const view = buildResultsView(greenland, { ...params, query: "iphone 17 pro" }, "en", NOW);
+    expect(view.cards).toHaveLength(5);
+    const titles = view.cards.map((card) => card.title);
+    expect(new Set(titles).size).toBe(5);
+    for (const card of view.cards) {
+      expect(card.variantChip).toBeTruthy();
+      expect(card.title).toContain(card.variantChip as string);
+    }
+  });
+
+  it("leaves a unique title and its card unchanged", () => {
+    const view = buildResultsView(
+      {
+        catalog: true,
+        products: [
+          product({
+            productId: "phone",
+            title: "Apple iPhone 17 Pro 256 GB",
+            brand: "Apple",
+            offers: [offer("Xcite", 319.9)],
+          }),
+        ],
+      },
+      { ...params, query: "iphone 17 pro" },
+      "en",
+      NOW,
+    );
+    expect(view.cards[0]?.title).toBe("Apple iPhone 17 Pro 256 GB");
+    expect(view.cards[0]?.variantChip).toBeUndefined();
+  });
+});
+
