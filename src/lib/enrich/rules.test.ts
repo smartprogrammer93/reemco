@@ -260,7 +260,7 @@ describe("measured sample classes", () => {
     expect(categoryFromTitle("Philips Nano Protect Comfort Air Filter (FY2422/30)")).toBe("appliances");
     expect(categoryFromTitle("Metod High cab f fridge/freezer w 3 doors")).toBe("home");
     expect(categoryFromTitle("Port Yosemite Eco Xl laptop Backpack, 15.6 inch")).toBe("bags");
-    expect(categoryFromTitle("12000 Mah Car Jumper with LCD Display & Torch")).toBe("home");
+    expect(categoryFromTitle("12000 Mah Car Jumper with LCD Display & Torch")).toBe("electronics-accessories");
     expect(categoryFromTitle("Cleenwood Rechargeable Zoom Light 4000 mah")).toBe("home");
     expect(categoryFromTitle("Caterpillar Polarized Men's Sunglass Square")).toBe("watches-jewellery");
     expect(categoryFromTitle("Jld Wooden Detangling Hair Brush - Brown")).toBe("hair");
