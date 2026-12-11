@@ -25,7 +25,7 @@ import {
   consumableBrandOf,
   consumableFamilyIdentity,
   consumableIdentityWords,
-  consumableMergeCompatible,
+  consumableCatalogJoin,
   isColourToken,
   isConsumableTitle,
 } from "@/lib/ingest/canonical-product";
@@ -412,7 +412,7 @@ export async function mergeTitleTwins(
           // A grocery has no model line: the brand anchor, the pack size and
           // the identity words are the whole rule (the same one the resolver
           // applies), so the device SKU rule does not run here.
-          if (!consumableMergeCompatible(list[i].title_en, list[j].title_en)) continue;
+          if (!consumableCatalogJoin(list[i].title_en, list[j].title_en)) continue;
           // The subset rule the shelf family fold uses lets an "Argan Coconut
           // Hair Oil" onto a plain "Coconut Hair Oil". The catalog needs the
           // exact identity words: same brand, same pack, same product.
