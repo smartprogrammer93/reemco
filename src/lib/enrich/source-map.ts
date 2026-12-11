@@ -766,6 +766,8 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   },
   lulu: {
     "health monitors": "medical-devices",
+    "facial skin bath care": "broad",
+    "tv accessories": "broad",
     "pen pencil": "stationery-books",
     "feminine care": "broad",
     "personal care": "broad",
@@ -780,6 +782,7 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "rice cooker": "kitchen-appliances",
   },
   boutiqaat: {
+    "scarves": "fashion-women",
     "tripods": "cameras",
     "sports bras": "fashion-women",
     "espadrilles": "shoes",
@@ -860,6 +863,8 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "peripherals w g": "broad",
   },
   xcite: {
+    "robotics": "broad",
+    "for men": "broad",
     "smart coffee tables recliner chair": "furniture",
     "thermometer": "medical-devices",
     "gardening camping": "home",
@@ -942,6 +947,7 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "small appliances": "broad",
   },
   blink: {
+    "electric gokart": "sports",
     "wall light": "lighting",
     "office supplies": "broad",
     "accessories chairs gaming zone": "furniture",
