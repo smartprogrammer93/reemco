@@ -1,0 +1,217 @@
+{
+ "products": [
+  {
+   "id": 10265364594935,
+   "title": "Nexcare Aqua Waterproof Assorted Bandages (588-30D) 30 Pieces",
+   "handle": "nexcare-aqua-waterproof-assorted-30-pieces-588-30d",
+   "body_html": "Nexcare Aqua Clear Waterproof Bandages provide reliable protection for minor cuts, scrapes, and abrasions while helping keep wounds clean and covered. The transparent waterproof film creates a protective barrier against water, dirt, and germs, making the bandages ideal for everyday activities such as hand washing, showering, and outdoor use. The breathable design allows air to circulate while maintaining protection, helping keep the skin comfortable. Their clear and discreet appearance blends naturally with the skin for a less noticeable look, while the flexible material moves with the body for enhanced comfort and wearability. The absorbent wound pad protects the injured area without sticking to the wound, making removal gentler. Dermatologically tested and designed for secure adhesion, Nexcare Aqua Clear bandages offer dependable wound protection throughout the day.",
+   "published_at": "2026-12-05T17:59:12+03:00",
+   "created_at": "2026-12-05T17:59:11+03:00",
+   "updated_at": "2026-12-12T03:00:42+03:00",
+   "vendor": "Nexcare",
+   "product_type": "Plaster",
+   "tags": [],
+   "variants": [
+    {
+     "id": 52368424403191,
+     "title": "Default Title",
+     "option1": "Default Title",
+     "option2": null,
+     "option3": null,
+     "sku": "20040",
+     "requires_shipping": true,
+     "taxable": true,
+     "featured_image": null,
+     "available": true,
+     "price": "2.150",
+     "grams": 0,
+     "compare_at_price": null,
+     "position": 1,
+     "product_id": 10265364594935,
+     "created_at": "2026-12-05T17:59:11+03:00",
+     "updated_at": "2026-12-12T03:00:42+03:00"
+    }
+   ],
+   "images": [
+    {
+     "id": 64986162200823,
+     "created_at": "2026-12-05T19:19:47+03:00",
+     "position": 1,
+     "updated_at": "2026-12-05T19:19:48+03:00",
+     "product_id": 10265364594935,
+     "variant_ids": [],
+     "src": "https://cdn.shopify.com/s/files/1/0885/5112/9335/files/100902351_63c6a74c86b4e1cb4_64386.webp?v=1796487588",
+     "width": 1500,
+     "height": 1500
+    }
+   ],
+   "options": [
+    {
+     "name": "Title",
+     "position": 1,
+     "values": [
+      "Default Title"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 10252775424247,
+   "title": "Carbosan Gel 5 Gm",
+   "handle": "carbosan-gel-5-gm",
+   "body_html": "<p>Carbosan Gel 5g is a topical oral gel designed to help treat painful mouth and lip ulcers. It contains carbenoxolone sodium, an ingredient that helps increase the production of the protective mucus layer inside the mouth. This protective layer helps shield the oral lining and reduce irritation caused by ulcers. The gel helps relieve the pain and discomfort associated with mouth and lip sores. It also supports the healing process of affected areas and helps restore comfort while eating and speaking. Its gel texture makes it easy to apply directly to the affected area. The product comes in a convenient 5g tube for easy use and storage. It is intended for adults and children over 3 years of age, and medical advice should be sought if symptoms do not improve within 2 weeks.Please Note that product description, color, ingredients, package and other information maybe different from the original pack kindly check the product for more accurate details.</p>\n<p> </p>",
+   "published_at": "2026-11-30T16:36:00+03:00",
+   "created_at": "2026-11-30T16:35:58+03:00",
+   "updated_at": "2026-12-12T03:00:42+03:00",
+   "vendor": "Rowa Wagner",
+   "product_type": "Gel",
+   "tags": [],
+   "variants": [
+    {
+     "id": 52310045360375,
+     "title": "Default Title",
+     "option1": "Default Title",
+     "option2": null,
+     "option3": null,
+     "sku": "11367",
+     "requires_shipping": true,
+     "taxable": true,
+     "featured_image": null,
+     "available": true,
+     "price": "0.580",
+     "grams": 0,
+     "compare_at_price": null,
+     "position": 1,
+     "product_id": 10252775424247,
+     "created_at": "2026-11-30T16:35:58+03:00",
+     "updated_at": "2026-12-12T03:00:42+03:00"
+    }
+   ],
+   "images": [
+    {
+     "id": 64898633892087,
+     "created_at": "2026-11-30T16:36:33+03:00",
+     "position": 1,
+     "updated_at": "2026-11-30T16:36:34+03:00",
+     "product_id": 10252775424247,
+     "variant_ids": [],
+     "src": "https://cdn.shopify.com/s/files/1/0885/5112/9335/files/11336-CARBOSANGEL5GMFrontSide.webp?v=1796045794",
+     "width": 1080,
+     "height": 1080
+    }
+   ],
+   "options": [
+    {
+     "name": "Title",
+     "position": 1,
+     "values": [
+      "Default Title"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 9821693051127,
+   "title": "Losart 50Mg 30 Tablets",
+   "handle": "losart-50mg-30-tablets",
+   "body_html": "<p>Losart contains losartan potassium, an angiotensin II receptor blocker (ARB) that relaxes blood vessels, lowering blood pressure and improving blood flow. It's commonly used to treat hypertension, reduce stroke risk in certain patients, and manage diabetic nephropathy in type 2 diabetes .Please Note that product description, color, ingredients, package and other information maybe different from the original pack kindly check the product for more accurate details.</p>\n<p> </p>",
+   "published_at": "2026-11-29T13:06:38+03:00",
+   "created_at": "2025-10-31T07:59:21+03:00",
+   "updated_at": "2026-12-12T03:00:42+03:00",
+   "vendor": "Npi Pharma",
+   "product_type": "Tablet",
+   "tags": [
+    "Cardiac & Hypertension Medications",
+    "Chronic Medications",
+    "Medicine"
+   ],
+   "variants": [
+    {
+     "id": 50207417499895,
+     "title": "Default Title",
+     "option1": "Default Title",
+     "option2": null,
+     "option3": null,
+     "sku": "40377",
+     "requires_shipping": true,
+     "taxable": true,
+     "featured_image": null,
+     "available": true,
+     "price": "2.570",
+     "grams": 0,
+     "compare_at_price": null,
+     "position": 1,
+     "product_id": 9821693051127,
+     "created_at": "2025-10-31T07:59:21+03:00",
+     "updated_at": "2026-12-12T03:00:42+03:00"
+    }
+   ],
+   "images": [
+    {
+     "id": 62271882658039,
+     "created_at": "2026-02-14T21:05:06+03:00",
+     "position": 1,
+     "updated_at": "2026-02-14T21:05:10+03:00",
+     "product_id": 9821693051127,
+     "variant_ids": [],
+     "src": "https://cdn.shopify.com/s/files/1/0885/5112/9335/files/40377.jpg?v=1771092310",
+     "width": 2500,
+     "height": 2500
+    },
+    {
+     "id": 62271882526967,
+     "created_at": "2026-02-14T21:05:06+03:00",
+     "position": 2,
+     "updated_at": "2026-02-14T21:05:10+03:00",
+     "product_id": 9821693051127,
+     "variant_ids": [],
+     "src": "https://cdn.shopify.com/s/files/1/0885/5112/9335/files/40377-1.jpg?v=1771092310",
+     "width": 2500,
+     "height": 2500
+    },
+    {
+     "id": 62271882559735,
+     "created_at": "2026-02-14T21:05:06+03:00",
+     "position": 3,
+     "updated_at": "2026-02-14T21:05:10+03:00",
+     "product_id": 9821693051127,
+     "variant_ids": [],
+     "src": "https://cdn.shopify.com/s/files/1/0885/5112/9335/files/40377-2.jpg?v=1771092310",
+     "width": 2500,
+     "height": 2500
+    },
+    {
+     "id": 62271882592503,
+     "created_at": "2026-02-14T21:05:06+03:00",
+     "position": 4,
+     "updated_at": "2026-02-14T21:05:10+03:00",
+     "product_id": 9821693051127,
+     "variant_ids": [],
+     "src": "https://cdn.shopify.com/s/files/1/0885/5112/9335/files/40377-4.jpg?v=1771092310",
+     "width": 2500,
+     "height": 2500
+    },
+    {
+     "id": 62271882625271,
+     "created_at": "2026-02-14T21:05:06+03:00",
+     "position": 5,
+     "updated_at": "2026-02-14T21:05:10+03:00",
+     "product_id": 9821693051127,
+     "variant_ids": [],
+     "src": "https://cdn.shopify.com/s/files/1/0885/5112/9335/files/40377-5.jpg?v=1771092310",
+     "width": 2500,
+     "height": 2500
+    }
+   ],
+   "options": [
+    {
+     "name": "Title",
+     "position": 1,
+     "values": [
+      "Default Title"
+     ]
+    }
+   ]
+  }
+ ]
+}

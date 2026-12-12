@@ -14,12 +14,16 @@
  * storefront Algolia index) and Chicbom (a Kuwait beauty Shopify storefront
  * carrying the Huda Beauty line) are the Kuwait storefronts this wave can read
  * politely; the rest are documented blocks in docs/retailers.md. R3.3 adds
- * Sephora Kuwait, the stc device shop and the Zain device shop.
+ * Sephora Kuwait, the stc device shop and the Zain device shop. The pharmacy
+ * gap adds Oscar (a Shopify pharmacy), Al-Mutawa Pharmacies (a Magento pharmacy
+ * behind the Kuwait egress) and Yiaco Med Shop (a WooCommerce medical-equipment
+ * storefront), so Pharmacy & health has three rule-qualified stores.
  */
 import type { RetailerSource } from "@/lib/retailers/types";
 import { aceHardwareSource } from "@/lib/retailers/ace-hardware/source";
 import { aiviSource } from "@/lib/retailers/aivi/source";
 import { alphaStoreSource } from "@/lib/retailers/alpha-store/source";
+import { almutawaSource } from "@/lib/retailers/almutawa/source";
 import { astoreSource } from "@/lib/retailers/astore/source";
 import { bestSource } from "@/lib/retailers/best/source";
 import { bathBodyWorksSource } from "@/lib/retailers/bath-body-works/source";
@@ -35,6 +39,7 @@ import { nestSource } from "@/lib/retailers/nest/source";
 import { nextStoreSource } from "@/lib/retailers/next-store/source";
 import { noonKuwaitSource } from "@/lib/retailers/noon-kw/source";
 import { ooredooSource } from "@/lib/retailers/ooredoo/source";
+import { oscarSource } from "@/lib/retailers/oscar/source";
 import { quadraSource } from "@/lib/retailers/quadra/source";
 import { sephoraKuwaitSource } from "@/lib/retailers/sephora-kw/source";
 import { stcKuwaitSource } from "@/lib/retailers/stc-kw/source";
@@ -44,6 +49,7 @@ import { taw9eelSource } from "@/lib/retailers/taw9eel/source";
 import { ubuyKuwaitSource } from "@/lib/retailers/ubuy-kw/source";
 import { wibiSource } from "@/lib/retailers/wibi/source";
 import { xciteSource } from "@/lib/retailers/xcite/source";
+import { yiacoMedShopSource } from "@/lib/retailers/yiaco-medshop/source";
 import { zainKuwaitSource } from "@/lib/retailers/zain-kw/source";
 import { zayoomSource } from "@/lib/retailers/zayoom/source";
 
@@ -51,6 +57,7 @@ export const RETAILER_SOURCES: Record<string, RetailerSource> = {
   [aceHardwareSource.slug]: aceHardwareSource,
   [aiviSource.slug]: aiviSource,
   [alphaStoreSource.slug]: alphaStoreSource,
+  [almutawaSource.slug]: almutawaSource,
   [astoreSource.slug]: astoreSource,
   [bathBodyWorksSource.slug]: bathBodyWorksSource,
   [bestSource.slug]: bestSource,
@@ -66,6 +73,7 @@ export const RETAILER_SOURCES: Record<string, RetailerSource> = {
   [nextStoreSource.slug]: nextStoreSource,
   [noonKuwaitSource.slug]: noonKuwaitSource,
   [ooredooSource.slug]: ooredooSource,
+  [oscarSource.slug]: oscarSource,
   [quadraSource.slug]: quadraSource,
   [sephoraKuwaitSource.slug]: sephoraKuwaitSource,
   [stcKuwaitSource.slug]: stcKuwaitSource,
@@ -75,6 +83,7 @@ export const RETAILER_SOURCES: Record<string, RetailerSource> = {
   [ubuyKuwaitSource.slug]: ubuyKuwaitSource,
   [wibiSource.slug]: wibiSource,
   [xciteSource.slug]: xciteSource,
+  [yiacoMedShopSource.slug]: yiacoMedShopSource,
   [zainKuwaitSource.slug]: zainKuwaitSource,
   [zayoomSource.slug]: zayoomSource,
 };

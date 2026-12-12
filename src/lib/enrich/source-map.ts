@@ -670,6 +670,48 @@ const STORE_MAPS: Readonly<Record<string, StoreMap>> = {
     ],
     defaultSlug: "grocery",
   },
+
+  // Oscar (Royal Pharmacy online) publishes a Shopify `product_type` (a dosage
+  // form such as Tablet, Capsule, Plaster or Gel), not an aisle. The clear
+  // pharmacy forms map to their pharmacy-health child; the rest fall to the
+  // store's pharmacy default, where a title class (Beauty, Grocery, Fashion)
+  // can still move an item to its real department.
+  oscar: {
+    rules: [
+      rule("vitamins-supplements", /\b(vitamins?|supplements?|multivitamins?|minerals?|omega|fish oil|gummies?)\b/),
+      rule("medicine", /\b(tablets?|capsules?|softgels?|syrups?|suspension|lozenges?|oral strips?|sachets?|oral drops?|injections?|vials?|ampoules?|suppositor(?:y|ies))\b/),
+      rule("medical-devices", /\b(plasters?|bandages?|gauze|swabs?|patches?|gel packs?|hot cold packs?|hot or cold packs?|mobility aids?|medical devices?|thermometers?|gloves?|masks?|orthopaedic|orthopedic|braces?|supports?|cushions?)\b/),
+      rule("mother-baby", /\b(milk powder|formula|diapers?|nappies?|baby|feeding|pacifiers?|teethers?|bottles?)\b/),
+    ],
+    defaultSlug: "pharmacy",
+  },
+
+  // Al-Mutawa Pharmacies publishes a Magento category path. The top-level
+  // aisle is the store's own tree; sale/brands/recommendations/catalog are
+  // mixed buckets, so the title decides there. Unmapped leaves fall to the
+  // store's pharmacy default.
+  almutawa: {
+    rules: [
+      rule("vitamins-supplements", /\b(vitamins?|supplements?|multivitamins?|minerals?|omega|fish oil)\b/),
+      rule("medicine", /\b(medications?|medicines?|tablets?|capsules?|syrups?)\b/),
+      rule("mother-baby", /\b(mom baby|mommy care|baby|kids health|baby feeding|baby changetime|bathing care)\b/),
+      rule("medical-devices", /\b(medical equipment|health monitors|diagnostics?|thermometers?|bp devices?)\b/),
+      rule("personal-care", /\b(personal care|body care|foot care|feminine care|dental care)\b/),
+      rule("skincare", /\b(skin care|moisturizers?|cleansers?|sun care|serums?|hand body)\b/),
+      rule("beauty", /\b(beauty care|beauty)\b/),
+      rule("pharmacy", /\b(home health care|first aid|travel health|family planning|hajj|health care)\b/),
+    ],
+    buckets: [bucket("sale|brands ?2?|recommendations|catalog|excluded from promotion")],
+    defaultSlug: "pharmacy",
+  },
+
+  // Yiaco Med Shop's whole tree is medical equipment (wheelchairs, orthopaedic
+  // supports, BP monitors, home care), so every leaf is a medical device.
+  "yiaco-medshop": {
+    rules: [],
+    defaultSlug: "medical-devices",
+    strongDefault: true,
+  },
 };
 
 /** Words a slugified path is split on, so `washing-machine` reads as two words

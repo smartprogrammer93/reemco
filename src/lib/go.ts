@@ -55,6 +55,9 @@ const RETAILER_DOMAINS: Readonly<Record<string, readonly string[]>> = {
   "Home Centre": ["homecentre.com"],
   "IKEA Kuwait": ["ikea.com"],
   Taw9eel: ["taw9eel.com"],
+  Oscar: ["oscarintkw.com"],
+  "Al-Mutawa Pharmacies": ["almutawaph.com.kw"],
+  "Yiaco Med Shop": ["yiacomedshop.com"],
   "Ubuy Kuwait": ["ubuy.com.kw"],
   // AIVI's Kuwait index publishes its product links on the 6thstreet.com storefront.
   AIVI: ["6thstreet.com", "aivi.com"],

@@ -1,0 +1,235 @@
+[
+ {
+  "id": 14366,
+  "name": "Lightweight Aluminium Wheelchair &#8211; Latina",
+  "slug": "lightweight-aluminium-wheelchair-latina",
+  "parent": 0,
+  "type": "simple",
+  "variation": "",
+  "permalink": "https://yiacomedshop.com/product/lightweight-aluminium-wheelchair-latina/",
+  "sku": "HCOTS027",
+  "short_description": "<ul>\n<li>Seat width 50 cm.</li>\n<li>Triple cross bar design.</li>\n<li>Weight capacity 125 kg.</li>\n<li>Wheelchair weight 12.8 kg.</li>\n</ul>",
+  "description": "<p>Experience exceptional mobility and everyday independence with the Lightweight Aluminium Wheelchair &#8211; Latina. Reliable comfort and durability with 50 cm seat width providing space and ease to use.</p>\n<p>Whether for home care, medical facilities, or daily outings in Kuwait, the Latina lightweight aluminium wheelchairs combines sturdy structural integrity with effortless maneuverability. Trust in premium home care solutions built to last. Order online today with fast, reliable delivery straight to your doorstep across Kuwait.</p>\n<p><a href=\"https://yiacomedshop.com\"><strong>Click to view more products.</strong></a></p>\n<p><a href=\"https://www.instagram.com/yiaco_med_shop/\"><strong>Follow us on Instagram and Never Miss an Offer.</strong></a></p>",
+  "on_sale": false,
+  "prices": {
+   "price": "130000",
+   "regular_price": "130000",
+   "sale_price": "130000",
+   "price_range": null,
+   "currency_code": "KWD",
+   "currency_symbol": "KWD",
+   "currency_minor_unit": 3,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "",
+   "currency_suffix": " KWD"
+  },
+  "price_html": "<span class=\"woocommerce-Price-amount amount\">130.000&nbsp;<span class=\"woocommerce-Price-currencySymbol\" dir=\"auto\">KWD</span></span>",
+  "average_rating": "0",
+  "review_count": 0,
+  "images": [
+   {
+    "id": 14367,
+    "src": "https://yiacomedshop.com/wp-content/uploads/Light-Weight-LATINA-50-Aluminium-Standard-Wheelchair-HCOTS027-orthos.webp",
+    "thumbnail": "https://yiacomedshop.com/wp-content/uploads/Light-Weight-LATINA-50-Aluminium-Standard-Wheelchair-HCOTS027-orthos-310x310.webp",
+    "srcset": "",
+    "sizes": "(max-width: 600px) 100vw, 600px",
+    "thumbnail_srcset": "",
+    "thumbnail_sizes": "(max-width: 310px) 100vw, 310px",
+    "name": "light weight aluminium wheelchair",
+    "alt": "light weight aluminium wheelchair"
+   }
+  ],
+  "categories": [],
+  "tags": [
+   {
+    "id": 801,
+    "name": "Orthos",
+    "slug": "orthos",
+    "link": "https://yiacomedshop.com/product-tag/orthos/"
+   },
+   {
+    "id": 762,
+    "name": "Standard Wheelchair",
+    "slug": "standard-wheelchair",
+    "link": "https://yiacomedshop.com/product-tag/standard-wheelchair/"
+   }
+  ],
+  "brands": [],
+  "attributes": [],
+  "variations": [],
+  "grouped_products": [],
+  "has_options": false,
+  "is_purchasable": true,
+  "is_in_stock": true,
+  "is_on_backorder": false,
+  "low_stock_remaining": null,
+  "stock_availability": {
+   "text": "In stock",
+   "class": "in-stock"
+  },
+  "sold_individually": false,
+  "weight": "",
+  "dimensions": {
+   "length": "",
+   "width": "",
+   "height": ""
+  },
+  "formatted_weight": "N/A",
+  "formatted_dimensions": "N/A",
+  "add_to_cart": {
+   "text": "Add to cart",
+   "description": "Add to cart: &ldquo;Lightweight Aluminium Wheelchair &#8211; Latina&rdquo;",
+   "url": "/wp-json/wc/store/v1/products?per_page=2&#38;add-to-cart=14366",
+   "single_text": "Add to cart",
+   "minimum": 1,
+   "maximum": 3,
+   "multiple_of": 1
+  },
+  "is_password_protected": false,
+  "extensions": {},
+  "_links": {
+   "self": [
+    {
+     "href": "https://yiacomedshop.com/wp-json/wc/store/v1/products/14366",
+     "targetHints": {
+      "allow": [
+       "GET"
+      ]
+     }
+    }
+   ],
+   "collection": [
+    {
+     "href": "https://yiacomedshop.com/wp-json/wc/store/v1/products"
+    }
+   ],
+   "related": [
+    {
+     "embeddable": true,
+     "href": "https://yiacomedshop.com/wp-json/wc/store/v1/products?related=14366&per_page=10"
+    }
+   ]
+  }
+ },
+ {
+  "id": 14363,
+  "name": "Paediatric Aluminium Wheelchair",
+  "slug": "paediatric-aluminium-wheelchair",
+  "parent": 0,
+  "type": "simple",
+  "variation": "",
+  "permalink": "https://yiacomedshop.com/product/paediatric-aluminium-wheelchair/",
+  "sku": "HCOTS016",
+  "short_description": "<ul>\n<li>Seat width 37 cm.</li>\n<li>Removable armrest.</li>\n<li>Height and lateral adjustable footrests.</li>\n<li>Weight capacity: 125 kg.</li>\n<li>Wheelchair weight 11 kg.</li>\n</ul>",
+  "description": "<p>Provide your child with exceptional mobility, comfort and safety with our premium paediatric aluminium wheelchair, designed specifically for everyday clinical and home use across Kuwait. Built from lightweight aluminium, this mobility aid weighs only 11 kg, making it exceptionally easy for parents and caregivers to lift, transport, and maneuver.</p>\n<p>Whether navigating busy family outings or managing daily rehabilitation routines, this paediatric aluminium wheelchair delivers dependable performance. Engineered with quality materials to handle daily wear, it ensures your child remains comfortable throughout the day. Order online today with fast, reliable delivery right to your doorstep anywhere in Kuwait.</p>\n<p><a href=\"https://yiacomedshop.com\"><strong>Click to view more products.</strong></a></p>\n<p><a href=\"https://www.instagram.com/yiaco_med_shop/\"><strong>Follow us on social media and Never Miss an Offer!</strong></a></p>",
+  "on_sale": false,
+  "prices": {
+   "price": "180000",
+   "regular_price": "180000",
+   "sale_price": "180000",
+   "price_range": null,
+   "currency_code": "KWD",
+   "currency_symbol": "KWD",
+   "currency_minor_unit": 3,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "",
+   "currency_suffix": " KWD"
+  },
+  "price_html": "<span class=\"woocommerce-Price-amount amount\">180.000&nbsp;<span class=\"woocommerce-Price-currencySymbol\" dir=\"auto\">KWD</span></span>",
+  "average_rating": "0",
+  "review_count": 0,
+  "images": [
+   {
+    "id": 14364,
+    "src": "https://yiacomedshop.com/wp-content/uploads/Pediatric-LILIPUT-LIGHT-37-Manual-Wheelchair-HCOTS016-orthos.webp",
+    "thumbnail": "https://yiacomedshop.com/wp-content/uploads/Pediatric-LILIPUT-LIGHT-37-Manual-Wheelchair-HCOTS016-orthos-310x310.webp",
+    "srcset": "",
+    "sizes": "(max-width: 600px) 100vw, 600px",
+    "thumbnail_srcset": "",
+    "thumbnail_sizes": "(max-width: 310px) 100vw, 310px",
+    "name": "Paediatric Aluminium Wheelchair",
+    "alt": "Paediatric Aluminium Wheelchair"
+   }
+  ],
+  "categories": [
+   {
+    "id": 165,
+    "name": "Wheelchairs &amp; Walkers",
+    "slug": "wheelchairs-walkers",
+    "link": "https://yiacomedshop.com/product-category/wheelchairs-walkers/"
+   }
+  ],
+  "tags": [
+   {
+    "id": 751,
+    "name": "Children Wheelchair",
+    "slug": "children-wheelchair",
+    "link": "https://yiacomedshop.com/product-tag/children-wheelchair/"
+   },
+   {
+    "id": 801,
+    "name": "Orthos",
+    "slug": "orthos",
+    "link": "https://yiacomedshop.com/product-tag/orthos/"
+   }
+  ],
+  "brands": [],
+  "attributes": [],
+  "variations": [],
+  "grouped_products": [],
+  "has_options": false,
+  "is_purchasable": true,
+  "is_in_stock": true,
+  "is_on_backorder": false,
+  "low_stock_remaining": null,
+  "stock_availability": {
+   "text": "In stock",
+   "class": "in-stock"
+  },
+  "sold_individually": false,
+  "weight": "",
+  "dimensions": {
+   "length": "",
+   "width": "",
+   "height": ""
+  },
+  "formatted_weight": "N/A",
+  "formatted_dimensions": "N/A",
+  "add_to_cart": {
+   "text": "Add to cart",
+   "description": "Add to cart: &ldquo;Paediatric Aluminium Wheelchair&rdquo;",
+   "url": "/wp-json/wc/store/v1/products?per_page=2&#38;add-to-cart=14363",
+   "single_text": "Add to cart",
+   "minimum": 1,
+   "maximum": 3,
+   "multiple_of": 1
+  },
+  "is_password_protected": false,
+  "extensions": {},
+  "_links": {
+   "self": [
+    {
+     "href": "https://yiacomedshop.com/wp-json/wc/store/v1/products/14363",
+     "targetHints": {
+      "allow": [
+       "GET"
+      ]
+     }
+    }
+   ],
+   "collection": [
+    {
+     "href": "https://yiacomedshop.com/wp-json/wc/store/v1/products"
+    }
+   ],
+   "related": [
+    {
+     "embeddable": true,
+     "href": "https://yiacomedshop.com/wp-json/wc/store/v1/products?related=14363&per_page=10"
+    }
+   ]
+  }
+ }
+]
