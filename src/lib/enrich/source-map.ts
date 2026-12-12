@@ -712,6 +712,75 @@ const STORE_MAPS: Readonly<Record<string, StoreMap>> = {
     defaultSlug: "medical-devices",
     strongDefault: true,
   },
+
+  // Boots Kuwait publishes its own department path (`gtm-category`) from the
+  // storefront's product index. The health aisles decide pharmacy-health and
+  // the beauty aisles decide beauty. Offers, brands, sale, new-in and the
+  // "Shop by Department" root are mixed buckets, so the title decides there.
+  // An unmapped leaf falls to the store's beauty default (Boots is a health
+  // and beauty retailer), and a title class can still move a pharmacy item.
+  boots: {
+    rules: [
+      rule("medicine", /\b(medicines?|medications?|pain relief|cough cold|flu|skin treatments?|travel health)\b/),
+      rule("medical-devices", /\b(first aid|electrical health diagnostics|health diagnostics)\b/),
+      rule("mother-baby", /\b(baby child health|pregnancy|baby)\b/),
+      rule("pharmacy", /\b(family planning|visit pharmacy|pharmacy)\b/),
+      rule("skincare", /\b(vegan skincare|skin care|skincare|suncare tanning|sun care)\b/),
+      rule("vitamins-supplements", /\b(vitamins supplements|vitamins|supplements|vegan|immunity protection)\b/),
+      rule("makeup", /\b(makeup|cosmetics)\b/),
+      rule("fragrance", /\b(fragrance|perfumes?)\b/),
+      rule("hair", /\b(hair)\b/),
+      rule("personal-care", /\b(personal care|opticians?|dental|bath body|period products)\b/),
+      rule("appliances", /\b(electricals)\b/),
+    ],
+    buckets: [
+      bucket(
+        "offers.*|brands.*|sale.*|new in.*|the big boots sale.*|no7.*|boots|clearance|edits|spin to win.*|11 11 deals.*|white friday deals.*|piro test|gifting|bestsellers|deals under.*|shop by department.*",
+      ),
+    ],
+    defaultSlug: "beauty",
+  },
+
+  // Spirit Pharmacy publishes its own category slug. The medicine, device and
+  // mother & baby aisles decide pharmacy-health; skincare, hair, oral care and
+  // personal care decide beauty. Best sellers, offers, price and the store's
+  // mixed "all pharmacy products" aisle are buckets where the title decides,
+  // and an unmapped leaf falls to the store's pharmacy default.
+  spirit: {
+    rules: [
+      rule(
+        "medicine",
+        /\b(medicine medications|children medications|bones muscles medication|cough syrup|eye ear medications|git medications|allergic flu medicines|hypertension heart medicines|dermatological medicines|diabetes medicines|thyroid medication|analgesicis antipyritics|contraceptive)\b/,
+      ),
+      rule(
+        "medical-devices",
+        /\b(first aid|body support aid|medical glasses|mom device|pill box|hypertension devices|diabetes devices|dental care devices|beauty devices|wieght scales|weight scales|nebuliser|thermostats|medical device)\b/,
+      ),
+      rule("mother-baby", /\b(mom baby|baby care|pregnant nursing woman care|milk|adult diapers)\b/),
+      rule(
+        "skincare",
+        /\b(skin care|skin moisturizing|skin serums|skin pigmentation care|skin cleaning makeup removal|sun protection|eye skin care|acne care|antiaging|skin masks|lip skin care|eyelashes eyebrows care|under eye|skin whitening and moisturizing|stretch marks|skin cleaning and scrub)\b/,
+      ),
+      rule(
+        "hair",
+        /\b(hair care|shampoos conditioners|hair dyes|dry damaged hair care|hair sprays ampoules|anti dandruff care|head lice treatment)\b/,
+      ),
+      rule("personal-care", /\b(oral teeth care|body care|intimate care|nails care|hand and foot care|deodorants|eye dry|women|men|lenses|personal care)\b/),
+      rule(
+        "vitamins-supplements",
+        /\b(vitamins nutritional supplements|vitamins|children vitamins|womens vitamins|hair nail skin vitamins|immunity|immunity defense|iron bood health|herbal product|joints and bones|sleep relax aid|weight loss|weight management|sexual health|nutritions|honey)\b/,
+      ),
+      rule("beauty", /\b(beauty)\b/),
+      rule("watches-jewellery", /\b(earrings)\b/),
+      rule("pharmacy", /\b(health care)\b/),
+    ],
+    buckets: [
+      bucket(
+        "best sellers|spirit choices|offers and packages|end of year offers|less than 5 kd|less than 1 kd|summer essentials|fitzone|fitzone root|kashta necessities|travel bags|travel necessities|therapeutic packages|gift cards|all pharmacy products",
+      ),
+    ],
+    defaultSlug: "pharmacy",
+  },
 };
 
 /** Words a slugified path is split on, so `washing-machine` reads as two words

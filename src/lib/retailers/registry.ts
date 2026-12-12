@@ -17,7 +17,9 @@
  * Sephora Kuwait, the stc device shop and the Zain device shop. The pharmacy
  * gap adds Oscar (a Shopify pharmacy), Al-Mutawa Pharmacies (a Magento pharmacy
  * behind the Kuwait egress) and Yiaco Med Shop (a WooCommerce medical-equipment
- * storefront), so Pharmacy & health has three rule-qualified stores.
+ * storefront); the D5 lanes add Boots Kuwait (its public Algolia product index)
+ * and Spirit Pharmacy (its own JSON API), so Pharmacy & health has five
+ * rule-qualified stores.
  */
 import type { RetailerSource } from "@/lib/retailers/types";
 import { aceHardwareSource } from "@/lib/retailers/ace-hardware/source";
@@ -28,6 +30,7 @@ import { astoreSource } from "@/lib/retailers/astore/source";
 import { bestSource } from "@/lib/retailers/best/source";
 import { bathBodyWorksSource } from "@/lib/retailers/bath-body-works/source";
 import { blinkSource } from "@/lib/retailers/blink/source";
+import { bootsSource } from "@/lib/retailers/boots/source";
 import { boutiqaatSource } from "@/lib/retailers/boutiqaat/source";
 import { chicbomSource } from "@/lib/retailers/chicbom/source";
 import { eurekaSource } from "@/lib/retailers/eureka/source";
@@ -42,6 +45,7 @@ import { ooredooSource } from "@/lib/retailers/ooredoo/source";
 import { oscarSource } from "@/lib/retailers/oscar/source";
 import { quadraSource } from "@/lib/retailers/quadra/source";
 import { sephoraKuwaitSource } from "@/lib/retailers/sephora-kw/source";
+import { spiritSource } from "@/lib/retailers/spirit/source";
 import { stcKuwaitSource } from "@/lib/retailers/stc-kw/source";
 import { sultanCenterSource } from "@/lib/retailers/sultan-center/source";
 import { switchSource } from "@/lib/retailers/switch/source";
@@ -62,6 +66,7 @@ export const RETAILER_SOURCES: Record<string, RetailerSource> = {
   [bathBodyWorksSource.slug]: bathBodyWorksSource,
   [bestSource.slug]: bestSource,
   [blinkSource.slug]: blinkSource,
+  [bootsSource.slug]: bootsSource,
   [boutiqaatSource.slug]: boutiqaatSource,
   [chicbomSource.slug]: chicbomSource,
   [eurekaSource.slug]: eurekaSource,
@@ -76,6 +81,7 @@ export const RETAILER_SOURCES: Record<string, RetailerSource> = {
   [oscarSource.slug]: oscarSource,
   [quadraSource.slug]: quadraSource,
   [sephoraKuwaitSource.slug]: sephoraKuwaitSource,
+  [spiritSource.slug]: spiritSource,
   [stcKuwaitSource.slug]: stcKuwaitSource,
   [sultanCenterSource.slug]: sultanCenterSource,
   [switchSource.slug]: switchSource,
