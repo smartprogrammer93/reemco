@@ -10,6 +10,7 @@ import {
   isBlockedPage,
   kwEgressProxy,
   usesKwEgress,
+  waitForDomSelector,
   writeFontsConf,
 } from "@/lib/retailers/headless";
 import { KW_EGRESS_ENV, egressAgent, egressFetch } from "@/lib/retailers/egress";
@@ -86,6 +87,26 @@ describe("block-page fixtures", () => {
   it("does not mistake the real sitemap or product page for a block", () => {
     expect(isBlockedPage(SITEMAP_FIXTURE)).toBe(false);
     expect(isBlockedPage(PRODUCT_FIXTURE)).toBe(false);
+  });
+});
+
+describe("listing readiness selector", () => {
+  type ListingPage = Parameters<typeof waitForDomSelector>[0];
+
+  it("answers as soon as the listing marker is in the DOM", async () => {
+    const answers = [false, false, true];
+    const fake = {
+      evaluate: async () => answers.shift() ?? true,
+    } as unknown as ListingPage;
+    await expect(waitForDomSelector(fake, '[data-qa="card"]', 5_000)).resolves.toBe(true);
+    expect(answers.length).toBe(0);
+  });
+
+  it("gives up after the budget and reports that the marker never appeared", async () => {
+    const fake = {
+      evaluate: async () => false,
+    } as unknown as ListingPage;
+    await expect(waitForDomSelector(fake, '[data-qa="card"]', 30)).resolves.toBe(false);
   });
 });
 

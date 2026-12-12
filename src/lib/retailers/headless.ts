@@ -93,6 +93,15 @@ export interface HeadlessOptions {
    */
   waitForJsonLdType?: string;
   /**
+   * A selector that marks the source's own content, e.g. a listing card. The
+   * document is read only once it is in the DOM. `settle` returns as soon as
+   * the body is past 8 KB and is not a challenge shell, which for a store that
+   * streams a 1.2 MB listing hands back the head with no cards in it. Bounded
+   * by the settle budget; a page that never carries one is still returned, so
+   * the source decides what an empty read means.
+   */
+  waitForSelector?: string;
+  /**
    * The store's own page origin, when the caller has one. A photo fetched from
    * a blank page carries `Origin: null`, which a bot-scored CDN may stall or
    * challenge; the same fetch from a page on the store's own origin is the
@@ -571,6 +580,29 @@ async function waitForJsonLd(page: PageLike, type: string): Promise<void> {
   }
 }
 
+/**
+ * Wait until the source's own listing marker is in the DOM, and answer whether
+ * it appeared. `settle` gives up once the body is past 8 KB and is not a
+ * challenge shell; noon streams the product grid 29% into a 1.2 MB listing, so
+ * that read is the page head with no cards. A source that knows its card
+ * selector waits here instead of reading the first paint.
+ */
+export async function waitForDomSelector(
+  page: PageLike,
+  selector: string,
+  budgetMs = SETTLE_BUDGET_MS,
+): Promise<boolean> {
+  const deadline = Date.now() + budgetMs;
+  for (;;) {
+    const found = await page
+      .evaluate((wanted) => document.querySelector(String(wanted)) !== null, selector)
+      .catch(() => false);
+    if (found) return true;
+    if (Date.now() >= deadline) return false;
+    await sleep(250);
+  }
+}
+
 /** Close and forget one store's context, leaving other stores' pages alone. */
 async function resetStoreContext(store: string, egress?: "kw"): Promise<void> {
   const key = `${store}:${egress ?? "direct"}`;
@@ -613,6 +645,7 @@ async function fetchWithBrowser(url: string, options: HeadlessOptions): Promise<
     // returns as soon as it has painted.
     await settle(page, SHELL_GIVE_UP_MS);
     if (options.waitForJsonLdType) await waitForJsonLd(page, options.waitForJsonLdType);
+    if (options.waitForSelector) await waitForDomSelector(page, options.waitForSelector);
     let html = await readDocument(page);
     // A challenge shell is re-navigated once with the clearance cookie the
     // browser just earned, instead of being read as the page.
@@ -621,6 +654,7 @@ async function fetchWithBrowser(url: string, options: HeadlessOptions): Promise<
       await page.goto(url, { waitUntil: "commit", timeout: NAVIGATION_TIMEOUT_MS }).catch(() => null);
       await settle(page, SHELL_GIVE_UP_MS * 2);
       if (options.waitForJsonLdType) await waitForJsonLd(page, options.waitForJsonLdType);
+      if (options.waitForSelector) await waitForDomSelector(page, options.waitForSelector);
       html = await readDocument(page);
     }
     // A persisted clearance cookie can be worse than none: an edge that issued
@@ -634,6 +668,7 @@ async function fetchWithBrowser(url: string, options: HeadlessOptions): Promise<
       await page.goto(url, { waitUntil: "commit", timeout: NAVIGATION_TIMEOUT_MS }).catch(() => null);
       await settle(page, SHELL_GIVE_UP_MS * 2);
       if (options.waitForJsonLdType) await waitForJsonLd(page, options.waitForJsonLdType);
+      if (options.waitForSelector) await waitForDomSelector(page, options.waitForSelector);
       html = await readDocument(page);
     }
     const finalUrl = page.url();
