@@ -88,7 +88,7 @@ describe("source path extraction", () => {
     expect(categoryFromSourcePath("blink", "gadgets-new")).toBe(null);
     expect(categoryFromSourcePath("wibi", "accessories-power-bank")).toBe("phones");
     expect(categoryFromSourcePath("best", "pc-components")).toBe("gaming");
-    expect(categoryFromSourcePath("xcite", "digital-gift-cards")).toBeNull();
+    expect(categoryFromSourcePath("xcite", "digital-gift-cards")).toBe("gift-cards");
     expect(categoryFromSourcePath("jarir-kw", "english-books")).toBe("stationery-books");
   });
 
@@ -160,17 +160,18 @@ describe("source path extraction", () => {
       expect([title, result.category]).toEqual([title, "watches"]);
     }
 
-    // Straps and bands keep the watch shelf; a watch charger is not a watch.
+    // A strap, band or case for a watch is an accessory: it belongs on the
+    // fashion watch shelf, never in Electronics.
     const straps: [string, string | null, string | null, string][] = [
-      ["Saw Puzzle Silicone Ultra Apple Watch Strap 42/44/45/49mm - White", "boutiqaat", "watch-accessories", "watches"],
-      ["Uniq Fluo Magnetic Smart Watch Strap with Removable Connector For Garmin Watch 26mm Lug - Pale Orange", null, null, "watches"],
-      ["Apple 49mm Alpine Loop - Black Titanium Finish", null, null, "watches"],
-      ["Huawei Nylon and Fluoroelastomer Composite Strap for Huawei GT6 / GT6 Pro - 46mm / Khaki", null, null, "watches"],
+      ["Saw Puzzle Silicone Ultra Apple Watch Strap 42/44/45/49mm - White", "boutiqaat", "watch-accessories", "watches-jewellery"],
+      ["Uniq Fluo Magnetic Smart Watch Strap with Removable Connector For Garmin Watch 26mm Lug - Pale Orange", null, null, "watches-jewellery"],
+      ["Apple 49mm Alpine Loop - Black Titanium Finish", null, null, "watches-jewellery"],
+      ["Huawei Nylon and Fluoroelastomer Composite Strap for Huawei GT6 / GT6 Pro - 46mm / Khaki", null, null, "watches-jewellery"],
       ["Gamax Adjustable Headmount Strap for Meta Quest 3", null, null, "other"],
       ["SAMSUNG STAND COVER WITH STRAP FOR GALAXY S25 FE LIGHT BLUE", null, null, "phones"],
       ["Rock Pow Samsung Galaxy Tab A9 Case 8.7 Inch 2023 SM-X110/X115/X117 for Kids | Heavy Duty Shockproof Case with Rotating Stand Hand Strap for Galaxy Tab A9 Tablet 2023", null, null, "tablets"],
       ["Abdomen Elastic Fitness Bands", null, null, "sports"],
-      ["Wireless Magnetic Watch Charger By Moxom", "taw9eel", "icity-electronics", "phones"],
+      ["Wireless Magnetic Watch Charger By Moxom", "taw9eel", "icity-electronics", "watches-jewellery"],
       ["Strengthening 3 bands Hip Up machine Deep Thrust Trainer Gym Equipment Muscle Pelvic Fitness Buttock", null, null, "sports"],
     ];
     for (const [title, retailer, path, expected] of straps) {
@@ -955,7 +956,7 @@ describe("reviewer sample classes", () => {
     expect(categoryFromTitle("Smart Klean Pva Mop AD1000")).toBe("household");
     expect(categoryFromTitle("Homewell Napkin Set, 4 PC, 40 x 40 cm, Olive Green")).toBe("kitchen-dining");
     expect(categoryFromTitle("Somer Field King Fitted Sheet, 200 x 200+30 cm")).toBe("bedding-bath");
-    expect(categoryFromTitle("Skid Fusion Remote Controlled 1:12 5512-13")).toBe("home");
+    expect(categoryFromTitle("Skid Fusion Remote Controlled 1:12 5512-13")).toBe("toys-games");
     expect(categoryFromTitle("Passage Vi Room & linen Spray 400 ML")).toBe("home");
     expect(categoryFromTitle("Green Pitted Olives 300 g")).toBe("grocery");
   });
@@ -976,14 +977,50 @@ describe("reviewer sample classes", () => {
         retailerSlug: "namshi",
         sourceCategory: "digital-gift-cards",
       }).category,
-    ).toBe("other");
+    ).toBe("gift-cards");
     expect(
       enrich({
         title: "PlayStation Network Card 100$",
         retailerSlug: "xcite",
         sourceCategory: "digital-gift-cards",
       }).category,
+    ).toBe("gift-cards");
+  });
+
+  it("keeps a smart watch in Electronics whatever the title says", () => {
+    const cases: [string, string | null, string | null][] = [
+      ["Xiaomi Watch S3", "boutiqaat", "smart-watches"],
+      ["Honor Choice Watch 2 Pro White", "best", "telecom"],
+      ["Samsung Galaxy Watch8 Classic - AMOLED / 64GB / 46mm / 4G", "wibi", "smart-watches"],
+      ["Smartix Premium Crossfit Diva", "wibi", "smart-watches"],
+      ["Huawei Band 11 Pro", "xcite", "smart-wearables"],
+    ];
+    for (const [title, retailer, path] of cases) {
+      const result = enrich({ title, retailerSlug: retailer, retailerName: retailer, sourceCategory: path, brandField: null, gtin: null });
+      expect([title, result.category]).toEqual([title, "watches"]);
+    }
+    // An analogue watch and a watch case are not devices.
+    expect(
+      enrich({ title: "Casio Enticer Analogue Watch", retailerSlug: "xcite", sourceCategory: "watches" }).category,
+    ).toBe("watches-jewellery");
+    expect(
+      enrich({ title: "Araree Case for Watch GT6", retailerSlug: "wibi", sourceCategory: "watch-cases" }).category,
+    ).toBe("watches-jewellery");
+  });
+
+  it("lets a device title beat an accessory shelf, and files gift cards", () => {
+    expect(
+      enrich({ title: "Sony PlayStation PS5 Slim", retailerSlug: "boutiqaat", sourceCategory: "sunglasses" }).category,
     ).toBe("gaming");
+    expect(
+      enrich({ title: "PS5 Slim Console Digital Fortnite + Gift Card", retailerSlug: "noon-kw", sourceCategory: "video-games" }).category,
+    ).toBe("gaming");
+    expect(
+      enrich({ title: "Gift Card KWD 10", retailerSlug: "boutiqaat", sourceCategory: "gift-cards" }).category,
+    ).toBe("gift-cards");
+    expect(
+      enrich({ title: "Xbox Gift Card 15 KWD", retailerSlug: "noon-kw", sourceCategory: "video-games" }).category,
+    ).toBe("gift-cards");
   });
 
   it("flags hubs, cables and a watch case as accessories", () => {
@@ -1950,7 +1987,7 @@ describe("Classification v8 — the fresh v57 read's store-leaf misses (2026-12-
       ["Naturehike TB03-shimmer-TPU Wet And Dry Separation Waterproof Bag - 30L", "wibi", "outdoor-travel-bags", "fashion"],
       ["Tang Orange Flavoured Drinking Powder Reduced Sugar 300 g", "lulu", null, "groceries"],
       ["Frostlite Cooling Mini Makeup Fridge with LED Mirror - Pink", "boutiqaat", "small-appliances", "electronics"],
-      ["Silicone Sport Nike+ Band for Google Fitbit Air (Pack of 3)", "blink", "bands", "electronics"],
+      ["Silicone Sport Nike+ Band for Google Fitbit Air (Pack of 3)", "blink", "bands", "fashion"],
       ["Black & Brown Steri-Strip 8 Pieces", "taw9eel", "first-aid-kit-wound-care", "pharmacy-health"],
       ["Johnson & Johnson 24Hour Moisture Soft Cream 200 ml + 100 ml", "lulu", "grocery", "beauty-care"],
       ["Chicco Sensitive Softener Sweet Talcum 1.5LT (0M+)", "taw9eel", "hygiene-essentials", "beauty-care"],

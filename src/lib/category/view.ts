@@ -233,6 +233,7 @@ const CATEGORY_ART_FALLBACK: Record<string, string> = {
   sports: "home",
   "stationery-books": "home",
   pets: "home",
+  "gift-cards": "phones",
 };
 
 export function categoryArtSrc(slug: string): string {

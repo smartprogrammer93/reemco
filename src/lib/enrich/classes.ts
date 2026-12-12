@@ -58,6 +58,30 @@ export const SMART_HOME_DOORBELL_RE =
 export const SMART_HOME_CAMERA_RE =
   /\b(security cameras?|surveillance cameras?|cctv)\b/i;
 
+/** A store leaf that names a smart/wearable shelf. The leaf maps to the plain
+ *  "watches" category, so the raw path is the only place this signal survives;
+ *  it keeps a watch in Electronics when the title itself omits the word. */
+export const SMART_WATCH_LEAF_RE =
+  /\b(smart[\s-]?watch(?:es)?|smartwatches?|smart[\s-]?wearables?|wearables?|fitness (?:trackers?|bands?|watches?)|activity trackers?|health trackers?|smart ?bands?)\b/i;
+
+/** A watch maker's watch is a smartwatch even when the title omits "smart":
+ *  Honor Choice/Infowear, Samsung Galaxy Watch, Xiaomi/Redmi Watch, and so on.
+ *  The brand word and the watch noun may be a few words apart ("Samsung Galaxy
+ *  Watch8", "Honor Choice Watch 2 Pro"). */
+export const SMART_WATCH_BRAND_RE =
+  /\b(?:honor|xiaomi|redmi|huawei|samsung|apple|smartix|oneplus|realme|oppo|vivo|amazfit|garmin|fitbit|noise)\b[^|]{0,40}\bwatch(?:es|\d+)?\b/i;
+
+/** Standalone straps and loops: the words that name a watch band even when the
+ *  title never says "watch" ("Apple 49mm Alpine Loop"). "Band 11" (a fitness
+ *  band device) is deliberately not here; that one carries a smart leaf. */
+export const WATCH_STRAP_NOUN_RE =
+  /\b(watch bands?|watch straps?|nato straps?|replacement straps?|classic band|sport bands?|sport loops?|silicone bands?|alpine loop|solo loop|ocean band|braided loop)\b|\b(?:bands?|straps?)\s+for\b.*\b(?:apple watch|galaxy watch|huawei watch|garmin|fitbit|whoop|watch|gt\d)\b/i;
+
+/** Gift cards and gift vouchers, including the Arabic forms. A console bundle
+ *  that merely includes one stays a console (checked by the caller). */
+export const GIFT_CARD_RE =
+  /\b(gift ?cards?|gift vouchers?|e-?gift|digital gift)\b|بطاقة هدايا|قسيمة/i;
+
 /** Straps, bands and rings that are not watches. */
 export const WATCH_ACCESSORY_RE =
   /\b(swim rings?|pool rings?|gymnastic rings?|key ?rings?|keychains?|watch bands?|watch straps?|nato straps?|replacement straps?|watch chargers?|band ?-?aid|hair bands?|rubber bands?|resistance bands?|exercise bands?|gym bands?|sweat ?bands?|armbands?|headbands?|hip ?up|strengthening|abdomen)\b/i;

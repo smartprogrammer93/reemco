@@ -1120,6 +1120,12 @@ export function storeDecision(
   }
   if (exact) return decisionFor(exact, false);
 
+  // A gift-card leaf is a gift card whatever department the store files it
+  // under (Boutiqaat files them under beauty; Xcite's leaves are unmapped).
+  if (/\bgift ?cards?\b|\bgift vouchers?\b|\bvoucher cards?\b/.test(text)) {
+    return decisionFor("gift-cards", false);
+  }
+
   // 2. Computer hardware leaves that name a component or an accessory are not
   //    a laptop, whatever the store's "computers" bucket says. A gaming
   //    monitor is gaming; a plain monitor is an electronics accessory; a PC
