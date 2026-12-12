@@ -139,6 +139,15 @@ function Buybox({
   if (!best) return null;
   const warranty = warrantyOf(best.warrantyType);
   const marks = paymentMarks(best.paymentMethods, locale);
+  // A "total" is only a total when the store states its delivery fee. When it
+  // does not, the headline is the item price and the line below says delivery
+  // is settled at checkout — never an invented fee, never an unbacked total.
+  const deliveryKnown = best.deliveryFeeKwd != null;
+  const headline = !best.inStock
+    ? copy.bestTotalLastSeen
+    : deliveryKnown
+      ? copy.bestTotal
+      : copy.bestPrice;
   const warrantyLabel =
     warranty === "official"
       ? copy.warrantyOfficial
@@ -150,7 +159,7 @@ function Buybox({
   return (
     <section id="pdp-buybox-card" className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-3 shadow-e1 md:gap-3 md:p-4" aria-labelledby="pdp-buybox">
       <h2 id="pdp-buybox" className="text-[12.5px] font-semibold text-ink-subtle">
-        {best.inStock ? copy.bestTotal : copy.bestTotalLastSeen}
+        {headline}
       </h2>
       <bdi dir="ltr" className="numeric text-[32px] font-bold leading-none text-ink">
         {formatKwd(Number(best.totalKwd), locale)}
@@ -165,15 +174,25 @@ function Buybox({
         ) : null}
       </p>
       <p className="text-[12px] text-ink-subtle">
-        {best.deliveryFeeKwd == null
-          ? copy.deliveryUnknown
-          : Number(best.deliveryFeeKwd) > 0
-            ? <>
+        {deliveryKnown ? (
+          <>
+            {copy.itemLabel}{" "}
+            <bdi dir="ltr">{formatKwd(Number(best.priceKwd), locale)}</bdi>
+            {" + "}
+            {Number(best.deliveryFeeKwd) > 0 ? (
+              <>
                 {copy.deliveryLabel}{" "}
                 <bdi dir="ltr">{formatKwd(Number(best.deliveryFeeKwd), locale)}</bdi>
               </>
-            : copy.freeDelivery}{" "}
-        · <bdi>{localizeEta(best.deliveryEta ?? copy.etaUnknown, locale)}</bdi>
+            ) : (
+              copy.freeDelivery
+            )}
+          </>
+        ) : (
+          copy.deliveryUnknown
+        )}
+        {" · "}
+        <bdi>{localizeEta(best.deliveryEta ?? copy.etaUnknown, locale)}</bdi>
       </p>
       <a
         href={offerHref(best, probe)}

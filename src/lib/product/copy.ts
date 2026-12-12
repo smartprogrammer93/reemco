@@ -26,12 +26,18 @@ const en = {
   specSize: "Size",
   specCategory: "Category",
 
+  /** The headline when the chosen offer states a delivery fee, so the total is
+   *  a figure we can back. */
   bestTotal: "Best total price",
+  /** The headline when the chosen offer states no delivery fee: the figure is
+   *  the item price, and delivery is stated as unknown below it. Never "total"
+   *  here, because the total is not known. */
+  bestPrice: "Best price",
   /** A product whose only painted offer is out of stock has no "best" price to
    *  lead with — the figure is the last one we saw. */
   bestTotalLastSeen: "Last seen price",
-  bestTotalBadge: "Best total",
   bestStore: "at {x}",
+  itemLabel: "Item",
   deliveryLabel: "Delivery",
   freeDelivery: "Free delivery",
   deliveryUnknown: "Delivery fee at checkout",
@@ -46,7 +52,7 @@ const en = {
   offersTitle: "Offers",
   offersCountOne: "1 offer",
   offersCount: "{n} offers",
-  offersSorted: "Sorted by total price including delivery.",
+  offersSorted: "Sorted by price plus delivery when the store states it.",
   offersOutOfStock: "Out of stock",
   offersCheckSize: "Check size at the store",
   offersCheckSizeNote: "These stores sell more than one size on the same page, so this price may not be for the size above. Check the size before you buy.",
@@ -57,7 +63,6 @@ const en = {
   tableStock: "Stock",
   tableDelivery: "Delivery",
   tablePrice: "Price",
-  tableTotal: "Total",
   warrantyOfficial: "Official agent",
   warrantyInternational: "International",
   warrantyGrey: "Grey import",
@@ -91,7 +96,7 @@ const en = {
   faqWarrantyQ: "What does the warranty type mean?",
   faqWarrantyA: "Official agent means the authorised Kuwait agent services it. International means the manufacturer's warranty applies, sometimes abroad. Grey import means the store imported it and handles the warranty itself. When a store does not publish a warranty, the row says Warranty not stated, so check it at checkout.",
   faqDeliveryQ: "Is delivery included in the price?",
-  faqDeliveryA: "No. Each offer shows the price and the delivery fee separately, and the total is the sum. A delivery fee we do not know is stated as \"at checkout\".",
+  faqDeliveryA: "No. Each offer shows the item price and the delivery fee separately. When the store states a delivery fee, the total is the sum; when it does not, the row says \"delivery fee at checkout\".",
   faqFreshQ: "How fresh are these prices?",
   faqFreshA: "Each offer shows when we last checked it. A price older than 48 hours never counts as the best price.",
   faqPaymentQ: "Can I pay with KNET?",
@@ -118,9 +123,10 @@ const ar: Shape = {
   specCategory: "الفئة",
 
   bestTotal: "أفضل سعر إجمالي",
+  bestPrice: "أفضل سعر",
   bestTotalLastSeen: "آخر سعر معروف",
-  bestTotalBadge: "أفضل إجمالي",
   bestStore: "في {x}",
+  itemLabel: "سعر المنتج",
   deliveryLabel: "التوصيل",
   freeDelivery: "توصيل مجاني",
   deliveryUnknown: "رسوم التوصيل عند الدفع",
@@ -135,7 +141,7 @@ const ar: Shape = {
   offersTitle: "العروض",
   offersCountOne: "عرض واحد",
   offersCount: "{n} عروض",
-  offersSorted: "مرتبة حسب السعر الإجمالي مع التوصيل.",
+  offersSorted: "مرتبة حسب السعر مع التوصيل عند ذكره من المتجر.",
   offersOutOfStock: "غير متوفر",
   offersCheckSize: "تأكد من الحجم في المتجر",
   offersCheckSizeNote: "هذه المتاجر تبيع أكثر من حجم في الصفحة نفسها، لذا قد لا يكون هذا السعر للحجم أعلاه. تحقّق من الحجم قبل الشراء.",
@@ -146,7 +152,6 @@ const ar: Shape = {
   tableStock: "التوافر",
   tableDelivery: "التوصيل",
   tablePrice: "السعر",
-  tableTotal: "الإجمالي",
   warrantyOfficial: "وكيل رسمي",
   warrantyInternational: "دولي",
   warrantyGrey: "استيراد موازٍ",
@@ -180,7 +185,7 @@ const ar: Shape = {
   faqWarrantyQ: "ماذا يعني نوع الضمان؟",
   faqWarrantyA: "الوكيل الرسمي يعني أن الوكيل المعتمد في الكويت يخدم الضمان. الدولي يعني أن ضمان الشركة المصنّعة يسري، وأحيانًا خارج البلاد. الاستيراد الموازي يعني أن المتجر استورد المنتج ويتولى الضمان بنفسه. وإذا لم يذكر المتجر الضمان، يظهر الصف بعبارة الضمان غير مذكور، فتحقّق منه عند الدفع.",
   faqDeliveryQ: "هل التوصيل مشمول في السعر؟",
-  faqDeliveryA: "لا. كل عرض يُظهر السعر ورسوم التوصيل بشكل منفصل، والإجمالي هو مجموعهما. وإذا لم نعرف رسوم التوصيل نذكر أنها عند الدفع.",
+  faqDeliveryA: "لا. كل عرض يُظهر سعر المنتج ورسوم التوصيل بشكل منفصل. وإذا ذكر المتجر رسوم التوصيل يكون الإجمالي مجموعهما، وإذا لم يذكرها يظهر الصف بعبارة رسوم التوصيل عند الدفع.",
   faqFreshQ: "ما مدى حداثة هذه الأسعار؟",
   faqFreshA: "كل عرض يُظهر وقت آخر تحقق لنا منه. السعر الأقدم من 48 ساعة لا يُحتسب كأفضل سعر.",
   faqPaymentQ: "هل أستطيع الدفع عبر كي نت؟",

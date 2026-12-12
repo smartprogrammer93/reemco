@@ -515,6 +515,14 @@ function toCard(
     if (f.color) colors.add(f.color);
   }
   const best = cheapestOf(lead.offers);
+  // A catalog card's "from" is the item price, never the delivery-inclusive
+  // total: many offers state no delivery fee, so a "from" total would be a
+  // claim we cannot back. The product page still headlines the true total when
+  // the chosen offer states a fee. Ordering keeps using effectiveKwdOfOffer.
+  const itemPrices = lead.offers
+    .map((offer) => offer.price)
+    .filter((price) => Number.isFinite(price));
+  const fromPrice = catalog && itemPrices.length > 0 ? Math.min(...itemPrices) : lead.price;
   // The card's title is the lead variant's title, so its store set must be
   // that variant's, not the whole family's: a shopper who opens the card must
   // find the stores the card promised. Catalog snapshots carry the all-store
@@ -622,7 +630,7 @@ function toCard(
     imageSourceUrl: image,
     imageAlt: title,
     fallbackSrc: categoryArtOf(product.title),
-    price: lead.price,
+    price: fromPrice,
     ...(catalog && claimedWas !== undefined ? { was: claimedWas } : {}),
     stores,
     storeCount,

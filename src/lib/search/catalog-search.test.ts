@@ -248,7 +248,7 @@ describe("catalog search", () => {
     expect([...prices].sort((a, b) => a - b)).toEqual(prices);
   });
 
-  it("quotes the card's from-price with delivery, matching the product page", async () => {
+  it("quotes the card's from-price as the item price, not a delivery-inclusive total", async () => {
     await store(
       catalog,
       catalog.blinkId,
@@ -273,8 +273,9 @@ describe("catalog search", () => {
     );
     const card = view.cards.find((candidate) => candidate.title.includes("Delivery Fee Probe"));
     expect(card).toBeDefined();
-    // KD 10.000 listed + KD 1.500 delivery; the product page quotes KD 11.500.
-    expect(card!.price).toBe(11.5);
+    // "from KD 10.000" is the item price; delivery (KD 1.500) is not known
+    // for every offer, so the card does not quote a total.
+    expect(card!.price).toBe(10);
   });
 
   it("reads the query intent without touching the catalog", () => {

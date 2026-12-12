@@ -113,6 +113,27 @@ const params = {
     expect(card?.price).toBe(374.9);
   });
 
+  it("a catalog card's 'from' is the item price, not the delivery-inclusive total", () => {
+    const view = buildResultsView(
+      {
+        catalog: true,
+        products: [
+          product({
+            productId: "catalog-delivery",
+            title: "Samsung Galaxy S26 Ultra 256 GB",
+            offers: [{ ...offer("Xcite", 10), effectivePrice: 15 }],
+          }),
+        ],
+      },
+      { ...params, query: "galaxy s26 ultra" },
+      "en",
+      NOW,
+    );
+    // Delivery is not known for every offer, so the card quotes the item price
+    // under "from"; the delivery-inclusive figure stays the ordering key.
+    expect(view.cards[0]?.price).toBe(10);
+  });
+
 describe("buildResultsView", () => {
   it("groups storage/colour variants into one family card", () => {
     const view = buildResultsView(snapshot, params, "en", NOW);
