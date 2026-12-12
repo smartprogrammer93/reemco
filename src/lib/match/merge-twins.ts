@@ -19,6 +19,7 @@
  * batch.
  */
 import type { CatalogDb } from "@/lib/catalog/db";
+import { carryImageProvenance } from "@/lib/catalog/image-provenance";
 import {
   canonicalFields,
   canonicalTokens,
@@ -93,11 +94,15 @@ async function mergeProductRows(
     ]);
     await tx.query("update price_history set product_id = $1 where product_id = $2", [ownerId, orphanId]);
     // The unique keys below would reject a duplicate the two rows both hold;
-    // drop the orphan's copy first, then move the rest.
+    // drop the orphan's copy first, then move the rest. The photo dedupe is
+    // per retailer: another retailer's row for the same URL on the owner is
+    // not a duplicate of the orphan's row and must not delete it.
     await tx.query(
       `delete from images i
         where i.product_id = $2
-          and exists (select 1 from images j where j.product_id = $1 and j.source_url = i.source_url)`,
+          and exists (select 1 from images j
+                       where j.product_id = $1 and j.source_url = i.source_url
+                         and j.retailer_id = i.retailer_id)`,
       [ownerId, orphanId],
     );
     await tx.query("update images set product_id = $1 where product_id = $2", [ownerId, orphanId]);
@@ -309,6 +314,17 @@ export async function splitConsumableMixes(
         "update offers set product_id = $1, updated_at = now() where id = any($2::uuid[])",
         [created, list.map((offer) => offer.id)],
       );
+      // Each moved offer keeps the photos its own retailer published.
+      for (const offer of list) {
+        const offerRaw = rawFromPayload(offer.payload);
+        if (!offerRaw) continue;
+        await carryImageProvenance(db, {
+          fromProductId: productId,
+          toProductId: created,
+          retailerId: offer.retailerId,
+          urls: offerRaw.imageUrls,
+        });
+      }
       await refreshProductStats(db, [created, productId]);
       products += 1;
       moved += list.length;

@@ -238,6 +238,26 @@ describe("match review queue", () => {
     await offer({ productId: joined, externalId: "x", price: "10.000" });
     expect(await detachOffersByTitle(db, { productId: joined, retailerId: blinkId, title: "Other" })).toBeNull();
   });
+
+  it("keeps the photo with the offer it detaches", async () => {
+    const joined = await product({ slug: "p", title: "Product" });
+    await offer({ productId: joined, externalId: "x", price: "10.000" });
+    await db.query(
+      `insert into raw_offers (retailer_id, external_id, source_url, payload, fetched_at)
+       values ($1, 'x', 'https://blink.com.kw/products/x',
+               '{"title":"Product","imageUrls":["https://cdn/p.jpg"]}'::jsonb, now())`,
+      [blinkId],
+    );
+    await db.query(
+      "insert into images (product_id, retailer_id, source_url, status) values ($1, $2, 'https://cdn/p.jpg', 'stored')",
+      [joined, blinkId],
+    );
+    const created = await detachOffersByTitle(db, { productId: joined, retailerId: blinkId, title: "Product" });
+    const { rows } = await db.query<{ product_id: string }>(
+      "select product_id from images where source_url = 'https://cdn/p.jpg'",
+    );
+    expect(rows.map((row) => row.product_id)).toContain(created);
+  });
 });
 
 describe("aliases", () => {

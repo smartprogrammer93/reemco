@@ -14,6 +14,7 @@
  * the same pair the same way on the next run instead of queuing it again.
  */
 import type { CatalogDb } from "@/lib/catalog/db";
+import { carryImageProvenance } from "@/lib/catalog/image-provenance";
 import { productSlug } from "@/lib/catalog/ingest";
 import { titleAliasKey } from "@/lib/match/normalize";
 
@@ -147,10 +148,11 @@ export async function mergeProducts(db: CatalogDb, sourceId: string, targetId: s
     await tx.query("update product_identities set product_id = $2 where product_id = $1", [sourceId, targetId]);
     await tx.query(
       `insert into images (product_id, retailer_id, source_url, position, status, stored_path, content_type,
-                           width, height, fetched_at)
-       select $2, retailer_id, source_url, position, status, stored_path, content_type, width, height, fetched_at
+                           width, height, fetched_at, sha, renditions, bytes, attempts, last_error)
+       select $2, retailer_id, source_url, position, status, stored_path, content_type, width, height,
+              fetched_at, sha, renditions, bytes, attempts, last_error
          from images where product_id = $1
-       on conflict (product_id, source_url) do nothing`,
+       on conflict do nothing`,
       [sourceId, targetId],
     );
     await tx.query("delete from images where product_id = $1", [sourceId]);
@@ -182,14 +184,23 @@ export async function detachOffersByTitle(
   db: CatalogDb,
   input: { productId: string; retailerId: string; title: string },
 ): Promise<string | null> {
-  const { rows } = await db.query<{ id: string; title: string | null; brand: string | null }>(
+  const { rows } = await db.query<{
+    id: string;
+    title: string | null;
+    brand: string | null;
+    image_urls: string[] | null;
+  }>(
     `select o.id,
             (select ro.payload->>'title' from raw_offers ro
               where ro.retailer_id = o.retailer_id and ro.external_id = o.external_id
               order by ro.fetched_at desc limit 1) as title,
             (select ro.payload->>'brand' from raw_offers ro
               where ro.retailer_id = o.retailer_id and ro.external_id = o.external_id
-              order by ro.fetched_at desc limit 1) as brand
+              order by ro.fetched_at desc limit 1) as brand,
+            (select array(select jsonb_array_elements_text(ro.payload->'imageUrls'))
+               from raw_offers ro
+              where ro.retailer_id = o.retailer_id and ro.external_id = o.external_id
+              order by ro.fetched_at desc limit 1) as image_urls
        from offers o
       where o.product_id = $1 and o.retailer_id = $2
         and exists (
@@ -214,6 +225,14 @@ export async function detachOffersByTitle(
     rows.map((row) => row.id),
     newProductId,
   ]);
+  // The detached offers keep the photos they were listed with; the row stays
+  // on the product they left for any offer still there.
+  await carryImageProvenance(db, {
+    fromProductId: input.productId,
+    toProductId: newProductId,
+    retailerId: input.retailerId,
+    urls: rows.flatMap((row) => row.image_urls ?? []),
+  });
   return newProductId;
 }
 

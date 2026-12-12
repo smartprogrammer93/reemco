@@ -296,12 +296,14 @@ export async function storeRawProduct(
       );
     }
 
+    // One row per retailer's own photo URL: `on conflict do nothing` keeps the
+    // upsert idempotent under both the old (product_id, source_url) key and the
+    // per-retailer key, so a deploy never has to wait for the other build.
     for (const [position, url] of raw.imageUrls.entries()) {
       await tx.query(
         `insert into images (product_id, retailer_id, source_url, position)
          values ($1, $2, $3, $4)
-         on conflict (product_id, source_url) do update
-           set retailer_id = excluded.retailer_id, position = excluded.position`,
+         on conflict do nothing`,
         [productId, options.retailerId, url, position],
       );
     }

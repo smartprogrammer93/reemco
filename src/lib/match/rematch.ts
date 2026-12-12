@@ -25,6 +25,7 @@
  * once per matcher version.
  */
 import type { CatalogDb } from "@/lib/catalog/db";
+import { carryImageProvenance } from "@/lib/catalog/image-provenance";
 import type { RawProduct } from "@/lib/retailers/types";
 import { axesOf } from "./attributes";
 import { autoResolveRuleDecided, pruneReviewQueue } from "./review";
@@ -277,6 +278,8 @@ interface RawRow {
   retailer_id: string;
   external_id: string;
   payload: unknown;
+  /** The product the offer sits on before this pass moves it. */
+  product_id?: string;
 }
 
 interface ChunkResult {
@@ -317,7 +320,7 @@ async function rebuildChunk(db: CatalogDb, batch: RawRow[], cursor: { retailer: 
                 i.bytes, i.attempts, i.last_error
            from images i
           where i.retailer_id = $2 and i.source_url = any($3::text[])
-         on conflict (product_id, source_url) do nothing`,
+         on conflict do nothing`,
         [resolved.productId, row.retailer_id, raw.imageUrls],
       );
     }
@@ -446,7 +449,7 @@ export async function rematchPreRebuildOffers(
       if (options.signal?.aborted) return { items, chunks, errors };
       const { rows: batch } = await db.query<RawRow>(
         `select distinct on (o.retailer_id, o.external_id)
-                o.retailer_id, o.external_id, ro.payload
+                o.retailer_id, o.external_id, o.product_id, ro.payload
            from offers o
            join products p on p.id = o.product_id
            join raw_offers ro
@@ -479,6 +482,16 @@ export async function rematchPreRebuildOffers(
                 where retailer_id = $3 and external_id = $4`,
               [resolved.productId, axes, row.retailer_id, row.external_id],
             );
+            // The offer keeps its photo: the rows it had on the product it
+            // left are copied onto the product it now names.
+            if (row.product_id) {
+              await carryImageProvenance(tx, {
+                fromProductId: row.product_id,
+                toProductId: resolved.productId,
+                retailerId: row.retailer_id,
+                urls: raw.imageUrls,
+              });
+            }
             await tx.exec("release savepoint rebuild_item");
             done += 1;
           } catch (error) {
