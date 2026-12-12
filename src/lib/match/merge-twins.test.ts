@@ -22,6 +22,8 @@ let db: PgliteDb;
 let xciteId: string;
 let astoreId: string;
 let wibiId: string;
+let noonId: string;
+let zayoomId: string;
 
 beforeAll(async () => {
   db = await createPgliteCatalogDb();
@@ -49,6 +51,8 @@ beforeEach(async () => {
   xciteId = await retailer("xcite", "Xcite");
   astoreId = await retailer("astore", "Astore");
   wibiId = await retailer("wibi", "Wibi");
+  noonId = await retailer("noon", "noon");
+  zayoomId = await retailer("zayoom", "Zayoom");
 });
 
 function raw(title: string, overrides: Partial<RawProduct> = {}): RawProduct {
@@ -227,6 +231,52 @@ describe("mergeTitleTwins", () => {
       JSON.stringify({ vendor: "dji", job: "case" }),
       b,
     ]);
+    const result = await mergeTitleTwins(db);
+    expect(result.merged).toBe(1);
+    const { rows } = await db.query<{ stores: number }>(
+      `select count(distinct o.retailer_id)::int as stores
+         from offers o join products p on p.id = o.product_id and p.status = 'active'`,
+    );
+    expect(rows[0]?.stores).toBe(2);
+  });
+
+  it("keeps the 1 TX kit off the 2 TX + 1 RX + charging case card", async () => {
+    // One model name, two kits. Wibi lists the 1 TX + charging case kit and
+    // noon the 2 TX one; the canonical model line folds both to "tx1", so the
+    // transmitter count is the only evidence that separates them. The twin
+    // repair must not fold the smaller kit's KD 20 price onto the 2 TX card.
+    const one = await seedRow(wibiId, "DJI Mic Mini 2 (1 TX + 1 Mobile RX + Charging Case)", "w-1");
+    await insertOffer(one, zayoomId, "z-1", "20.000");
+    const two = await seedRow(noonId, "DJI Mic Mini 2 (2 TX + 1 RX + Charging Case)", "n-2");
+    await insertOffer(two, astoreId, "a-2", "31.000");
+    const result = await mergeTitleTwins(db);
+    expect(result.merged).toBe(0);
+    const { rows } = await db.query<{ stores: number; low: string }>(
+      `select count(distinct o.retailer_id)::int as stores, min(o.price_kwd)::text as low
+         from offers o join products p on p.id = o.product_id and p.status = 'active'
+        group by o.product_id order by low`,
+    );
+    expect(rows).toEqual([
+      { stores: 2, low: "20.000" },
+      { stores: 2, low: "31.000" },
+    ]);
+  });
+
+  it("does not resolve a 1 TX listing onto the 2 TX card", async () => {
+    // The ingest path, not only the twin repair: the 2 TX kit is stored first
+    // and the 1 TX kit arrives later. The join gate must keep them apart.
+    await store(noonId, raw("DJI Mic Mini 2 (2 TX + 1 RX + Charging Case)", { externalId: "n-2" }));
+    await store(wibiId, raw("DJI Mic Mini 2 (1 TX + 1 Mobile RX + Charging Case)", { externalId: "w-1" }));
+    const { rows } = await db.query<{ stores: number }>(
+      `select count(distinct retailer_id)::int as stores from offers group by product_id`,
+    );
+    expect(rows).toHaveLength(2);
+    expect(rows.every((row) => row.stores === 1)).toBe(true);
+  });
+
+  it("still joins two stores' 1 TX + 1 RX listings", async () => {
+    await seedRow(wibiId, "DJI Mic Mini 2 (1 TX + 1 RX)", "w-1");
+    await seedRow(zayoomId, "DJI Mic Mini 2 - 1 TX + 1 RX", "z-1");
     const result = await mergeTitleTwins(db);
     expect(result.merged).toBe(1);
     const { rows } = await db.query<{ stores: number }>(

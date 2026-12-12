@@ -31,6 +31,7 @@ import {
 import { departmentOf } from "@/lib/departments";
 import { matchableTitle } from "@/lib/match/normalize";
 import { normalizeStorage } from "@/lib/product/variant-options";
+import { transmittersOf } from "@/lib/match/variant";
 
 export interface ColourVariantRow {
   id: string;
@@ -167,10 +168,16 @@ function preparedOf(row: ColourVariantRow): Prepared {
   const pack = axisText(row.axes, "pack");
   const bundle = row.axes?.bundle === true ? "bundle" : "single";
   const ram = ramOf(row.titleEn);
+  // The transmitter count of a mic kit is a sellable unit, not a colourway:
+  // the 1 TX + 1 RX kit and the 2 TX + 1 RX + charging case kit print one
+  // model line, so the card must not fold them into one. The title is read
+  // first, so a row whose stored evidence predates the axis still groups
+  // with the rows that state the same count.
+  const transmitters = transmittersOf(row.titleEn) || axisText(row.axes, "transmitters");
   return {
     modelSignature: modelSignatureOf(row.titleEn),
     platform: fields.platform,
-    variantKey: [storage, capacity, pack, bundle, fields.grade].join("|"),
+    variantKey: [storage, capacity, pack, bundle, fields.grade, transmitters].join("|"),
     department: row.department || departmentOf(row.categorySlug),
     screen: axisText(row.axes, "screen"),
     ram,

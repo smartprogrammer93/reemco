@@ -498,7 +498,7 @@ export async function mergeTitleTwins(
       for (const key of [
         "capacity", "storage", "model", "screen", "pack", "job", "count", "stage",
         "connectivity", "edition", "shade", "form", "connector", "network", "os", "cpu",
-        "generation", "denomination",
+        "generation", "denomination", "transmitters",
       ]) {
         const value = String(axes[key] ?? "");
         if (value === "") continue;
