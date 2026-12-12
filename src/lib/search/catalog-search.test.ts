@@ -291,7 +291,15 @@ describe("catalog search", () => {
     // chip drops every active filter, and its count is the served card count of
     // that same unfiltered scoped read.
     const result = await searchCatalog(catalog.db, { query: "iphone 17 pro", now: NOW });
-    const chip = result.departments.find((entry) => entry.slug === "electronics");
+    // The rendered chip row, not the raw search tally: the page folds storage
+    // rows into family cards, so a chip that counted rows would over-promise.
+    const all = buildResultsView(
+      catalogSnapshot(result),
+      parseResultsParams({ q: "iphone 17 pro" }, false),
+      "en",
+      NOW.getTime(),
+    );
+    const chip = all.departmentChips.find((entry) => entry.slug === "electronics");
     expect(chip).toBeDefined();
     const scoped = await searchCatalog(catalog.db, {
       query: "iphone 17 pro",

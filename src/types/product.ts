@@ -358,6 +358,13 @@ export interface NormalizedProduct {
   variantCount?: number;
   colourOptions?: string[];
   /**
+   * The catalog's own family identity for this row, when it came from the
+   * catalog: the matcher's `family_id` / `family_key` are hints the results
+   * view folds one model family card with. Absent on live rows.
+   */
+  familyId?: string | null;
+  familyKey?: string | null;
+  /**
    * REEA-1430 — the query intent the serve-time classifier resolved for this
    * card's query. Payload-carried so the renderer, the EN and the AR page read
    * ONE server decision instead of each guessing client-side.

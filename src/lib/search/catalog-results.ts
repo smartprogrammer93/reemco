@@ -93,6 +93,11 @@ function normalizedOf(product: CatalogSearchProduct): NormalizedProduct {
     // cheapest colour and the picker on its page switches the rest.
     ...(product.colourCount !== undefined ? { variantCount: product.colourCount } : {}),
     ...(product.colourOptions !== undefined ? { colourOptions: product.colourOptions } : {}),
+    // The catalog's own family identity, so the results view folds the
+    // storage rows of one model into a single family card (with the model
+    // signature and accessory guards).
+    familyId: product.familyId,
+    familyKey: product.familyKey,
     // Every row came from a Kuwait retailer with a fresh in-stock offer.
     marketTier: "in_market",
     // The card quotes every store that carries this product, in stock or

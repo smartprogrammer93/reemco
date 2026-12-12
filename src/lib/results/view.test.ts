@@ -149,12 +149,12 @@ describe("buildResultsView", () => {
     expect(pro?.variantLabel).toMatch(/colours|storage/);
   });
 
-  it("a catalog answer is the shelf: its order, one card per row, no title fold", () => {
-    // The catalog already returns canonical products in its own rank (devices
-    // before accessories). Folding rows by title merged a Samsung-branded case
-    // into the phone's family — same payload brand, same canonical model line —
-    // and the cheapest member (the case) took the card, so the phone vanished
-    // from the grid while the API still ranked it first.
+  it("a catalog answer keeps one card per model + storage, accessories stay separate", () => {
+    // The catalog returns canonical products in its own rank (devices before
+    // accessories). Under the standing decision two storages of one model are
+    // two shopper products, so they stay two cards; the Samsung-branded cases
+    // share the payload brand and the canonical model line, so only the
+    // accessory flag keeps them off the phone cards.
     const catalog = {
       catalog: true,
       products: [
@@ -187,7 +187,7 @@ describe("buildResultsView", () => {
       ],
     };
     const view = buildResultsView(catalog, { ...params, query: "galaxy s26 ultra" }, "en", NOW);
-    // The rendered grid is the API's product order, card for card.
+    // Two storage cards, then the two cases, in the API's own order.
     expect(view.cards.map((card) => card.id)).toEqual([
       "s26-ultra-256",
       "s26-ultra-512",
@@ -195,9 +195,200 @@ describe("buildResultsView", () => {
       "rugged-case",
     ]);
     expect(view.cards[0]?.accessory).toBeUndefined();
+    expect(view.cards[0]?.price).toBe(393.66);
+    expect(view.cards[1]?.price).toBe(439.17);
+    expect(view.cards[0]?.variantLabel).toBeUndefined();
     expect(view.cards[2]?.accessory).toBe(true);
+    expect(view.cards[3]?.accessory).toBe(true);
     // The department-chip count follows the same population as the grid.
     expect(servedCardCount(catalog, "galaxy s26 ultra", false, NOW)).toBe(view.cards.length);
+  });
+
+  it("keeps one iPhone 17 Pro card per storage and folds that storage's colours", () => {
+    const catalog = {
+      catalog: true,
+      products: [
+        product({
+          productId: "pro-512-orange",
+          title: "Apple iPhone 17 Pro 512 GB Cosmic Orange",
+          brand: "Apple",
+          familyId: "head-a",
+          familyKey: "apple|iphone17 pro",
+          categorySlug: "phones",
+          variantCount: 2,
+          colourOptions: ["orange", "silver"],
+          kwServingRetailers: 3,
+          offers: [offer("Blink", 360)],
+        }),
+        product({
+          productId: "pro-512-blue",
+          title: "Apple iPhone 17 Pro - 512GB / Deep Blue / Dual E-Sim",
+          brand: "Apple",
+          familyId: "head-a",
+          familyKey: "apple|iphone17 pro",
+          categorySlug: "phones",
+          kwServingRetailers: 2,
+          offers: [offer("Xcite", 349.9), offer("Blink", 355)],
+        }),
+        product({
+          // The matcher flags a "Nano Physical Sim + E-Sim" phone as a bundle;
+          // the title carries no bundle word, so it is the same 512 GB card.
+          productId: "pro-512-orange-sim",
+          title: "Apple iPhone 17 Pro - 512GB / Cosmic Orange / Nano Physical Sim + E-Sim",
+          brand: "Apple",
+          familyId: "head-c",
+          familyKey: "apple|iphone17 pro",
+          categorySlug: "phones",
+          offers: [offer("Eureka", 355)],
+        }),
+        product({
+          productId: "pro-256-orange",
+          title: "APPLE IPHONE 17 PRO 6.3 INCH 256GB ORANGE - JAPANESE VR",
+          brand: "IPHONE",
+          familyId: "head-b",
+          familyKey: "apple|iphone17 pro",
+          categorySlug: "phones",
+          kwServingRetailers: 1,
+          offers: [offer("Eureka", 319.9)],
+        }),
+        product({
+          productId: "pro-1tb-blue",
+          title: "Apple iPhone 17 Pro - 1TB / Deep Blue / 5G",
+          brand: "Apple",
+          familyId: "head-a",
+          familyKey: "apple|iphone17 pro",
+          categorySlug: "phones",
+          kwServingRetailers: 1,
+          offers: [offer("Jarir Kuwait", 454.9)],
+        }),
+        product({
+          // The facet parser reads the retailer's weight as a pack size
+          // ("233 g"), and the network as "5 g". Neither may split the 2 TB
+          // card; pack size is a sellable axis only in weight/volume
+          // departments.
+          productId: "pro-2tb-blue",
+          title: "Apple iPhone 17 Pro 2 TB Deep Blue",
+          brand: "Apple",
+          familyId: "head-a",
+          familyKey: "apple|iphone17 pro",
+          categorySlug: "phones",
+          specs: { Weight: "Approx. 233 g" },
+          kwServingRetailers: 2,
+          offers: [offer("Xcite", 599.9)],
+        }),
+        product({
+          productId: "pro-2tb-orange",
+          title: "Apple iPhone 17 Pro 2 TB (Nano SIM + ESIM) Cosmic Orange",
+          brand: "Apple",
+          familyId: "head-d",
+          familyKey: "apple|iphone17 max pro",
+          categorySlug: "phones",
+          specs: {},
+          kwServingRetailers: 1,
+          offers: [offer("Blink", 619.9)],
+        }),
+        product({
+          productId: "pro-max-256",
+          title: "Apple iPhone 17 Pro Max 256 GB Cosmic Orange",
+          brand: "Apple",
+          familyId: "head-max",
+          familyKey: "apple|iphone17 pro max",
+          categorySlug: "phones",
+          kwServingRetailers: 1,
+          offers: [offer("Xcite", 349.9)],
+        }),
+        product({
+          productId: "pro-case",
+          title: "Apple iPhone 17 Pro Leather Case",
+          brand: "Apple",
+          productScope: "accessory",
+          categorySlug: "phones",
+          offers: [offer("Eureka", 19.9)],
+        }),
+        product({
+          // The catalog misflags this one: a book case whose title
+          // canonicalizes to "iphone17 pro max" and whose accessory column is
+          // false. The title's own accessory word must still keep it off the
+          // phone card, or the cheapest case leads the Pro Max card.
+          productId: "magfolio-case",
+          title:
+            "Itskins Hybrid Magfolio Series Magsafe Book Case For Apple iPhone 17 Pro Max - Black",
+          brand: "Apple",
+          familyKey: "apple|iphone17 pro max",
+          categorySlug: "phones",
+          offers: [offer("Xcite", 6.9)],
+        }),
+      ],
+    };
+    const view = buildResultsView(catalog, { ...params, query: "iphone 17 pro" }, "en", NOW);
+    const proCards = view.cards.filter(
+      (card) =>
+        /iphone 17 pro/i.test(card.title) && !/max/i.test(card.title) && !card.accessory,
+    );
+    // 256 GB, 512 GB, 1 TB and 2 TB are four cards; 512 GB's orange and blue
+    // rows are one card, and the 2 TB rows split by the stored family-key word
+    // order still join their one storage card.
+    expect(proCards).toHaveLength(4);
+    expect(proCards.every((card) => (card.storageOptions?.length ?? 0) <= 1)).toBe(true);
+    const storageKey = (card: (typeof proCards)[number]) =>
+      (card.storage ?? "").replace(/\s+/g, "").toLowerCase();
+    const card512 = proCards.find((card) => storageKey(card) === "512gb");
+    expect(card512?.price).toBe(349.9);
+    expect(card512?.storeCount).toBe(2);
+    expect(card512?.variantLabel).toBe("3 colours");
+    expect(card512?.colorOptions?.sort()).toEqual(["blue", "orange", "silver"]);
+    expect(card512?.storageOptions?.map((value) => value.replace(/\s+/g, "").toLowerCase())).toEqual([
+      "512gb",
+    ]);
+    const card256 = proCards.find((card) => storageKey(card) === "256gb");
+    expect(card256?.price).toBe(319.9);
+    expect(card256?.storeCount).toBe(1);
+    const card1tb = proCards.find((card) => storageKey(card) === "1tb");
+    expect(card1tb?.price).toBe(454.9);
+    const card2tb = proCards.find((card) => storageKey(card) === "2tb");
+    expect(card2tb?.price).toBe(599.9);
+    expect(card2tb?.storeCount).toBe(1);
+    expect(card2tb?.variantLabel).toBe("2 colours");
+    // The Max is a different model; the cases are accessories of the phones.
+    expect(view.cards.some((card) => card.id === "pro-max-256")).toBe(true);
+    expect(view.cards.some((card) => card.id === "pro-case")).toBe(true);
+    expect(view.cards.some((card) => card.id === "magfolio-case")).toBe(true);
+    expect(servedCardCount(catalog, "iphone 17 pro", false, NOW)).toBe(view.cards.length);
+  });
+
+  it("groups a laptop only where its rows differ by colour alone", () => {
+    const catalog = {
+      catalog: true,
+      products: [
+        product({
+          productId: "air-13-midnight",
+          title: "Apple MacBook Air M4 13 inch 256GB Midnight",
+          brand: "Apple",
+          categorySlug: "laptops",
+          offers: [offer("Xcite", 399)],
+        }),
+        product({
+          productId: "air-13-silver",
+          title: "Apple MacBook Air M4 13 inch 256GB Silver",
+          brand: "Apple",
+          categorySlug: "laptops",
+          offers: [offer("Xcite", 419)],
+        }),
+        product({
+          productId: "air-15-space",
+          title: "Apple MacBook Air M4 15 inch 256GB Space Grey",
+          brand: "Apple",
+          categorySlug: "laptops",
+          offers: [offer("Xcite", 449)],
+        }),
+      ],
+    };
+    const view = buildResultsView(catalog, { ...params, query: "macbook air m4" }, "en", NOW);
+    // The 13-inch colours are one card; the 15-inch screen size is its own.
+    expect(view.cards.map((card) => card.id).sort()).toEqual(["air-13-midnight", "air-15-space"]);
+    const air13 = view.cards.find((card) => card.id === "air-13-midnight");
+    expect(air13?.variantLabel).toBe("2 colours");
+    expect(air13?.screen).toBe("13 inch");
   });
 
   it("does not re-sort a catalog's accessory rows by price", () => {
