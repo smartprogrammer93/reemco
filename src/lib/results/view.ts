@@ -37,10 +37,14 @@ import {
 } from "@/lib/department-copy";
 import { facetSpecsOf } from "@/lib/search/facets";
 import { isFullTitleQuery, titleCarriesModel } from "@/lib/search/phrase";
+import { listingKindOf } from "@/lib/search/head-noun";
+import { isAccessoryTitle } from "@/lib/relevance";
 import { adaptivePriceBuckets, parsePriceBucket, priceInBucket } from "@/lib/search/price-buckets";
 import { isUnitPriceDepartment, lowestUnitPrice, type UnitPrice } from "@/lib/catalog/pack";
 import { storeArtOf } from "@/lib/stores/tiles";
 import { colourKey, colourLabel, genderLabel } from "@/lib/catalog/variant-labels";
+import { modelSignatureOf } from "@/lib/catalog/colour-variants";
+import { normalizeStorage } from "@/lib/product/variant-options";
 import { discountPercent, type Locale } from "@/components/ds/format";
 import { kuwaitStoreCountPhrase, productCountPhrase } from "@/lib/count-nouns";
 import { localizedUpdatedFor } from "@/lib/relative-time";
@@ -429,6 +433,144 @@ function variantLabelOf(storage: Set<string>, colors: Set<string>, locale: Local
   return undefined;
 }
 
+/**
+ * The matcher's family key, normalised the same way the product page's sibling
+ * read does it: a "bundle " prefix and a leading brand token are dropped, so
+ * "apple|iphone17 pro", "bundle apple|iphone17 pro" and "iphone17 pro" meet.
+ */
+function normalizeFamilyKey(key: string): string {
+  return key
+    .trim()
+    .toLowerCase()
+    .replace(/^bundle /, "")
+    .replace(/^[a-z0-9]+\|/, "");
+}
+
+/**
+ * The catalog family a result row belongs to: the matcher's stored key when the
+ * row carries one, else the title-derived family key.
+ *
+ * Deliberately NOT the raw `family_id`: the matcher mints several heads for one
+ * model (the iPhone 17 Pro rows carry different ids), so keying on it would
+ * split one model's rows. The model signature, storage and accessory guards
+ * below are what keep a wrong key ("huawei|watch" holding a GT6 and a Fit 4)
+ * from merging two models.
+ */
+function catalogFamilyKeyOf(product: NormalizedProduct): string {
+  const stored = product.familyKey?.trim();
+  if (stored) {
+    const normalized = normalizeFamilyKey(stored);
+    if (normalized !== "") return normalized;
+  }
+  const derived = familyKeyOf(product);
+  if (!derived.startsWith("id:")) return normalizeFamilyKey(derived);
+  return product.familyId ? `fam:${product.familyId}` : derived;
+}
+
+/** What a catalog row must agree on before it can join a card. */
+type CatalogFamilyMember = {
+  familyKey: string;
+  modelSignature: string;
+  brand: string;
+  accessory: boolean;
+  /** The title's own accessory word ("case", "cover", "protector", …). The
+   *  catalog's accessory column is not reliable on every row: a MagSafe book
+   *  case whose title canonicalizes to "iphone17 pro max" carries
+   *  accessory=false, so the title classifier is a second guard. */
+  accessoryTitle: boolean;
+  /** new / pre-owned / refurbished / bundle. A bundle or a renewed unit is a
+   *  different sellable thing from the plain new phone. */
+  listingKind: string;
+  grade: string;
+  category: string;
+  department: string;
+  platform: string;
+  /** The card's identity: model + storage. Different storages are different
+   *  cards, per the standing decision; a missing storage is its own card. */
+  storage: string;
+  capacity: string;
+  size: string;
+  screen: string;
+  ram: string;
+};
+
+function catalogFamilyMemberOf(product: NormalizedProduct): CatalogFamilyMember {
+  const fields = canonicalFields(product.title);
+  const specs = facetSpecsOf(product.title, product.specs ?? null);
+  const ram = product.title.match(/\b(\d+)\s*gb\s*ram\b/i);
+  return {
+    familyKey: catalogFamilyKeyOf(product),
+    modelSignature: modelSignatureOf(product.title),
+    // The title's own brand: the catalog's payload brand is inconsistent across
+    // rows of one model ("Apple" / "IPHONE"), so it cannot be the guard. An
+    // unstated brand is a wildcard, exactly like the canonical-key rules.
+    brand: fields.brand,
+    accessory: product.productScope === "accessory",
+    accessoryTitle: isAccessoryTitle(product.title),
+    // The title's own listing kind, not the catalog's `bundle` column: the
+    // matcher flags a "Nano Physical Sim + E-Sim" phone as a bundle, and that
+    // must not split the model + storage card into two.
+    listingKind: listingKindOf(product.title),
+    grade: fields.grade,
+    category: product.categorySlug ?? "",
+    department: product.department ?? "",
+    platform: fields.platform,
+    storage: normalizeStorage(fields.storage) ?? normalizeStorage(specs.storage ?? undefined) ?? "",
+    capacity: specs.capacity ?? fields.capacity ?? "",
+    // Pack size is a sellable identity only in the weight/volume departments.
+    // On a phone the facet parser reads "5G" as "5 g" and the retailer's
+    // weight as "233 g", which split the same 2 TB card in two.
+    size: isUnitPriceDepartment(product.department) ? specs.size ?? "" : "",
+    screen: specs.screen ?? "",
+    ram: ram ? `${ram[1]}gb` : "",
+  };
+}
+
+type CatalogFamilyState = {
+  group: FamilyGroup;
+  prepared: CatalogFamilyMember;
+};
+
+/**
+ * One card per model + storage, with the colours of that storage folded into
+ * the card's colour chip (the picker lives on the product page). Rows may join
+ * only when every sellable axis except colour agrees — the same
+ * model-signature and accessory guards as the product page's sibling read
+ * (`sameProduct`) — so a card never mixes storages, models or accessories.
+ * A stated screen size must agree, while an unstated one is a wildcard exactly
+ * as in the colour fold.
+ */
+function canJoinCatalogFamily(state: CatalogFamilyState, next: CatalogFamilyMember): boolean {
+  const group = state.prepared;
+  // The model signature is the identity. The matcher's stored `family_key` is
+  // only a hint: it spells one model several ways ("iphone17 pro max" /
+  // "iphone17 max pro"), so requiring it to match split the same 2 TB card.
+  if (next.modelSignature === "" || group.modelSignature !== next.modelSignature) return false;
+  if (next.platform !== group.platform) return false;
+  if (next.brand !== "" && group.brand !== "" && next.brand !== group.brand) return false;
+  if (next.accessory !== group.accessory) return false;
+  if (next.accessoryTitle !== group.accessoryTitle) return false;
+  if (next.listingKind !== group.listingKind) return false;
+  if (next.grade !== group.grade) return false;
+  if (next.category !== "" && group.category !== "" && next.category !== group.category) return false;
+  if (next.department !== "" && group.department !== "" && next.department !== group.department) {
+    return false;
+  }
+  // Storage is the card's identity, so it is exact in both directions: a row
+  // that states no storage is not the same card as a stated 512 GB one.
+  if (next.storage !== group.storage) return false;
+  // The other sellable axes are wildcards when unstated, exactly like the
+  // colour fold: a listing that omits its pack weight is the same phone as one
+  // that states it, while two stated different values are different cards.
+  if (next.capacity !== "" && group.capacity !== "" && next.capacity !== group.capacity) {
+    return false;
+  }
+  if (next.size !== "" && group.size !== "" && next.size !== group.size) return false;
+  if (next.ram !== "" && group.ram !== "" && next.ram !== group.ram) return false;
+  if (next.screen !== "" && group.screen !== "" && next.screen !== group.screen) return false;
+  return true;
+}
+
 /* ---------------------------------------------------------------------------
  * Grouping. One family card per product family; the representative is the
  * cheapest member and the variant count is the distinct storage/colour set
@@ -443,27 +585,67 @@ type FamilyGroup = {
 function groupFamilies(
   products: readonly NormalizedProduct[],
   nowMs: number,
-  /** Catalog rows are already canonical products, so they are not folded by
-   *  title: one card per row keeps the page in the API's own order. */
-  fold = true,
+  /** Catalog rows are canonical products: fold the colour rows of one model +
+   *  storage into one card (the standing decision: phones are one card per
+   *  model and storage, with the colours chosen on the product page), instead
+   *  of painting one card per colour. The live path keeps its shipped title
+   *  fold. */
+  catalog = false,
   /** True when a product whose only rows are size-unconfirmed may still paint
    *  (the shopper pasted its full title); false keeps the pre-existing rule
    *  that such a row has no headline and paints no card. */
   allowUnconfirmedOnly: (product: NormalizedProduct) => boolean = () => false,
 ): FamilyGroup[] {
-  const groups = new Map<string, FamilyGroup>();
+  const groups: FamilyGroup[] = [];
+  const byKey = new Map<string, FamilyGroup>();
+  const catalogStates: CatalogFamilyState[] = [];
   for (const product of products) {
     const offers = currentOffersOf(product, nowMs);
     const best = cheapestOf(offers);
     if (best === null) continue;
     if (best.variantUnconfirmed && !allowUnconfirmedOnly(product)) continue;
-    const key = fold ? familyKeyOf(product) : `id:${product.productId}`;
-    const existing = groups.get(key);
     const member = { product, price: effectiveKwdOfOffer(best), offers };
+    if (catalog) {
+      const prepared = catalogFamilyMemberOf(product);
+      const state = catalogStates.find((entry) => canJoinCatalogFamily(entry, prepared));
+      if (state) {
+        state.group.members.push(member);
+        // A missing brand/category/screen/pack/capacity/RAM is a wildcard only
+        // until a member states one; from then on the stated value is the guard.
+        const group = state.prepared;
+        if (group.brand === "") group.brand = prepared.brand;
+        if (group.category === "") group.category = prepared.category;
+        if (group.department === "") group.department = prepared.department;
+        if (group.screen === "") group.screen = prepared.screen;
+        if (group.size === "") group.size = prepared.size;
+        if (group.capacity === "") group.capacity = prepared.capacity;
+        if (group.ram === "") group.ram = prepared.ram;
+        continue;
+      }
+      const key = [
+        prepared.familyKey,
+        prepared.modelSignature,
+        prepared.storage,
+        prepared.listingKind,
+        prepared.grade,
+      ]
+        .filter(Boolean)
+        .join("|");
+      const group: FamilyGroup = { key, members: [member] };
+      groups.push(group);
+      catalogStates.push({ group, prepared });
+      continue;
+    }
+    const key = familyKeyOf(product);
+    const existing = byKey.get(key);
     if (existing) existing.members.push(member);
-    else groups.set(key, { key, members: [member] });
+    else {
+      const group: FamilyGroup = { key, members: [member] };
+      byKey.set(key, group);
+      groups.push(group);
+    }
   }
-  return [...groups.values()];
+  return groups;
 }
 
 /** A card plus the retailer title it was derived from, consumed by the
@@ -487,11 +669,14 @@ function toCard(
   const product = lead.product;
   const fields = canonicalFields(product.title);
   const storage = new Set<string>();
-  const colors = new Set<string>(product.colourOptions ?? []);
+  const colors = new Set<string>();
   for (const member of group.members) {
     const f = canonicalFields(member.product.title);
     if (f.storage) storage.add(f.storage);
     if (f.color) colors.add(f.color);
+    // A catalog row the search already colour-folded carries the rest of its
+    // colours; they must survive even when a cheaper member becomes the lead.
+    for (const colour of member.product.colourOptions ?? []) colors.add(colour);
   }
   const best = cheapestOf(lead.offers);
   // A catalog card's "from" is the item price, never the delivery-inclusive
@@ -614,9 +799,15 @@ function toCard(
     ...(catalog && claimedWas !== undefined ? { was: claimedWas } : {}),
     stores,
     storeCount,
-    variantCount:
-      product.variantCount ??
-      (storage.size + colors.size > 1 ? Math.max(storage.size, colors.size) : undefined),
+    // The card is one model + storage: its chip counts the colours that
+    // storage carries (the picker on the product page switches them). A live
+    // family still folds storages, so its chip keeps the shipped storage count.
+    variantCount: catalog
+      ? colors.size > 1
+        ? colors.size
+        : product.variantCount
+      : product.variantCount ??
+        (storage.size + colors.size > 1 ? Math.max(storage.size, colors.size) : undefined),
     variantLabel: variantLabelOf(storage, colors, locale),
     outOfStock: anyOutOfStock,
     official: hasOfficial,
@@ -1007,10 +1198,10 @@ export function buildResultsView(
   const catalog = snapshot.catalog === true;
   const sections = resultsShelfSections(snapshot, query, country, params.showOutOfStock, catalog);
   // A catalog answer carries its own shelf — the ranked products the search
-  // API returns, devices before accessories. Its rows are canonical products
-  // already, so they are neither re-bucketed into bands nor folded into
-  // families by title: the page renders the API's order, card for card. The
-  // live path keeps its shipped price-first primary shelf unchanged.
+  // API returns, devices before accessories. Its rows are canonical products:
+  // the colours of one model + storage fold into one card, while every
+  // storage stays its own card (the standing decision). The live path keeps
+  // its shipped price-first primary shelf unchanged.
   let shelf = sections.primary;
   // Generic query / zero-exact shelf: the closest category listing, never an
   // apology. `recoveryShelfCards` is the same population the old page called
@@ -1029,12 +1220,22 @@ export function buildResultsView(
     titleCarriesModel(query, product.title) ||
     isFullTitleQuery(query, product.title) ||
     (product.titleAr ? isFullTitleQuery(query, product.titleAr) : false);
-  const families = groupFamilies(shelf, nowMs, !catalog, allowUnconfirmedOnly);
+  const families = groupFamilies(shelf, nowMs, catalog, allowUnconfirmedOnly);
   const builtCards = families.map((group, index) => {
     const lead = [...group.members].sort(
       (a, b) => a.price - b.price || a.product.productId.localeCompare(b.product.productId),
     )[0];
-    return toCard(group, relevanceOf.get(lead.product.productId) ?? index, locale, query, probe, catalog);
+    // A folded catalog card keeps the rank of its best-placed member, so the
+    // card sits where the API ranked the model + storage, not where its
+    // cheapest colour row happened to land.
+    const relevance = catalog
+      ? Math.min(
+          ...group.members.map(
+            (member) => relevanceOf.get(member.product.productId) ?? shelf.length,
+          ),
+        )
+      : relevanceOf.get(lead.product.productId) ?? index;
+    return toCard(group, relevance, locale, query, probe, catalog);
   });
   // A cleaned card title can collapse distinct variants to one string (five
   // Greenland Pro MS colour/device rows, no family). Make every visible title
@@ -1097,13 +1298,25 @@ export function buildResultsView(
     : null;
 
   const dept = params.dept ?? null;
+  // A catalog chip must count the family cards its own page paints, not the
+  // storage rows the search handed over: the page folds them, so a raw row
+  // count would promise four cards above a two-card grid.
+  const chipCounts = new Map<string, number>();
+  if (catalog) {
+    for (const group of families) {
+      const department = group.members[0]?.product.department;
+      if (department) chipCounts.set(department, (chipCounts.get(department) ?? 0) + 1);
+    }
+  }
   const departmentChips =
     dept === null
-      ? (snapshot.departmentChips ?? []).map((chip) => ({
-          slug: chip.slug,
-          label: locale === "ar" ? chip.label.ar : chip.label.en,
-          count: chip.count,
-        }))
+      ? (snapshot.departmentChips ?? [])
+          .map((chip) => ({
+            slug: chip.slug,
+            label: locale === "ar" ? chip.label.ar : chip.label.en,
+            count: catalog ? chipCounts.get(chip.slug) ?? 0 : chip.count,
+          }))
+          .filter((chip) => chip.count > 0)
       : [];
   return {
     query,
@@ -1173,8 +1386,13 @@ export function servedCardCount(
       (entry) => entry.product,
     );
   }
-  // A catalog row is its own card; the live path folds title variants.
-  return catalog ? shelf.length : groupFamilies(shelf, nowMs).length;
+  // Same population chain as the page: a catalog answer folds one family card
+  // per model, the live path folds title variants.
+  const allowUnconfirmedOnly = (product: NormalizedProduct): boolean =>
+    titleCarriesModel(query, product.title) ||
+    isFullTitleQuery(query, product.title) ||
+    (product.titleAr ? isFullTitleQuery(query, product.titleAr) : false);
+  return groupFamilies(shelf, nowMs, catalog, allowUnconfirmedOnly).length;
 }
 
 /* ---------------------------------------------------------------------------
