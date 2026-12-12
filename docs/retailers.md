@@ -323,7 +323,7 @@ below).
 
 | Retailer | Domain | Source | Method | Rate limit | robots.txt | Catalog probe |
 |---|---|---|---|---|---|---|
-| noon Kuwait | noon.com/kuwait-en | server-rendered category pages (product cards) + product page schema.org Product | Structured HTML / JSON-LD | 1 request / 3 s, 20/min, concurrency 1 | robots allows the storefront pages and disallows `/_svc/`, so the HTML pages are the source | 15 cards on the captured smartphones page, 100% image and KWD 3-decimal price; the product page carries the offer price, 8 images, model, SKU and availability |
+| noon Kuwait | noon.com/kuwait-en | server-rendered category pages (product cards) + product page schema.org Product | Structured HTML / JSON-LD | 1 request / 3 s, 20/min, concurrency 1 | robots allows the storefront pages and disallows `/_svc/`, so the HTML pages are the source | 15 cards on the captured smartphones page, 100% image and KWD 3-decimal price; the product page carries the offer price, 8 images, model, SKU and availability. A listing read waits for the card selector `[data-qa="plp-product-box"]`: the grid streams 29% into a ~1.2 MB document, so the tier's 8 KB settle returns the head with no cards |
 | AIVI | en-kw.aivi.com | the KW storefront's Algolia index `magento_en_kw_products_name_asc` (app `02X7U6O3SI`) | Structured JSON search API | 1 request / 2 s, 20/min, concurrency 1 | the storefront's `Disallow` list covers cart/checkout/account and facet query strings; the Algolia host is outside the storefront zone | 23,467 KW products; 1,000 records/page (6 pages); sampled records carry KWD price, gallery, stock, SKU, variant barcodes, brand and category |
 | Ooredoo Kuwait | store.ooredoo.com.kw | the shop's sitemap (`/media/sitemap.xml`) + Magento product pages | Structured sitemap + page data | 1 request / 4 s, 15/min, concurrency 1 | Magento `Disallow` list (catalog, customer, checkout, `/*?`); the sitemap and product pages are allowed | 667 sitemap URLs, 522 single-segment product pages; the captured product page carries the outright KD price (596.000), the photo, stock and SKU |
 
@@ -337,7 +337,13 @@ Source notes:
   and the offer's own shipping terms supply the fee and ETA. noon is also a
   marketplace, so an offer can be sold by a seller that ships from abroad (the
   captured offer is sold by "Viola-UAE"); the seller name is stored as an
-  attribute so every offer stays traceable.
+  attribute so every offer stays traceable. The sweep walks the ten electronics
+  categories the storefront's own navigation lists, up to 40 pages each, and
+  saves its category+page so a restart resumes there. A listing page that
+  parses no cards is re-read once: noon's grid streams late in a 1.2 MB
+  document, so a card-less read is a truncated capture, not an empty shelf. A
+  category's first page still empty after the re-read fails the run instead of
+  being recorded as a sweep that stored nothing.
 - **AIVI:** the KW index is the one the Kuwait storefront's own search and
   listing pages call. The AE/SA indices carry AED/SAR, and a record priced in
   another currency is rejected instead of converted. The index publishes

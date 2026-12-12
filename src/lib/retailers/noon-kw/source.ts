@@ -24,7 +24,13 @@ const MAX_PAGES_PER_CATEGORY = 40;
  * browser tier, on its own persistent context and proxy.
  */
 const POLITENESS = resolvePoliteness({ ...HEADLESS_POLITENESS, requestsPerMinute: 20, minGapMs: 3000 });
-const HEADLESS_OPTIONS = { store: "noon-kw", egress: "kw" } as const;
+/**
+ * The listing card the parser reads. The browser waits for it before the
+ * document is taken: noon streams the product grid 29% into a ~1.2 MB listing,
+ * and the tier's settle hands back the head (no cards) long before that.
+ */
+const CARD_SELECTOR = '[data-qa="plp-product-box"]';
+const HEADLESS_OPTIONS = { store: "noon-kw", egress: "kw", waitForSelector: CARD_SELECTOR } as const;
 
 async function readPage(ctx: IngestContext, url: string): Promise<string> {
   const page = await headlessHtml(url, POLITENESS, { ...HEADLESS_OPTIONS, signal: ctx.signal });
@@ -32,6 +38,21 @@ async function readPage(ctx: IngestContext, url: string): Promise<string> {
     throw new Error(`noon ${url} answered a block page (HTTP ${page.status})`);
   }
   return page.html;
+}
+
+/**
+ * Read one listing page's cards. An empty parse is re-read once before it is
+ * believed: a card-less document is a truncated or challenge read, not an
+ * empty shelf. Returns null when the re-read also carries no cards.
+ */
+async function readListing(ctx: IngestContext, url: string): Promise<RawProduct[] | null> {
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    const html = await readPage(ctx, url);
+    const items = parseNoonPlp(html, { fetchedAt: ctx.now() });
+    if (items.length > 0) return items;
+    ctx.log("noon-kw: listing page carried no cards", { url, attempt, bytes: html.length });
+  }
+  return null;
 }
 
 /**
@@ -90,8 +111,15 @@ export const noonKuwaitSource: RetailerSource = {
       const firstPage = index === startCategory ? savedPage : 1;
       for (let page = firstPage; page <= MAX_PAGES_PER_CATEGORY; page += 1) {
         const url = page === 1 ? `${BASE_URL}${path}` : `${BASE_URL}${path}?page=${page}`;
-        const items = parseNoonPlp(await readPage(ctx, url), { fetchedAt: ctx.now() });
-        if (items.length === 0) break;
+        const items = await readListing(ctx, url);
+        if (items === null) {
+          // Past a page that yielded, a card-less page is the category's end.
+          // The first page of a category always carries cards, so an empty one
+          // is a failed capture: fail the run instead of reporting a sweep that
+          // stored nothing as `ok`.
+          if (page === 1) throw new Error(`noon ${url} returned no product cards after a re-read`);
+          break;
+        }
         yielded += items.length;
         for (const item of items) {
           if (seen.has(item.externalId)) continue;
