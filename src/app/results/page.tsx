@@ -9,6 +9,10 @@ import ResultsStructuredData from "@/components/ResultsStructuredData";
 // REEA-1689 — the explicit PARTIAL stamp a degraded serve paints above the
 // last-good shelf (shelf time, age, missing lanes, same-query re-check).
 import { Suspense } from "react";
+// REEA-1955 — the head is sent by the loading shell before the page body, so
+// the first-row media preload is emitted from generateMetadata via React's
+// preload, which the framework hoists into the real head.
+import { preload } from "react-dom";
 import { getResultsSource } from "@/lib/results/data";
 import { departmentLabel, isDepartmentSlug } from "@/lib/department-copy";
 import type { LiveSearchStages } from "@/lib/results/snapshot";
@@ -147,6 +151,44 @@ export async function generateMetadata({
     description: meta.description,
     name: query || getStrings(locale).allProducts,
   });
+  // The route's loading shell sends the head before the page body runs, so a
+  // preload rendered by the page lands behind the grid chunk. Resolve the same
+  // memoized catalog answer here and put the first row's media in the real
+  // head: the stored photo, or the category illustration a card paints when
+  // the catalog has no photo. A failed read must never fail the head.
+  try {
+    const deptParam = Array.isArray(params.dept) ? params.dept[0] : params.dept;
+    const deptKey = (deptParam ?? "").trim().toLowerCase();
+    const deptScope = isDepartmentSlug(deptKey) ? deptKey : null;
+    const storeParam = Array.isArray(params.store) ? params.store[0] : params.store;
+    const storeScope = (storeParam ?? "").trim();
+    const source = await getResultsSource(query, {
+      dept: deptScope,
+      store: storeScope || null,
+    });
+    const snapshot = await source.final.catch(() => null);
+    if (snapshot) {
+      const view = buildResultsView(
+        snapshot,
+        {
+          ...parseResultsParams(params, resolveResultsStock(params.stock, params.oos)),
+          query,
+          page: sanitizePage(params.page),
+        },
+        locale,
+        Date.now(),
+        undefined,
+        carriedProbe(Array.isArray(params.probe) ? params.probe[0] : params.probe),
+      );
+      const media = view.cards
+        .slice(0, 2)
+        .map((row) => row.imageSrc ?? row.fallbackSrc)
+        .filter((src): src is string => typeof src === "string");
+      for (const src of new Set(media)) preload(src, { as: "image", fetchPriority: "high" });
+    }
+  } catch {
+    /* the preload is an accelerator; a failed read must not fail the head */
+  }
   return {
     title: meta.title,
     description: meta.description,
