@@ -302,7 +302,8 @@ async function runFullSweep(
           `select o.external_id from offers o
             where o.retailer_id = $1
               and o.fetched_at > $2::timestamptz
-              and exists (select 1 from images i where i.product_id = o.product_id)`,
+              and exists (select 1 from images i
+                           where i.product_id = o.product_id and i.retailer_id = o.retailer_id)`,
           [retailerId, job.first_claimed_at],
         )
       : null;

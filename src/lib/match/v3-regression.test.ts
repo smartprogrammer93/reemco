@@ -414,11 +414,16 @@ describe("catalog rebuild", () => {
       externalId: "late-1",
       sourceUrl: "https://quadra.example/1",
       priceKwd: "145.000",
+      imageUrls: ["https://quadra.example/late.jpg"],
     });
     await db.query(
       `insert into raw_offers (retailer_id, external_id, source_url, payload, fetched_at)
        values ($1, 'late-1', 'https://quadra.example/1', $2::jsonb, now())`,
       [quadraId, JSON.stringify(payload)],
+    );
+    await db.query(
+      "insert into images (product_id, retailer_id, source_url, status) values ($1, $2, 'https://quadra.example/late.jpg', 'stored')",
+      [lateId, quadraId],
     );
     const moved = await rematchPreRebuildOffers(db, {});
     expect(moved.items).toBe(1);
@@ -427,6 +432,13 @@ describe("catalog rebuild", () => {
       [quadraId],
     );
     expect(after.rows[0]?.product_id).toBe(rebuiltId);
+    // The photo the offer was listed with follows it onto the rebuilt row.
+    const photo = await db.query<{ product_id: string; status: string }>(
+      "select product_id, status from images where retailer_id = $1 and source_url = 'https://quadra.example/late.jpg'",
+      [quadraId],
+    );
+    expect(photo.rows.map((row) => row.product_id)).toContain(rebuiltId);
+    expect(photo.rows.find((row) => row.product_id === rebuiltId)?.status).toBe("stored");
   });
 });
 
