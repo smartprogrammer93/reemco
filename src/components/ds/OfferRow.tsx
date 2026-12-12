@@ -137,7 +137,7 @@ export function OfferRow({
   const t =
     locale === "ar"
       ? {
-          best: "أفضل إجمالي",
+          best: delivery === null ? "أفضل سعر" : "أفضل إجمالي",
           cta: "إلى المتجر",
           free: "توصيل مجاني",
           feeAtCheckout: "رسوم التوصيل عند الدفع",
@@ -150,7 +150,7 @@ export function OfferRow({
           stale: "أقدم من 48 ساعة — لا يُحتسب كأفضل سعر",
         }
       : {
-          best: "Best total",
+          best: delivery === null ? "Best price" : "Best total",
           cta: "Go to store",
           free: "free delivery",
           feeAtCheckout: "delivery fee at checkout",
