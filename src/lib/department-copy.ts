@@ -45,6 +45,18 @@ export function departmentLabel(
   return locale === "ar" ? name.ar : name.en;
 }
 
+/** The department's short name for tight chrome (the phone scope chip), e.g.
+ *  "Pharmacy" instead of "Pharmacy & health". Falls back to the full name. */
+export function departmentShortLabel(
+  slug: string | null | undefined,
+  locale: Locale,
+): string {
+  const department = departmentBySlug(slug);
+  if (!department) return String(slug ?? "");
+  const name: LocalizedName = department.shortName;
+  return locale === "ar" ? name.ar : name.en;
+}
+
 /** `/d/<dept>` — the department page. */
 export function departmentHref(slug: string): string {
   return `/d/${slug}`;
@@ -104,6 +116,11 @@ export interface DepartmentCopy {
   searchAll: string;
   /** The search box placeholder inside a department. */
   searchIn: string;
+  /** The phone header field's placeholder while a department scope is set. The
+   *  chip beside it names the department, so the hint stays one short word:
+   *  the field shares its 375 row with the chip and cannot hold the full
+   *  "Search in {name}" (209 px EN / 214 px AR) next to it. */
+  searchScoped: string;
   /** Suggestion suffix: "air fryer — in Electronics". */
   suggestionIn: string;
   /** Department page section titles. */
@@ -148,6 +165,7 @@ const enCopy: DepartmentCopy = {
   scopedBanner: "Searching in {name}",
   searchAll: "Search all departments",
   searchIn: "Search in {name}",
+  searchScoped: "Search",
   suggestionIn: "{label} — in {name}",
   subcategories: "Shop by category",
   majorStores: "Stores that sell {name}",
@@ -190,6 +208,7 @@ const arCopy: DepartmentCopy = {
   scopedBanner: "تبحث في {name}",
   searchAll: "البحث في كل الأقسام",
   searchIn: "ابحث في {name}",
+  searchScoped: "ابحث",
   suggestionIn: "{label} — في {name}",
   subcategories: "تسوق حسب الفئة",
   majorStores: "متاجر تبيع {name}",

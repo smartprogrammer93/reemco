@@ -26,8 +26,8 @@ describe("phone swipe row", () => {
     );
     const row = container.querySelector("ul");
     expect(row?.className).toContain("snap-x");
-    expect(row?.className).toContain("[margin-inline:calc(-1*var(--rc-gutter))]");
-    expect(row?.className).toContain("[padding-inline:var(--rc-gutter)]");
+    expect(row?.className).toContain("[margin-inline:calc(-1*var(--gutter-mobile))]");
+    expect(row?.className).toContain("[padding-inline:var(--gutter-mobile)]");
     const item = container.querySelector("li");
     expect(item?.className).toContain("basis-[40vw]");
   });
