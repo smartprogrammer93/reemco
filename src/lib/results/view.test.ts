@@ -519,6 +519,111 @@ describe("buildResultsView", () => {
     expect(view.cards.some((card) => card.id === "fold7")).toBe(true);
   });
 
+  it("folds brand, colour-word and SKU spelling variants into one model card", () => {
+    const catalog = {
+      catalog: true,
+      products: [
+        product({
+          productId: "a56-grey",
+          title: 'Samsung A56 5G Phone, 6.7", 12 GB RAM, 256 GB, SM-A566BZAYMEA – Grey',
+          brand: "Samsung",
+          categorySlug: "phones",
+          offers: [offer("Xcite", 120)],
+        }),
+        product({
+          productId: "a56-olive",
+          title: 'Samsung A56 5G Phone, 6.7", 12 GB RAM, 256 GB, SM-A566BZGYMEA – Olive',
+          brand: "Samsung",
+          categorySlug: "phones",
+          offers: [offer("Blink", 119)],
+        }),
+        product({
+          productId: "s25-ultra-galaxy",
+          title: "Samsung Galaxy S25 Ultra 256 GB",
+          brand: "Samsung",
+          categorySlug: "phones",
+          offers: [offer("Xcite", 300)],
+        }),
+        product({
+          productId: "s25-ultra-plain",
+          title: "Samsung S25 Ultra 5G, 6.9-inch, 12 GB RAM, 256 GB - Titanium Blue SM-S938BZBIMEA",
+          brand: "Samsung",
+          categorySlug: "phones",
+          offers: [offer("Blink", 299)],
+        }),
+        product({
+          productId: "nothing-white",
+          title: "Nothing Phone 3 5G, 12 GB, 256 GB - White",
+          brand: "Nothing",
+          categorySlug: "phones",
+          offers: [offer("Xcite", 200)],
+        }),
+        product({
+          productId: "nothing-black",
+          title: "Nothing Phone 3 5G, 12 GB, 256 GB - Black A10000018B",
+          brand: "Nothing",
+          categorySlug: "phones",
+          offers: [offer("Blink", 199)],
+        }),
+        product({
+          productId: "magic-v6-honor",
+          title: "Honor Magic V6 6.95 inch 512 GB 16 GB RAM 5G - White",
+          brand: "Honor",
+          categorySlug: "phones",
+          offers: [offer("Xcite", 500)],
+        }),
+        product({
+          productId: "magic-v6-plain",
+          title: "Magic V6 512 GB",
+          brand: "Honor",
+          categorySlug: "phones",
+          offers: [offer("Blink", 499)],
+        }),
+        product({
+          productId: "flip7-spaced",
+          title: "Samsung Galaxy Z Flip 7 Dual SIM Coralred 12 GB 512 GB 5G - International Version",
+          brand: "Samsung",
+          categorySlug: "phones",
+          offers: [offer("Xcite", 400)],
+        }),
+        product({
+          productId: "flip7-plain",
+          title: "Samsung Galaxy Z Flip7 5G 512 GB Phone - Blue",
+          brand: "Samsung",
+          categorySlug: "phones",
+          offers: [offer("Blink", 399)],
+        }),
+        // A model suffix is identity: the FE is a different phone.
+        product({
+          productId: "s25",
+          title: "Samsung Galaxy S25 256 GB",
+          brand: "Samsung",
+          categorySlug: "phones",
+          offers: [offer("Xcite", 250)],
+        }),
+        product({
+          productId: "s25-fe",
+          title: "Samsung Galaxy S25 FE 256 GB",
+          brand: "Samsung",
+          categorySlug: "phones",
+          offers: [offer("Blink", 260)],
+        }),
+      ],
+    };
+    const view = buildResultsView(catalog, { ...params, query: "galaxy a56" }, "en", NOW);
+    const storageOf = (card: (typeof view.cards)[number]) =>
+      (card.storage ?? "").replace(/\s+/g, "").toLowerCase();
+    const countOf = (pattern: RegExp, storage: string) =>
+      view.cards.filter((card) => pattern.test(card.title) && storageOf(card) === storage).length;
+    expect(countOf(/a56/i, "256gb")).toBe(1);
+    expect(countOf(/s25 ultra/i, "256gb")).toBe(1);
+    expect(countOf(/phone 3/i, "256gb")).toBe(1);
+    expect(countOf(/magic v6/i, "512gb")).toBe(1);
+    expect(countOf(/z flip/i, "512gb")).toBe(1);
+    expect(view.cards.some((card) => card.id === "s25")).toBe(true);
+    expect(view.cards.some((card) => card.id === "s25-fe")).toBe(true);
+  });
+
   it("does not re-sort a catalog's accessory rows by price", () => {
     const catalog = {
       catalog: true,

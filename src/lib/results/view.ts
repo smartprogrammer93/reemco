@@ -20,7 +20,12 @@
  * `Date.now()` inside the view: the caller passes the one server clock read
  * (`nowMs`) so SSR and hydration can never disagree.
  */
-import { canonicalFields, isColourToken } from "@/lib/ingest/canonical-product";
+import {
+  canonicalFields,
+  canonicalTokens,
+  isColourToken,
+  isKnownBrand,
+} from "@/lib/ingest/canonical-product";
 import { displayCardTitle } from "@/lib/display-title";
 import { disambiguateCardTitles } from "@/lib/results/card-variant";
 import { effectiveKwdOfOffer } from "@/lib/price-composition";
@@ -470,7 +475,9 @@ function catalogFamilyKeyOf(product: NormalizedProduct): string {
 /** What a catalog row must agree on before it can join a card. */
 type CatalogFamilyMember = {
   familyKey: string;
-  modelSignature: string;
+  /** The cleaned model identity (brand/sub-brand, colour, region, chipset and
+   *  SKU words removed), so two listings of one model + storage meet. */
+  modelIdentity: string;
   brand: string;
   accessory: boolean;
   /** The title's own accessory word ("case", "cover", "protector", …). The
@@ -498,9 +505,20 @@ function catalogFamilyMemberOf(product: NormalizedProduct): CatalogFamilyMember 
   const fields = canonicalFields(product.title);
   const specs = facetSpecsOf(product.title, product.specs ?? null);
   const ram = product.title.match(/\b(\d+)\s*gb\s*ram\b/i);
+  const storage = normalizeStorage(fields.storage) ?? normalizeStorage(specs.storage ?? undefined) ?? "";
+  // A phone/laptop row with a stated storage is where a trailing retailer SKU
+  // is listing chrome. On a no-storage accessory the SKU is the only thing
+  // that tells two otherwise identical case rows apart, so it is kept.
+  const stripSku = storage !== "";
+  const familyKey = catalogFamilyKeyOf(product);
+  const modelIdentity = chooseModelIdentity(
+    modelCoreOf(modelSignatureOf(product.title), stripSku),
+    titleModelCoreOf(product.title),
+    modelCoreOf(familyKey, stripSku),
+  );
   return {
-    familyKey: catalogFamilyKeyOf(product),
-    modelSignature: modelSignatureOf(product.title),
+    familyKey,
+    modelIdentity,
     // The title's own brand: the catalog's payload brand is inconsistent across
     // rows of one model ("Apple" / "IPHONE"), so it cannot be the guard. An
     // unstated brand is a wildcard, exactly like the canonical-key rules.
@@ -515,7 +533,7 @@ function catalogFamilyMemberOf(product: NormalizedProduct): CatalogFamilyMember 
     category: product.categorySlug ?? "",
     department: product.department ?? "",
     platform: fields.platform,
-    storage: normalizeStorage(fields.storage) ?? normalizeStorage(specs.storage ?? undefined) ?? "",
+    storage,
     capacity: specs.capacity ?? fields.capacity ?? "",
     // Pack size is a sellable identity only in the weight/volume departments.
     // On a phone the facet parser reads "5G" as "5 g" and the retailer's
@@ -533,36 +551,139 @@ type CatalogFamilyState = {
 
 /**
  * Listing words that are not part of a model's identity: SIM/network words,
- * region words, chipset/generation codes, colour modifiers and spec units.
- * They are stripped from the END of a model signature before two rows are
- * compared, so "galaxy a56 dual awesome" and "galaxy a56 dual dark" are one
- * 128 GB A56, while "iphone17 pro" and "iphone17 pro max" stay two models
- * ("max" is not a descriptor).
+ * region words, chipset/generation codes, colour words (recognised or not) and
+ * spec units. A leading brand/sub-brand token ("samsung", "honor", "galaxy")
+ * and a trailing retailer SKU are also dropped, so "Samsung Galaxy A56 Grey"
+ * and "A56 Olive" are one 256 GB A56, while "iphone17 pro" and "iphone17 pro
+ * max" stay two models ("max" is not a descriptor).
  */
 const MODEL_DESCRIPTOR = new Set([
   "dual", "sim", "esim", "nano", "physical", "5g", "4g", "lte", "cellular",
   "wifi", "bluetooth", "mediatek", "snapdragon", "dimensity", "exynos", "kirin",
   "tensor", "bionic", "gen5", "gen4", "gen3", "dynamic", "cream", "dark",
-  "awesome", "light", "super", "amoled", "oled", "lcd", "retina",
+  "awesome", "light", "super", "amoled", "oled", "lcd", "retina", "coralred",
   "international", "middle", "east", "global", "version", "edition",
   "new", "original", "sealed", "us", "usa", "american", "japanese", "japan",
   "hk", "vr", "chip", "mah", "ram", "rom", "gb", "tb", "ml", "hz",
   "with", "and", "the", "for", "smart", "inch", "inches",
 ]);
 
+/** Sub-brands that are a prefix, not part of the model identity. */
+const SUB_BRAND = new Set(["galaxy", "redmi", "poco"]);
+
 function descriptorToken(token: string): boolean {
   if (/^\d+(?:\.\d+)?$/.test(token)) return true;
   if (MODEL_DESCRIPTOR.has(token)) return true;
   if (isColourToken(token)) return true;
+  if (colourKey(token) !== "") return true;
   // Chipset / generation codes ("mt6993", "sd8gen3", "kirin9000").
   return /^(?:mt|sd|sm|kirin|exynos|dimensity|tensor)\d/i.test(token);
 }
 
-/** The model identity with trailing listing descriptors removed. */
-function modelCoreOf(signature: string): string {
+/** Model suffixes that are identity, not listing chrome. */
+const MODEL_SUFFIX = new Set([
+  "pro", "max", "ultra", "plus", "fe", "air", "classic", "fold", "flip",
+  "mini", "lite", "neo", "edge", "prime", "note", "series",
+]);
+
+/** A retailer SKU ("a10000018b", "gp69cl006749") has a long digit run. */
+function skuToken(token: string): boolean {
+  return token.length >= 6 && /[a-z]/i.test(token) && /\d{4,}/.test(token);
+}
+
+/**
+ * The model identity with brand/sub-brand prefixes and trailing listing
+ * descriptors/SKUs removed. "flip 7" and "flip7" are joined, so the numeric
+ * suffix rule below only has to handle a dropped model digit ("fold"/"fold7").
+ */
+function modelCoreOf(signature: string, stripSku: boolean): string {
   const tokens = signature.split(" ").filter(Boolean);
-  while (tokens.length > 0 && descriptorToken(tokens[tokens.length - 1])) tokens.pop();
-  return tokens.join(" ");
+  while (tokens.length > 0 && (isKnownBrand(tokens[0]) || SUB_BRAND.has(tokens[0]))) {
+    tokens.shift();
+  }
+  const joined: string[] = [];
+  for (let i = 0; i < tokens.length; i += 1) {
+    const token = tokens[i];
+    const next = tokens[i + 1];
+    if (next !== undefined && !/\d/.test(token) && /^\d+$/.test(next)) {
+      joined.push(token + next);
+      i += 1;
+    } else {
+      joined.push(token);
+    }
+  }
+  while (joined.length > 0 && descriptorToken(joined[joined.length - 1])) joined.pop();
+  if (stripSku) {
+    while (
+      joined.length > 1 &&
+      skuToken(joined[joined.length - 1]) &&
+      joined.slice(0, -1).some((token) => /\d/.test(token))
+    ) {
+      joined.pop();
+      while (joined.length > 0 && descriptorToken(joined[joined.length - 1])) joined.pop();
+    }
+  }
+  return joined.join(" ");
+}
+
+/**
+ * A model identity read from the title itself, for the rows whose canonical
+ * model line collapsed to a colour word ("grey", "ultra", "black"). It keeps
+ * the model word before the number ("magic v6", "z flip7") and the model
+ * suffixes after it, and stops at the first colour/region/spec/SKU token.
+ */
+function titleModelCoreOf(title: string): string {
+  const tokens = canonicalTokens(title);
+  let start = 0;
+  while (start < tokens.length && (isKnownBrand(tokens[start]) || SUB_BRAND.has(tokens[start]))) {
+    start += 1;
+  }
+  const body = tokens.slice(start);
+  const joined: string[] = [];
+  for (let i = 0; i < body.length; i += 1) {
+    const token = body[i];
+    const next = body[i + 1];
+    if (next !== undefined && !/\d/.test(token) && /^\d+$/.test(next)) {
+      joined.push(token + next);
+      i += 1;
+    } else {
+      joined.push(token);
+    }
+  }
+  let at = -1;
+  for (let i = 0; i < joined.length; i += 1) {
+    const token = joined[i];
+    if (/\d/.test(token) && /[a-z]/i.test(token) && !descriptorToken(token) && !skuToken(token)) {
+      at = i;
+      break;
+    }
+  }
+  if (at < 0) return "";
+  let begin = at;
+  while (begin > 0 && at - begin < 3) {
+    const previous = joined[begin - 1];
+    if (descriptorToken(previous) || skuToken(previous) || /^\d+$/.test(previous)) break;
+    begin -= 1;
+  }
+  let end = at + 1;
+  while (end < joined.length && MODEL_SUFFIX.has(joined[end])) end += 1;
+  return joined.slice(begin, end).join(" ");
+}
+
+/** A core that carries a model number and is not just a retailer SKU. */
+function usableModelCore(core: string): boolean {
+  if (core === "" || !/\d/.test(core)) return false;
+  return core.split(" ").filter(Boolean).length > 1 || !skuToken(core);
+}
+
+/**
+ * Prefer the canonical model core, then a title-derived model core (the
+ * canonical line sometimes collapses to a colour word), then the matcher's
+ * family key. A lone SKU is not an identity.
+ */
+function chooseModelIdentity(...cores: string[]): string {
+  for (const core of cores) if (usableModelCore(core)) return core;
+  return cores.find((core) => core !== "") ?? "";
 }
 
 function numericSuffixOf(shorter: string, longer: string): boolean {
@@ -570,13 +691,13 @@ function numericSuffixOf(shorter: string, longer: string): boolean {
 }
 
 /**
- * Same model identity across listings: the two signatures' cores must agree
+ * Same model identity across listings: the two cleaned identities must agree
  * token by token. A token may be the numeric-suffixed form of the other
  * ("fold" / "fold7"), the one place the matcher drops a model digit.
  */
 function sameModelIdentity(a: string, b: string): boolean {
-  const at = modelCoreOf(a).split(" ").filter(Boolean);
-  const bt = modelCoreOf(b).split(" ").filter(Boolean);
+  const at = a.split(" ").filter(Boolean);
+  const bt = b.split(" ").filter(Boolean);
   if (at.length === 0 || bt.length === 0 || at.length !== bt.length) return false;
   for (let i = 0; i < at.length; i += 1) {
     if (at[i] === bt[i]) continue;
@@ -597,12 +718,11 @@ function sameModelIdentity(a: string, b: string): boolean {
  */
 function canJoinCatalogFamily(state: CatalogFamilyState, next: CatalogFamilyMember): boolean {
   const group = state.prepared;
-  // The model signature is the identity. The matcher's stored `family_key` is
-  // only a hint: it spells one model several ways ("iphone17 pro max" /
-  // "iphone17 max pro"), so requiring it to match split the same 2 TB card.
-  // Listing noise the matcher kept in the model line ("dual", "5G",
-  // "mediatek mt6993", colour modifiers) is not a different model.
-  if (next.modelSignature === "" || !sameModelIdentity(group.modelSignature, next.modelSignature)) {
+  // The cleaned model identity is the guard. The matcher's stored `family_key`
+  // is only a hint: it spells one model several ways ("iphone17 pro max" /
+  // "iphone17 max pro"), keeps listing noise ("dual", "5G", "mediatek
+  // mt6993") and sometimes collapses the model line to a colour word.
+  if (next.modelIdentity === "" || !sameModelIdentity(group.modelIdentity, next.modelIdentity)) {
     return false;
   }
   if (next.platform !== group.platform) return false;
@@ -687,7 +807,7 @@ function groupFamilies(
       }
       const key = [
         prepared.familyKey,
-        prepared.modelSignature,
+        prepared.modelIdentity,
         prepared.storage,
         prepared.listingKind,
         prepared.grade,
