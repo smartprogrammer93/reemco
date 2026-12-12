@@ -317,9 +317,19 @@ const ACCESSORIES_LEAF_RE = /(?:^|[\s>|/_-])(?:accessories|accessory)$/i;
  *  Two or more digits before "g"/"mb" keep a network token ("5G") out. */
 const STORAGE_IN_TITLE_RE = /\b\d{1,4}\s?(gb|tb)\b|\b\d{2,}\s?(mb|g)\b/i;
 
-/** A device model named in a title, used by the accessory-brand rule. */
+/** A device model named in a title, used by the accessory-brand rule. Phones,
+ *  tablets, laptops, TVs and consoles: the classes a shopper searches by model
+ *  and whose cases arrive with only the device's name in the title. */
 const DEVICE_MODEL_RE =
-  /\b(iphones?|ipads?|ipods?|galaxy (?:s|a|z|m|note|fold|flip|tab)|pixel|redmi|honor|oppo|vivo|realme|oneplus|nokia|motorola|xiaomi|huawei|infinix|tecno)\b/i;
+  /\b(iphones?|ipads?|ipods?|galaxy (?:(?:s|a|z|m)\d*|note|fold|flip|tab)|pixel|redmi|honor|oppo|vivo|realme|oneplus|nokia|motorola|xiaomi|huawei|infinix|tecno|macbooks?|mac ?book|surface|thinkpad|ideapad|vivobook|zenbook|pavilion|inspiron|chromebook|laptops?|notebooks?|tablets?|nintendo ?switch|playstation|ps[45]|xbox)\b/i;
+
+/** A device maker at the start of the title plus a generic device noun keeps a
+ *  console/laptop bundle a device: an accessory brand in the brand column must
+ *  not turn "Sony PS5 Console + Logitech wheel" into an accessory of the
+ *  console. */
+const DEVICE_MAKER_PREFIX_RE =
+  /^(?:sony|microsoft|nintendo|apple|samsung|google|lg|dell|hp|lenovo|asus|acer|msi|xiaomi|honor|realme|oneplus|oppo|vivo|motorola|nokia)\b/i;
+const DEVICE_NOUN_RE = /\b(console|laptops?|notebooks?|tablets?|smartphones?|phones?|tv|monitors?)\b/i;
 
 /** Brands whose catalogue is device accessories rather than devices. A title
  *  from one of these that names a device model but carries no storage spec is
@@ -335,7 +345,7 @@ const ACCESSORY_BRANDS: ReadonlySet<string> = new Set([
   "zagg", "eq", "araree", "ringke", "decoded", "skinarma", "caseology",
   "nomad", "mujjo", "native union", "moft", "popsockets", "satechi",
   "twelve south", "torras", "benks", "smartish", "otali", "puro", "juice",
-  "gear4", "belkin", "anker", "ugreen", "baseus", "logitech",
+  "gear4", "belkin", "anker", "ugreen", "baseus", "logitech", "jaexest",
 ]);
 
 /** The same brands, matched as a title prefix. A row can reach the catalog with
@@ -373,6 +383,7 @@ export function sourcePathIsAccessory(
  *  title is the accessory brand. */
 function isAccessoryBrandTitle(title: string, brand: string | null): boolean {
   if (STORAGE_IN_TITLE_RE.test(title)) return false;
+  if (DEVICE_MAKER_PREFIX_RE.test(title.trim()) && DEVICE_NOUN_RE.test(title)) return false;
   const stored = brand?.trim().toLowerCase() ?? "";
   const accessoryBrand =
     (stored !== "" && ACCESSORY_BRANDS.has(stored)) || ACCESSORY_BRAND_PREFIX_RE.test(title.trim());

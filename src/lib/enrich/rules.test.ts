@@ -685,6 +685,12 @@ describe("a model-only case title (REEA-1936)", () => {
       enrich({ title: "UNIQ HYBRID IPHONE 17/18 PRO MAX Magsafe HELDRO AIR – LUCENT CLEAR" }).accessory,
     ).toBe(true);
     expect(enrich({ title: "Anker iPhone 15 PowerCore Magnetic Battery" }).accessory).toBe(true);
+    expect(
+      enrich({
+        title: "jaexest Replacement S Pen for Samsung Galaxy S25 Ultra, 4096 Pressure Levels",
+        brandField: "Samsung",
+      }).accessory,
+    ).toBe(true);
   });
 
   it("does not flag a device that merely starts with an accessory brand", () => {
@@ -692,6 +698,40 @@ describe("a model-only case title (REEA-1936)", () => {
     expect(enrich({ title: "Logitech MX Keys S" }).accessory).toBe(false);
     expect(enrich({ title: "Belkin iPhone 15 128 GB" }).accessory).toBe(false);
     expect(enrich({ title: "Apple iPhone 17 Pro 256 GB" }).accessory).toBe(false);
+  });
+
+  it("flags a model-only laptop or tablet case title", () => {
+    expect(
+      enrich({ title: "Torrii Opal for MacBook Air 13.6-inch(M5/M4/ M3/M2) Clear" }).accessory,
+    ).toBe(true);
+    expect(enrich({ title: "UAG Surface Pro 11 Metropolis SE" }).accessory).toBe(true);
+    expect(enrich({ title: "UAG iPad Pro 11 inch Scout - Black" }).accessory).toBe(true);
+  });
+
+  it("keeps a laptop with a storage spec a device", () => {
+    expect(enrich({ title: "Torrii MacBook Air 256 GB", brandField: "Torrii" }).accessory).toBe(false);
+  });
+
+  it("keeps a device bundle that starts with the device maker a device", () => {
+    expect(
+      enrich({
+        title: "Sony PlayStation 5 (PS5) Console Slim - Digital Edition + Logitech Driving Force G29 Racing Wheel",
+        brandField: "Logitech",
+      }).accessory,
+    ).toBe(false);
+    expect(
+      enrich({
+        title: "Sony PS5 Slim Console Digital Fortnite Cobalt Star Voucher Bundle with Hero Gaming Chair",
+        brandField: "Sony",
+      }).accessory,
+    ).toBe(false);
+  });
+
+  it("does not read an electrical switch as a console", () => {
+    expect(enrich({ title: "Powerey 2 Gang 1 Way Grey Switch", brandField: "Powerey" }).accessory).toBe(false);
+    expect(
+      enrich({ title: "Belkin Charging Grip for Nintendo Switch 2", brandField: "Belkin" }).accessory,
+    ).toBe(true);
   });
 
   it("keeps a device with a storage spec a device in an accessories aisle", () => {
