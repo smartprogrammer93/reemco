@@ -128,6 +128,7 @@ function Buybox({
   copy,
   probe,
   showWarranty,
+  checkedLabel,
 }: {
   locale: Locale;
   best: CatalogOffer | null;
@@ -135,6 +136,8 @@ function Buybox({
   probe: string | null;
   /** Grocery offers carry no warranty label. */
   showWarranty: boolean;
+  /** "Checked 2 days ago" — the painted offer's own age, derived on the server. */
+  checkedLabel?: string;
 }) {
   if (!best) return null;
   const warranty = warrantyOf(best.warrantyType);
@@ -143,11 +146,15 @@ function Buybox({
   // does not, the headline is the item price and the line below says delivery
   // is settled at checkout — never an invented fee, never an unbacked total.
   const deliveryKnown = best.deliveryFeeKwd != null;
-  const headline = !best.inStock
-    ? copy.bestTotalLastSeen
-    : deliveryKnown
-      ? copy.bestTotal
-      : copy.bestPrice;
+  // A stale offer (>48 h) never counts as the best price (product-read keeps
+  // bestOfferId null then). The buybox still shows the last figure we saw, but
+  // it says so — it must not contradict the row's own "not counted as best".
+  const headline =
+    !best.inStock || best.stale
+      ? copy.bestTotalLastSeen
+      : deliveryKnown
+        ? copy.bestTotal
+        : copy.bestPrice;
   const warrantyLabel =
     warranty === "official"
       ? copy.warrantyOfficial
@@ -194,6 +201,11 @@ function Buybox({
         {" · "}
         <bdi>{localizeEta(best.deliveryEta ?? copy.etaUnknown, locale)}</bdi>
       </p>
+      {/* The age is what makes "Last seen price" honest: the shopper can see
+          how old the figure is, on the same card that heads the page. */}
+      {best.stale && checkedLabel ? (
+        <p className="text-[12px] text-ink-subtle">{checkedLabel}</p>
+      ) : null}
       <a
         href={offerHref(best, probe)}
         target="_blank"
@@ -568,6 +580,11 @@ export function CatalogPdpView({
   const freshAge = selected.detail.freshness.latestOfferAt
     ? localizedAgeFromStamp(locale, selected.detail.freshness.latestOfferAt, nowMs)
     : null;
+  const bestAge =
+    best != null && best.stale
+      ? localizedAgeFromStamp(locale, best.fetchedAt, nowMs)
+      : null;
+  const bestCheckedLabel = bestAge ? fill(copy.checked, { x: bestAge }) : undefined;
 
   return (
     <>
@@ -627,7 +644,7 @@ export function CatalogPdpView({
             ) : null}
           </div>
           <div className="order-2 lg:order-4">
-            <Buybox locale={locale} best={best} copy={copy} probe={probe} showWarranty={showWarranty} />
+            <Buybox locale={locale} best={best} copy={copy} probe={probe} showWarranty={showWarranty} checkedLabel={bestCheckedLabel} />
           </div>
           {groups.length > 0 ? (
             <div className="order-3 lg:order-3">

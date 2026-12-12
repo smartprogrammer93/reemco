@@ -138,6 +138,7 @@ export function OfferRow({
     locale === "ar"
       ? {
           best: delivery === null ? "أفضل سعر" : "أفضل إجمالي",
+          bestSeen: "آخر سعر معروف",
           cta: "إلى المتجر",
           free: "توصيل مجاني",
           feeAtCheckout: "رسوم التوصيل عند الدفع",
@@ -151,6 +152,7 @@ export function OfferRow({
         }
       : {
           best: delivery === null ? "Best price" : "Best total",
+          bestSeen: "Last seen price",
           cta: "Go to store",
           free: "free delivery",
           feeAtCheckout: "delivery fee at checkout",
@@ -222,7 +224,7 @@ export function OfferRow({
               <bdi dir="auto" className="min-w-[7ch] flex-1 truncate text-[13px] font-semibold text-ink">{storeLabel}</bdi>
               {best ? (
                 <span className="shrink-0 rounded-xs bg-deal-50 px-1.5 py-0.5 text-[10px] font-semibold text-deal-700 dark:text-deal-600">
-                  {t.best}
+                  {stale ? t.bestSeen : t.best}
                 </span>
               ) : null}
             </span>
@@ -358,7 +360,7 @@ export function OfferRow({
           />
           {best && (
             <span className="rounded-xs bg-deal-50 px-1.5 py-0.5 text-[10.5px] font-semibold text-deal-700 dark:text-deal-600">
-              {t.best}
+              {stale ? t.bestSeen : t.best}
             </span>
           )}
         </div>
