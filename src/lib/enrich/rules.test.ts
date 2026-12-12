@@ -503,9 +503,11 @@ describe("measured sample classes", () => {
     expect(
       enrich({ title: "Roco Epoxy Sticker, Coffee & Sweets", retailerSlug: "jarir-kw", sourceCategory: "school-supplies" }).category,
     ).toBe("stationery-books");
+    // A prepaid term-length subscription is a gift card (the Gift cards
+    // category exists now; this row was judged when it did not).
     expect(
       enrich({ title: "Storytel 3 Months Subscription Gcc", retailerSlug: "taw9eel", sourceCategory: "other" }).category,
-    ).toBe("other");
+    ).toBe("gift-cards");
     expect(
       enrich({ title: "Ethyl Alcohol 95% Solution 500 ML", retailerSlug: "taw9eel", sourceCategory: "facial-skin-bath-care" }).category,
     ).toBe("beauty");
@@ -1055,6 +1057,20 @@ describe("reviewer sample classes", () => {
     expect(
       enrich({ title: "Ugreen 4K Displayport to HDMI Cable for HDTV Monitor Projector Computer, 2M", retailerSlug: null, sourceCategory: null }).category,
     ).not.toBe("gaming");
+  });
+
+  it("classifies the no-path long tail: game titles, subscriptions, trees, seafood", () => {
+    const cases: [string, string | null, string | null, string][] = [
+      ["Call of Duty: Black Ops 6 (International Version) - playstation_5_ps5", null, null, "gaming"],
+      ["Sony Horizon Zero Dawn Remastered - playstation_5_ps5", null, null, "gaming"],
+      ["Storytel 3 Months Subscription GCC - Delivered by Whatsapp & Email", "xcite", "other", "gift-cards"],
+      ["RED BULL RECHARGE CARD 115 SAR 7044", "xcite", "other", "gift-cards"],
+      ["Feeric Blooming Fir Tree 240 cm (8 ft) Green", null, null, "home-decor"],
+      ["Seara Breaded Shrimps Zingzo", null, null, "fresh"],
+    ];
+    for (const [title, retailer, path, expected] of cases) {
+      expect([title, enrich({ title, retailerSlug: retailer, sourceCategory: path }).category]).toEqual([title, expected]);
+    }
   });
 
   it("flags hubs, cables and a watch case as accessories", () => {
