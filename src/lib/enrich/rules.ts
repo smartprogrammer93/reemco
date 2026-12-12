@@ -23,6 +23,7 @@ import {
   FASHION_BLOCKERS,
   FROTHER_RE,
   GIFT_CARD_RE,
+  SUBSCRIPTION_CARD_RE,
   MONITOR_EXCLUDE,
   MONITOR_TITLE_RE,
   SMART_HOME_CAMERA_RE,
@@ -1170,7 +1171,12 @@ export function enrichItem(input: EnrichmentInput): EnrichmentResult {
     /\bconsoles?\b/i.test(input.title) ||
     (/\bbundle\b|\+/i.test(input.title) &&
       /\b(ps[45]|xbox|nintendo switch|playstation)\b/i.test(input.title));
-  if (GIFT_CARD_RE.test(input.title) || store?.category === "gift-cards" || category === "gift-cards") {
+  if (
+    GIFT_CARD_RE.test(input.title) ||
+    SUBSCRIPTION_CARD_RE.test(input.title) ||
+    store?.category === "gift-cards" ||
+    category === "gift-cards"
+  ) {
     if (consoleBundle) {
       category = strong && DEVICE_STRONG_CLASSES.has(strong.slug) ? refine(strong.slug) : "gaming";
     } else {

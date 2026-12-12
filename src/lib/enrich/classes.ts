@@ -77,10 +77,17 @@ export const SMART_WATCH_BRAND_RE =
 export const WATCH_STRAP_NOUN_RE =
   /\b(watch bands?|watch straps?|nato straps?|replacement straps?|classic band|sport bands?|sport loops?|silicone bands?|alpine loop|solo loop|ocean band|braided loop)\b|\b(?:bands?|straps?)\s+for\b.*\b(?:apple watch|galaxy watch|huawei watch|garmin|fitbit|whoop|watch|gt\d)\b/i;
 
-/** Gift cards and gift vouchers, including the Arabic forms. A console bundle
- *  that merely includes one stays a console (checked by the caller). */
+/** Gift cards, vouchers and recharge cards, including the Arabic forms. A
+ *  console bundle that merely includes one stays a console (checked by the
+ *  caller). */
 export const GIFT_CARD_RE =
-  /\b(gift ?cards?|gift vouchers?|e-?gift|digital gift)\b|بطاقة هدايا|قسيمة/i;
+  /\b(gift ?cards?|gift vouchers?|e-?gift|digital gift|recharge cards?|prepaid cards?|top ?up cards?|game cards?)\b|بطاقة هدايا|قسيمة/i;
+
+/** A prepaid media/service subscription card (Storytel, Anghami, TOD, OSN+):
+ *  a term-length subscription is sold as a card, unlike a software licence
+ *  ("Kaspersky … 1 Subscription"). */
+export const SUBSCRIPTION_CARD_RE =
+  /\b(?:\d+\s?-?\s?(?:months?|years?)\s+subscriptions?|subscriptions?\s*-?\s*\d+\s?-?\s?(?:months?|years?)|(?:yearly|annual|monthly)\s+subscriptions?)\b/i;
 
 /** Straps, bands and rings that are not watches. */
 export const WATCH_ACCESSORY_RE =
@@ -170,6 +177,26 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
     slug: "gaming",
     pattern: MONITOR_TITLE_RE,
     exclude: MONITOR_EXCLUDE,
+  },
+  {
+    // A game title: "Call of Duty ... playstation_5_ps5" carries an underscore,
+    // so the word boundary in the gaming class misses the platform name.
+    slug: "gaming",
+    pattern: /playstation|ps[45](?!\d)|xbox|nintendo|steam deck/i,
+    exclude: /\b(gaming chairs?|gaming desks?|gaming mobiles?|gaming phones?)\b/i,
+  },
+  {
+    // A (Christmas, artificial or blooming) tree is home decor. On Running's
+    // "Tree Runners" shoes are not.
+    slug: "home-decor",
+    pattern: /\btrees?\b/i,
+    exclude: /\b(family tree|tea tree|tree nuts?|tree lights?|palm trees? oil|tree runners?|shoes?|trainers?|sneakers?|boots?|sandals?)\b/i,
+  },
+  {
+    // Frozen seafood is fresh food.
+    slug: "fresh",
+    pattern: /\b(shrimps?|prawns?|seafood|calamari|squid rings?|crab sticks?|fish fillets?|salmon fillets?)\b/i,
+    exclude: /\b(shrimp (?:sauce|paste|chips|crackers|flavou?r)|seafood (?:sauce|flavou?r)|crab (?:sauce|paste))\b/i,
   },
   {
     slug: "electronics-accessories",
