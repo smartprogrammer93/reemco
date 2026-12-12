@@ -15,6 +15,7 @@ import {
   readDepartmentSummaries,
   refreshDepartmentStores,
   resetDepartmentShelf,
+  warmDepartmentShelf,
 } from "@/lib/catalog/departments-read";
 import { refreshAllProductStats } from "@/lib/catalog/product-stats";
 import {
@@ -194,6 +195,23 @@ describe("department reads", () => {
     expect(first.length).toBe(second.length);
     expect(counting.calls).toBe(perScan);
   });
+
+  it("warms every department root so the page's first read is a shelf hit", async () => {
+    resetDepartmentShelf();
+    resetDealsShelf();
+    const counting = countingDb(catalog.db);
+    await warmDepartmentShelf(counting);
+    // The page asks with limit 12 / storeLimit 24; the warm used the same key,
+    // so its first visitor issues no query at all.
+    counting.calls = 0;
+    const read = await readDepartment(counting, "electronics", {
+      now: NOW,
+      limit: 12,
+      storeLimit: 24,
+    });
+    expect(read?.department.slug).toBe("electronics");
+    expect(counting.calls).toBe(0);
+  }, 60_000);
 });
 
 /** A catalog handle that counts the queries a read issues, so a test can tell
