@@ -238,6 +238,7 @@ export function CatalogPdp({
     nowMs,
     origin,
     canonicalUrl,
+    storeCount: detail.storeCount,
   });
 
   return (

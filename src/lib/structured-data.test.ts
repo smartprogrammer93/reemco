@@ -209,6 +209,48 @@ describe("REEA-1212 — JSON-LD describes the card's visible offer set", () => {
     expect(nodes[0].description).toContain("starting at 199 KWD");
   });
 
+  it("states the visible store count, not the painted row count, when a store is out of stock", () => {
+    // The card says "at 2 stores" and the page says "Prices from 2"; the
+    // out-of-stock Xcite row is still painted, so it keeps its Offer node,
+    // but it must not inflate the description's store count.
+    const p = product({
+      offers: [
+        offer({ merchant: "Best Al-Yousifi", price: 139.9, collectedAt: FRESH }),
+        offer({
+          merchant: "Xcite",
+          price: 129.9,
+          inStock: false,
+          collectedAt: FRESH,
+          url: "https://www.xcite.com/samsung-55-uhd/p",
+        }),
+        offer({
+          merchant: "Blink",
+          price: 170.9,
+          collectedAt: FRESH,
+          url: "https://blink.com.kw/products/samsung-55",
+        }),
+      ],
+    });
+    // showOutOfStock keeps the badged Xcite row on the card, so the Offer
+    // list has three rows while the visible store count is two.
+    const nodes = buildResultsStructuredData({
+      snapshot: snapshot([p]),
+      query: QUERY,
+      country: "KW",
+      locale: "en",
+      nowMs: NOW,
+      origin: ORIGIN,
+      page: 1,
+      showOutOfStock: true,
+    });
+    expect(nodes).toHaveLength(1);
+    expect(nodes[0].offers).toHaveLength(3);
+    expect(nodes[0].offers.find((row) => row.seller.name === "Xcite")?.availability).toBe(
+      "https://schema.org/OutOfStock",
+    );
+    expect(nodes[0].description).toContain("from 2 stores");
+  });
+
   it("never emits a cross-market offer the Kuwait card does not paint", () => {
     // REEA-1142: a Kuwait card with a local offer renders only that market's
     // rows; the Saudi listing is not on the card, so it cannot be in JSON-LD.
@@ -533,7 +575,10 @@ describe("REEA-1168 AC-7 product-page structured data", () => {
     const out = node!.offers.find((row) => row.seller.name === "Xcite");
     expect(out?.availability).toBe("https://schema.org/OutOfStock");
     expect(out?.price).toBe(129.9);
-    expect(node!.description).toContain("from 3 stores");
+    // The description states the page's visible "Prices from" count (two
+    // in-stock stores), not the three painted rows. The card's store count
+    // uses the same tier (lib/offer-tier.ts).
+    expect(node!.description).toContain("from 2 stores");
   });
 
   it("never lets a row older than 48 h set the best price", () => {
