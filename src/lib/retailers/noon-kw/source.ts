@@ -25,15 +25,21 @@ const MAX_PAGES_PER_CATEGORY = 40;
  */
 const POLITENESS = resolvePoliteness({ ...HEADLESS_POLITENESS, requestsPerMinute: 20, minGapMs: 3000 });
 /**
- * The listing card the parser reads. The browser waits for it before the
+ * The listing card the parser reads. A listing read waits for it before the
  * document is taken: noon streams the product grid 29% into a ~1.2 MB listing,
- * and the tier's settle hands back the head (no cards) long before that.
+ * and the tier's settle hands back the head (no cards) long before that. A
+ * product page has no card, so it must not declare this selector — it would
+ * wait out the whole settle budget on every refresh.
  */
 const CARD_SELECTOR = '[data-qa="plp-product-box"]';
-const HEADLESS_OPTIONS = { store: "noon-kw", egress: "kw", waitForSelector: CARD_SELECTOR } as const;
 
-async function readPage(ctx: IngestContext, url: string): Promise<string> {
-  const page = await headlessHtml(url, POLITENESS, { ...HEADLESS_OPTIONS, signal: ctx.signal });
+async function readPage(ctx: IngestContext, url: string, waitForSelector?: string): Promise<string> {
+  const page = await headlessHtml(url, POLITENESS, {
+    store: "noon-kw",
+    egress: "kw",
+    ...(waitForSelector ? { waitForSelector } : {}),
+    signal: ctx.signal,
+  });
   if (isBlockedPage(page.html)) {
     throw new Error(`noon ${url} answered a block page (HTTP ${page.status})`);
   }
@@ -47,7 +53,7 @@ async function readPage(ctx: IngestContext, url: string): Promise<string> {
  */
 async function readListing(ctx: IngestContext, url: string): Promise<RawProduct[] | null> {
   for (let attempt = 1; attempt <= 2; attempt += 1) {
-    const html = await readPage(ctx, url);
+    const html = await readPage(ctx, url, CARD_SELECTOR);
     const items = parseNoonPlp(html, { fetchedAt: ctx.now() });
     if (items.length > 0) return items;
     ctx.log("noon-kw: listing page carried no cards", { url, attempt, bytes: html.length });

@@ -16,6 +16,7 @@ import type { IngestContext } from "@/lib/retailers/types";
 const PLP = readFileSync(join(process.cwd(), "src/lib/retailers/noon-kw/fixtures/plp-electronics.html"), "utf8");
 /** The head of the same 1.2 MB listing: past the tier's 8 KB settle mark, before the cards. */
 const TRUNCATED = PLP.slice(0, 9_000).split('data-qa="plp-product-box"')[0]!;
+const PRODUCT = readFileSync(join(process.cwd(), "src/lib/retailers/noon-kw/fixtures/product.html"), "utf8");
 
 const MOBILES = "https://www.noon.com/kuwait-en/electronics-and-mobiles/mobiles-and-accessories/";
 const COMPUTERS = "https://www.noon.com/kuwait-en/electronics-and-mobiles/computers-and-accessories/";
@@ -89,6 +90,21 @@ describe("noon Kuwait listing sweep", () => {
     const items = await read(noonKuwaitSource.listProducts(ctx), 3);
     expect(items.length).toBe(3);
     expect(headlessHtmlMock.mock.calls[0]?.[0]).toBe(`${MOBILES}?page=3`);
+  });
+
+  it("reads a product page without waiting for the listing card", async () => {
+    headlessHtmlMock.mockReset();
+    headlessHtmlMock.mockResolvedValue({ status: 200, html: PRODUCT, finalUrl: "https://www.noon.com/kuwait-en/x/N70283855V/p/" });
+    const ctx = context();
+    const ref = {
+      externalId: "N70283855V",
+      sourceUrl: "https://www.noon.com/kuwait-en/x/N70283855V/p/",
+    };
+    const item = await noonKuwaitSource.refreshOffer(ref, ctx);
+    expect(item?.externalId).toBe("N70283855V");
+    // The card selector never appears on a product page: declaring it would
+    // wait out the whole settle budget on every refresh.
+    expect(headlessHtmlMock.mock.calls[0]?.[2]).not.toHaveProperty("waitForSelector");
   });
 
   it("saves the next page as its cursor after a page's cards are stored", async () => {
