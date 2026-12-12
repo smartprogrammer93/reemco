@@ -76,6 +76,32 @@ describe("carryImageProvenance", () => {
     const { rows } = await db.query<{ count: number }>("select count(*)::int as count from images");
     expect(rows[0].count).toBe(1);
   });
+
+  it("lets two retailers keep their own row for the same photo URL on one product", async () => {
+    const other = (
+      await upsertRetailer(db, {
+        slug: "lulu",
+        name: "Lulu",
+        baseUrl: "https://gcc.luluhypermarket.com",
+        sourceKind: "platform_api",
+        politeness: SHOPIFY_POLITENESS,
+      })
+    ).id;
+    const id = await product("shared");
+    await db.query(
+      "insert into images (product_id, retailer_id, source_url) values ($1, $2, 'https://cdn/same.jpg')",
+      [id, retailerId],
+    );
+    await db.query(
+      "insert into images (product_id, retailer_id, source_url) values ($1, $2, 'https://cdn/same.jpg')",
+      [id, other],
+    );
+    const { rows } = await db.query<{ retailer_id: string }>(
+      "select retailer_id from images where product_id = $1",
+      [id],
+    );
+    expect(rows.map((row) => row.retailer_id).sort()).toEqual([other, retailerId].sort());
+  });
 });
 
 describe("the provenance repair migration", () => {
