@@ -28,6 +28,9 @@ import { axesOf, matchAttributes, sameFamily, titleLineCompatible } from "@/lib/
 import { createProduct, writeAlias } from "@/lib/match/resolve";
 import { titleAliasKey } from "@/lib/match/normalize";
 import { MATCHER_VERSION } from "@/lib/match/rematch";
+import { rawFromPayload } from "./payload";
+
+export { rawFromPayload };
 
 const REPAIR_STATE_ID = "axis-repair";
 /** Bump when the axis rules change in a way that must re-read the stored
@@ -106,49 +109,6 @@ function lineTuple(axes: Record<string, unknown>): string {
     .join("|");
 }
 
-/** The payload a stored raw offer was resolved from. */
-export function rawFromPayload(payload: unknown): RawProduct | null {
-  if (typeof payload !== "object" || payload === null) return null;
-  const record = payload as Record<string, unknown>;
-  const title = typeof record.title === "string" ? record.title.trim() : "";
-  const externalId = typeof record.externalId === "string" ? record.externalId : "";
-  const sourceUrl = typeof record.sourceUrl === "string" ? record.sourceUrl : "";
-  const priceKwd = typeof record.priceKwd === "string" ? record.priceKwd : "";
-  if (!title || !externalId || !sourceUrl || !priceKwd) return null;
-  const fetchedAt =
-    typeof record.fetchedAt === "string" || record.fetchedAt instanceof Date
-      ? new Date(record.fetchedAt)
-      : new Date();
-  return {
-    ...(record as unknown as RawProduct),
-    title,
-    brand: typeof record.brand === "string" ? record.brand : undefined,
-    categorySlug: typeof record.categorySlug === "string" ? record.categorySlug : undefined,
-    attributes:
-      typeof record.attributes === "object" && record.attributes !== null
-        ? (record.attributes as Record<string, string>)
-        : {},
-    externalId,
-    sourceUrl,
-    priceKwd,
-    fetchedAt,
-    identities: Array.isArray(record.identities)
-      ? (record.identities as unknown[]).filter(
-          (value): value is RawProduct["identities"][number] =>
-            typeof value === "object" &&
-            value !== null &&
-            typeof (value as { kind?: unknown }).kind === "string" &&
-            typeof (value as { value?: unknown }).value === "string",
-        )
-      : [],
-    imageUrls: Array.isArray(record.imageUrls)
-      ? (record.imageUrls as unknown[]).filter(
-          (value): value is string => typeof value === "string" && value.length > 0,
-        )
-      : [],
-    inStock: record.inStock === true,
-  };
-}
 
 /**
  * The products in this batch that hold offers the gate would not join. The
