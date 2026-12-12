@@ -71,6 +71,7 @@ export const DEPARTMENTS: readonly Department[] = [
       cat("kitchen-appliances", "Kitchen appliances", "أجهزة المطبخ"),
       cat("cooling", "Cooling & air conditioning", "التبريد والتكييف"),
       cat("vacuums-cleaning", "Vacuums & cleaning", "المكانس والتنظيف"),
+      cat("gift-cards", "Gift cards", "بطاقات الهدايا"),
     ],
   },
   {

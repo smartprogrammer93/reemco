@@ -43,6 +43,7 @@ from (values
   ('kitchen-appliances', 'Kitchen appliances', 'أجهزة المطبخ', 'electronics'),
   ('cooling', 'Cooling & air conditioning', 'التبريد والتكييف', 'electronics'),
   ('vacuums-cleaning', 'Vacuums & cleaning', 'المكانس والتنظيف', 'electronics'),
+  ('gift-cards', 'Gift cards', 'بطاقات الهدايا', 'electronics'),
   ('home', 'Home & furniture', 'المنزل والأثاث', 'home-furniture'),
   ('furniture', 'Furniture', 'الأثاث', 'home-furniture'),
   ('home-decor', 'Home decor', 'ديكور المنزل', 'home-furniture'),

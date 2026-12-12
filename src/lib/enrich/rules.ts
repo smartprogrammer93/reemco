@@ -21,14 +21,17 @@ import { fallbackCategory, isBroadCategory, refineWithin } from "./refine";
 import {
   CLOTHING_CONTEXT,
   FASHION_BLOCKERS,
+  GIFT_CARD_RE,
   SMART_HOME_CAMERA_RE,
   SMART_HOME_DOORBELL_RE,
   SMART_HOME_LOCK_EXCLUDE,
   SMART_HOME_LOCK_RE,
+  SMART_WATCH_BRAND_RE,
+  SMART_WATCH_LEAF_RE,
   SMART_WATCH_RE,
   WASHER_EXCLUDE,
   WASHER_RE,
-  WATCH_ACCESSORY_RE,
+  WATCH_STRAP_NOUN_RE,
   strongClassFromTitle,
 } from "./classes";
 import { storeDecision } from "./source-map";
@@ -110,6 +113,12 @@ const TITLE_RULES: readonly TitleRule[] = [
     pattern: /\b(iphones?|smartphones?|mobile phones?|mobiles?|phones?|z flip|z fold|phone cases?|phone covers?|galaxy (?:s|a|z|m|note|fold|flip|tab|watch|buds)\d*|redmi|pixel|honor|oppo|vivo|realme|oneplus|nokia|infinix|tecno|poco|ipads?|power ?banks?|chargers?|charging cable|usb cables?|docking stations?|selfie sticks?|selfie|stylus|tripods?)\b|هاتف|جوال|ايفون|آيفون|موبايل|شاحن|كفر|جراب|ايباد/i,
   },
   {
+    // A phone whose title never says "phone": a known phone brand with its
+    // model head ("Huawei Nova 11", "Samsung Z Flip8", "Motorola Razr 60").
+    slug: "phones",
+    pattern: /\b(huawei nova|nova \d|samsung z ?(?:flip|fold)\d*|z ?(?:flip|fold)\d*|motorola|nubia|redmagic|red magic|galaxy (?:s|a|z|m|note|fold|flip)\d+|xiaomi \d+|redmi \d+|honor \d+|poco [a-z]?\d+|infinix|tecno)\b/i,
+  },
+  {
     slug: "gaming",
     pattern: /\b(playstation|ps[45]|xbox|nintendo|gaming|console|controllers?|gamepads?|pro stand|display stand|monitor stand|case fans?|cpu coolers?|pc fans?|pwm fans?|cooling fans?|fan kits?|(?:case|pc|cooling|rgb|\d{2,3}\s?mm)\s?fans?|stream decks?|webcams?|capture cards?|valorant|steam deck|steam games?|steam card|steam wallet|steam key|steam account|fortnite|roblox|minecraft|world of warcraft|warcraft)\b|بلايستيشن|قيمنق/i,
     exclude: /\b(gaming chair|gaming desk|bp monitor|blood pressure monitor|glucose monitor|heart rate monitor|fitness monitors?|sleep monitors?|health monitors?)\b/i,
@@ -187,17 +196,17 @@ const TITLE_RULES: readonly TitleRule[] = [
     pattern: /\b(pet food|cat food|dog food|cat litter|pet supplies?|pet care|pet health|aquarium|fish food|whiskas|felix|purina|fancy feast|sheba|pedigree|royal canin|kitten|puppy|dog|cat|bird)\b|مستلزمات الحيوانات/i,
     exclude: /\b(cat ?[5-8]|category|catalog|concatenat|hot ?dog|lego|bricks?|building blocks?|puzzles?|plush|dolls?|action figures?|stickers?|epoxy|decal)\b/i,
   },
-  { slug: "toys-games", pattern: /\b(lego|nerf|dolls?|puzzles?|board games?|action figures?|figures?|plush|soft toys?|toys?|barbie|funko|playmobil|hot wheels|die ?cast|pull ?back|toy cars?|vehicles?|flags?|inflation pumps?|air pumps?|ball pits?|play pools?|play tents?|kids tents?|robots?|remote controls?|costumes?|rc cars?|remote control cars?|gel blasters?|blasters?|connect 4|party games?|playsets?|tents?|play-doh|play dough|clay dough|monopoly|board games?|caulk guns?|activity sand?|train sets?|trucks?|robotic|humanoid|blasters?|building blocks?|play sets?|guns?|soft bullets?|dart guns?|balloons?|ride ?on|ride-on|role ?play|melissa (&|and) doug|pretend play|wooden toys?|toy kitchen|make-a-cake)\b/i },
+  { slug: "toys-games", pattern: /\b(lego|nerf|dolls?|puzzles?|board games?|action figures?|figures?|plush|soft toys?|toys?|barbie|funko|playmobil|hot wheels|die ?cast|pull ?back|toy cars?|vehicles?|flags?|inflation pumps?|air pumps?|ball pits?|play pools?|play tents?|kids tents?|robots?|remote controls?|costumes?|rc cars?|remote control cars?|gel blasters?|blasters?|connect 4|party games?|playsets?|tents?|play-doh|play dough|clay dough|monopoly|board games?|caulk guns?|activity sand?|train sets?|trucks?|robotic|humanoid|blasters?|building blocks?|play sets?|guns?|soft bullets?|dart guns?|balloons?|ride ?on|ride-on|role ?play|melissa (&|and) doug|pretend play|wooden toys?|toy kitchen|make-a-cake|skid fusion|winfun|viga|kinetic sand|minix|crazy bots|ubtech|boogie board|fidgets?|squishy|magnetic tiles?|craft kits?|slime|art sets?|colou?ring sets?)\b/i, exclude: /\b(piggy banks?|money boxes?)\b/i },
   { slug: "baby-gear", pattern: /\b(strollers?|pushchairs?|car seats?|high chairs?|baby monitors?|baby gear|nursery|playpens?|baby carriers?)\b/i },
   { slug: "sports", pattern: /\b(dumbbells?|yoga mats?|treadmills?|exercise bikes?|bikes?|bicycles?|elliptical|fitness|gym|footballs?|basketballs?|volleyballs?|rackets?|swimming goggles?|swimming masks?|fit tubes?|air mats?|air mattresses?|walking pads?|swim caps?|walkingpads?|jumping ropes?|walking pads?|pet hair removers?|lint rollers?|canopies?|tents?|swim sets?|dive masks?|paddles?|portable toilets?|sun shades?|vinyl gloves?|granolas?|granola bars?|balls?|whistles?|beach towels?|arm bands?|swim bands?|helmets?|gyro balls?|swim masks?|push up boards?|walking pads?|gloves?|sports?)\b/i, exclude: /\b(sport caps?|sports? ?caps?|sport ?bottles?|sports? ?drinks?|chocolate|chocolates?|snacks?|detergents?|washing powders?|fabric softeners?|laundry|scuba|knitt gloves?|fur gloves?|winter gloves?|dish soap|dishwashing)\b/i },
   { slug: "stationery-books", pattern: /\b(stationery|pens?|pencils?|notebooks?|notepads?|journals?|planners?|markers?|crayons?|erasers?|sharpeners?|rulers?|sticky notes?|styrofoam?|stamp pad inks?|mounting rolls?|tapes?|brushes?|oil pastels?|safety pins?|cork sheets?|school brushes?|paint sets?|artist brushes?|face paints?|body paints?|card stock?|desk organizers?|coloring pencils?|colouring pencils?|velcro?|staplers?|staples?|correction tapes?|highlighters?|display books?|pencil cases?|file pockets?|document trays?|scissors?|pencil sharpeners?|glue sticks?|book covers?|adhesive roll covers?|diaries?|lanyards?|memo pads?|calendars?|index dividers?|artist brushes?|paint brushes?|glue sticks?|whiteboards?|key tags?|writing pads?|pad holders?|stencils?|face paints?|water ?colou?rs?|keyboard bundles?|staples?|adhesive roll covers?|book covers?|finger paints?|file bags?|drawing boards?|tally counters?|file organizers?|clipboards?|book cover rolls?|bookstands?|self stick notes?|daters?|stamps?|envelope bags?|envelopes?|geometry sets?|calculators?|papers?|sheet protectors?|binders?|ring binders?|books?|magazines?|activities?|activity books?)\b/i, exclude: /\b(toilet paper|kitchen roll|tissue paper|paper towels?|wrapping paper|brow pencils?|lip pencils?|lip liners?|eye pencils?|eyeliner pencils?|pencil liners?|pencil brushes?|interdental brushes?|toothbrushes?|hair brushes?|clear tapes?|packaging tapes?|masking tapes?|duct tapes?|beauty calendars?|blushlighters?|blush)\b/i },
-  { slug: "furniture", pattern: /\b(sofas?|couch|armchairs?|chairs?|beds?|bed frames?|mattress(?:es)?|tables?|desks?|wardrobes?|shelv(?:es|ing)?|bookcases?|dressers?|cabinets?|furniture|stools?|benches?)\b|كنبة|سرير|طاولة|كرسي|خزانة/i, exclude: /\b(table ?tops?|tableware|bed ?sheets?|bedding|bedside|trundle)\b/i },
-  { slug: "bedding-bath", pattern: /\b(duvet covers?|bedding|bed linen|beach towels?|toothbrush holders?|table sheets?|table covers?|toilet brushes?|bath shelves?|ladder shelves?|shower rods?|soap dishes?|sheets?|pillows?|duvets?|quilts?|blankets?|throws?|towels?|bath mats?|bathrobes?|mattress protectors?)\b|منشفة|بطانية|وسادة/i },
-  { slug: "kitchen-dining", pattern: /\b(plates?|mugs?|cutlery|spoons?|forks?|knives|glassware|tableware|serveware|cookware|dinnerware|frypans?|pans?|pots?|stewpots?|dish(?:es)?|tumblers?|jugs?|thermos|flasks?|water bottles?|water sets?|dinner sets?|coffee glasses?|glass sets?|paper plates?|acrylic boxes?|ice boxes?|pancake syrups?|blenders?|electric grills?|drink holders?|cups with saucers?|cup sets?|fruit ballers?|melon ballers?|paper cups?|tampers?|bottle sleeves?|egg boilers?|lunch bags?|portafilters?|paper liners?|fryer liners?|tea sets?|charcoal lighters?|kitchen storage racks?|fry pans?|tawas?|refillable sprays?|spray bottles?|trivets?|tampers?|scoops?|skewers?|insulation boxes?|cooler boxes?|car covers?|car flags?|vacuum bottles?|vacuum flasks?|bottle washers?|lunch bags?|gas burners?|drink wraps?|drink holders?|cup straps?|graters?|food bowls?|colanders?|strainers?|bbq gloves?|oven gloves?|beach towels?|polythene gloves?|disposable gloves?|lunch boxes?|gas cylinder stands?|moulds?|molds?|tablecloths?|placemats?)\b|صحن|أطباق|كوب|أكواب|فنجان|فناجين|ملعقة|ملاعق|شوكة|سكين|قدر/i },
+  { slug: "furniture", pattern: /\b(sofas?|couch|armchairs?|chairs?|beds?|bed frames?|mattress\w*|tables?|desks?|wardrobes?|shelv(?:es|ing)?|bookcases?|dressers?|cabinets?|furniture|stools?|benches?)\b|كنبة|سرير|طاولة|كرسي|خزانة/i, exclude: /\b(table ?tops?|tableware|bed ?sheets?|bedding|bedside|trundle)\b/i },
+  { slug: "bedding-bath", pattern: /\b(duvet covers?|bedding|bed linen|beach towels?|toothbrush holders?|table sheets?|table covers?|toilet brushes?|bath shelves?|ladder shelves?|shower rods?|soap dishes?|sheets?|pillows?|duvets?|quilts?|blankets?|throws?|towels?|bath mats?|bathrobes?|mattress protectors?|bedsheets?|bed sheets?|comforters?|mattress\w*|musallas?|bedspreads?|cushions?|sleeping bags?|sheet sets?)\b|منشفة|بطانية|وسادة/i, exclude: /\b(cushion nails?|nail sets?|ear cushions?|ear pads?)\b/i },
+  { slug: "kitchen-dining", pattern: /\b(plates?|mugs?|cutlery|spoons?|forks?|knives|glassware|tableware|serveware|cookware|dinnerware|frypans?|pans?|pots?|stewpots?|dish(?:es)?|tumblers?|jugs?|thermos|flasks?|water bottles?|water sets?|dinner sets?|coffee glasses?|glass sets?|paper plates?|acrylic boxes?|ice boxes?|pancake syrups?|blenders?|electric grills?|drink holders?|cups with saucers?|cup sets?|fruit ballers?|melon ballers?|paper cups?|tampers?|bottle sleeves?|egg boilers?|lunch bags?|portafilters?|paper liners?|fryer liners?|tea sets?|charcoal lighters?|kitchen storage racks?|fry pans?|tawas?|refillable sprays?|spray bottles?|trivets?|tampers?|scoops?|skewers?|insulation boxes?|cooler boxes?|car covers?|car flags?|vacuum bottles?|vacuum flasks?|bottle washers?|lunch bags?|gas burners?|drink wraps?|drink holders?|cup straps?|graters?|food bowls?|colanders?|strainers?|bbq gloves?|oven gloves?|beach towels?|polythene gloves?|disposable gloves?|lunch boxes?|gas cylinder stands?|moulds?|molds?|tablecloths?|placemats?|chefline|korkmaz|casseroles?|whisks?|skimmers?|carafes?|pitchers?|food warmers?|clay curry|skillets?|cookware)\b|صحن|أطباق|كوب|أكواب|فنجان|فناجين|ملعقة|ملاعق|شوكة|سكين|قدر/i },
   { slug: "storage", pattern: /\b(storage|organis(?:er|ers|ation)|box(?:es)?|baskets?|hangers?|drying racks?|storage jars?)\b/i, exclude: /\b(chocolate|cereal|tea|dates?|cookies?|biscuits?|candy|sweets?)\b/i },
   { slug: "lighting", pattern: /\b(lightings?|lamps?|bulbs?|flood ?lights?|led ?lights?|panel lights?|photo lights?|flat lamps?|light bulbs?|light switch(?:es)?|switch(?:es)?|sockets?|led strips?|light strips?|string lights?|nightlights?|flashlights?|headlights?|torches?|work lights?|camping lights?|outdoor lights?)\b|مصباح/i, exclude: /\b(ambient lighting|lighting edit|lighting palette)\b/i },
   { slug: "tools-diy", pattern: /\b(tools?|tool kits?|drills?|carabiners?|screwdrivers?|filter cartridges?|bbq grills?|barbecues?|foam wash guns?|spray guns?|hardware cloths?|ac gauges?|refrigerant kits?|refrigerants?|hammers?|wrenches?|pliers?|tape measures?|ladders?|saws?|multimeters?|voltage testers?|scales?|weighing scales?|luggage scales?|air compressors?|tyre inflators?)\b/i },
-  { slug: "home-decor", pattern: /\b(sand timers?|photo frames?|candles?|decor|decoration|rugs?|carpets?|candles?|vases?|mirrors?|frames?|curtains?|blinds?|wall ?art|art prints?|wallpaper|air fresheners?|diffusers?|essential oils?|fragrance oils?|incense|incense burners?|tissue box holders?|bakhoor burners?|car fresheners?|smart sensors?|pedestals?|piggy banks?|money boxes?)\b|سجادة|ستائر/i, exclude: /\b(baby oils?|massage oils?)\b/i },
+  { slug: "home-decor", pattern: /\b(sand timers?|photo frames?|candles?|decor|decoration|rugs?|carpets?|candles?|vases?|mirrors?|frames?|curtains?|blinds?|wall ?art|art prints?|wallpaper|air fresheners?|diffusers?|essential oils?|fragrance oils?|incense|incense burners?|tissue box holders?|bakhoor burners?|car fresheners?|smart sensors?|pedestals?|piggy banks?|money boxes?|potted plants?|succulents?|philodendron|alocasia|air grass|planters?)\b|سجادة|ستائر/i, exclude: /\b(baby oils?|massage oils?)\b/i },
   { slug: "household", pattern: /\b(detergents?|washing powder|laundry (?:liquid|powder|care)|fabric (?:softener|conditioner)|dishwashing|washing up|dish soap|bleach|disinfectants?|disinfectant sprays?|sanitizers?|cleaners?|surface cleaner|glass cleaner|mops?|brooms?|tissues?|toilet paper|cleaning cloths?|microfiber cloths?|pet stain removers?|odour removers?|toilet papers?|toilet rolls?|toilet balls?|dishwasher capsules?|stain removers?|scouring creams?|scouring powders?|kitchen roll|foil|cling film|wraps?|bin bags?|garbage bags?|insect killers?|floor wax|floor polish|floor cleaner|cleaning wipes?|surface wipes?|wipes?|car care)\b|منظف/i, exclude: /\b(tea bags?|tea|coffee|chocolate|cereal|snack|biscuits?|multigrain|tortilla|bread|baby wipes|skin wipes?|hand sanitizers?|make-?up removers?|makeup removers?|sunglasses?|sunglass|wrap round)\b/i },
   {
     slug: "watches-jewellery",
@@ -212,7 +221,7 @@ const TITLE_RULES: readonly TitleRule[] = [
   },
   {
     slug: "pharmacy",
-    pattern: /\b(vitamin|supplements?|panadol|paracetamol|ibuprofen|aspirin|antibiotic|contraceptives?|softgels?|syrup|antacids?|indigestion|lidocaine|anaesthetics?|anesthetics?|cough|antiseptic|bandage|plaster|wounds?|sanitizer|thermometer|first aid|medical|medicine|pharmacy|diapers?|baby (?:formula|food|wipes)|art tablets?|drawing tablets?|charcoal tablets?|nasal aspirators?|baby shampoos?|baby washes?|baby bottles?|feeding bottles?|corn removers?|feeding gift sets?|safety gates?|veggie capsules?|supplement capsules?|baby ointments?|straw bottles?|baby fruits?|baby cereals?|baby bottles?|feeding bottles?|pain relieving patches?|pain patches?|breast pumps?|baby bottles?|feeding bottles?|baby bottles?|baby shampoos?|baby washes?|glucose monitoring?|baby bottles?|pyjama pants?|baby pants?|diaper pants?|nappy pants?|bibs?|teethers?|teats?|pacifiers?|soothers?|nappy|milk formula|infant milk|follow-on milk|toddler milk|baby oil|massage oil|follow.?up formula|growing up formula|follow-on formula|knee caps?|knee supports?|brace|braces|orthopaedic|orthopedic|\d+\s?mg|\d+\s?(?:tablets?|capsules?)|omega 3|fish oil)\b|فيتامين|دواء|حبوب|شراب|مطهر|ضمادة/i,
+    pattern: /\b(for baby|baby smash|pharmazone|delivered by pharmazone|suppositor(?:y|ies)|laxative|topical solution|ophthalmic|liniment|ointments?|gel packs?|enema|vitamin|supplements?|panadol|paracetamol|ibuprofen|aspirin|antibiotic|contraceptives?|softgels?|syrup|antacids?|indigestion|lidocaine|anaesthetics?|anesthetics?|cough|antiseptic|bandage|plaster|wounds?|sanitizer|thermometer|first aid|medical|medicine|pharmacy|diapers?|baby (?:formula|food|wipes)|art tablets?|drawing tablets?|charcoal tablets?|nasal aspirators?|baby shampoos?|baby washes?|baby bottles?|feeding bottles?|corn removers?|feeding gift sets?|safety gates?|veggie capsules?|supplement capsules?|baby ointments?|straw bottles?|baby fruits?|baby cereals?|baby bottles?|feeding bottles?|pain relieving patches?|pain patches?|breast pumps?|baby bottles?|feeding bottles?|baby bottles?|baby shampoos?|baby washes?|glucose monitoring?|baby bottles?|pyjama pants?|baby pants?|diaper pants?|nappy pants?|bibs?|teethers?|teats?|pacifiers?|soothers?|nappy|milk formula|infant milk|follow-on milk|toddler milk|baby oil|massage oil|follow.?up formula|growing up formula|follow-on formula|knee caps?|knee supports?|brace|braces|orthopaedic|orthopedic|\d+\s?mg|\d+\s?(?:tablets?|capsules?)|omega 3|fish oil)\b|فيتامين|دواء|حبوب|شراب|مطهر|ضمادة/i,
     // Caramel/maple syrup is food, not medicine; a dishwasher capsule is
     // cleaning, not a supplement.
     exclude: /\b(caramel|maple|golden|sweet|sweeteners?|stevia|dolce gusto capsules?|espresso capsules?|lungo capsules?|biotin?|change mats?|sucralose|chocolate|strawberry|raspberry|vanilla|rose|simple|fruit|lemon|orange|mint|ginger|berry|blueberry|passion|peach|mango|pineapple|coconut|hazelnut|almond|coffee|cola|gingerbread|pumpkin|banana|grape|apple|cranberry|pomegranate|hibiscus|lavender)\b.*\bsyrup\b|\b(dishwashers?|washing|laundry|sweeteners?|stevia|bassinets?|coffee capsules?|art tablets?|drawing tablets?|incontinence pants?|condoms?|nursery care kits?|bbq|kitchen|cooking|meat|oven|grill|body wash|shampoo|conditioner|lotion|body cream|hand cream|face wash|toast|bread)\b/i,
@@ -238,9 +247,9 @@ const TITLE_RULES: readonly TitleRule[] = [
   },
   {
     slug: "grocery",
-    pattern: /\b(rice|oil|milk|laban|kefir|water|flour|sugar|sweetener|sweeteners|stevia|tea|coffee|dates|chocolate|juice|cheese|yogurt|yoghurt|bread|eggs?|chicken|meat|fish|fruit|vegetables?|snack|biscuits?|cookies?|cakes?|cereal|pasta|noodles?|sauce|ketchup|mayonnaise|honey|jam|butter|salt|spices?|soup|beans|lentils|pulses|nuts|olives|chips|candy|sweets|toffee|toffees|fudge|brownies?|syrup|molasses|vinegar|ice cream|frozen|dairy|bakery)\b|رز|أرز|زيت|حليب|ماء|طحين|سكر|شاي|قهوة|تمر|فواكه|خضار/i,
+    pattern: /\b(rice|oil|milk|laban|kefir|water|flour|sugar|sweetener|sweeteners|stevia|tea|coffee|dates|chocolate|juice|juices?|juicy|cheese|yogurt|yoghurt|bread|eggs?|chicken|turkey|meat|beef|mutton|lamb|fish|seafood|shrimp|prawns?|crab|cockles?|clams?|squid|fruit|fruits?|vegetables?|snack|snacks?|biscuits?|cookies?|cakes?|cake mixes?|cereal|pasta|noodles?|spaghetti|macaroni|couscous|quinoa|oats|oatmeal|sauce|ketchup|mayonnaise|mustard|honey|jam|marmalade|butter|ghee|salt|spices?|masala|curry|seasoning|soup|stock|broth|beans|lentils|chickpeas?|pulses|hummus|tahini|salsa|dips?|spreads?|pesto|nuts|peanuts?|almonds?|cashews?|pistachios?|hazelnuts?|walnuts?|seeds|raisins?|olives?|pickles?|pickled|chips|candy|candies|sweets?|toffee|toffees|fudge|brownies?|nougat|burfi|barfi|halwa|sandesh|laddu|muesli|granola|seaweed|pretzels?|shortbread|crackers?|wafers?|muffins?|pastries?|croissants?|cola|lemonade|beverages?|soda|nectar|espresso|cappuccino|latte|matcha|cocoa|dessert|pudding|jelly|caramel|maple|molokhia|guava|mango|banana|apple|orange|lemon|lime|pineapple|watermelon|melon|grapes?|berries|strawberr(?:y|ies)|blueberr(?:y|ies)|raspberr(?:y|ies)|cherr(?:y|ies)|peach|pear|plum|apricot|fig|pomegranate|avocado|tomato|cucumber|potato|onion|garlic|ginger|carrot|cabbage|lettuce|spinach|broccoli|cauliflower|zucchini|eggplant|pepper|chilli|chili|pumpkin|mushrooms?|corn|syrup|molasses|vinegar|ice cream|frozen|dairy|bakery)\b|رز|أرز|زيت|حليب|ماء|طحين|سكر|شاي|قهوة|تمر|فواكه|خضار/i,
     // A digital gift card's "chips" are not a snack.
-    exclude: /\b(gift cards?|vouchers?|teen patti)\b/i,
+    exclude: /\b(gift cards?|vouchers?|teen patti|airtags?|air tags?|smart tags?)\b/i,
   },
 ];
 
@@ -289,6 +298,28 @@ const DEVICE_CATEGORIES: ReadonlySet<CategoryDecision> = new Set([
   "cooling",
   "vacuums-cleaning",
   "electronics-accessories",
+]);
+
+/** Strong title classes that name a device rather than an accessory of one.
+ *  A device in an accessory shelf is filed by the title (the PS5 in Boutiqaat's
+ *  sunglasses leaf). */
+const DEVICE_STRONG_CLASSES: ReadonlySet<string> = new Set([
+  "phones",
+  "tablets",
+  "laptops",
+  "tv",
+  "gaming",
+  "cameras",
+  "headphones",
+  "audio",
+]);
+
+/** Shelves that hold accessories or non-devices; a device title wins over
+ *  them. A gift-card shelf is not a device shelf, so a console bundle filed
+ *  under gift cards stays a console. */
+const ACCESSORY_SHELVES: ReadonlySet<CategoryDecision> = new Set([
+  "watches-jewellery",
+  "bags",
 ]);
 
 /** Accessory classes a device shopper does not want served as the device: a
@@ -1055,29 +1086,68 @@ export function enrichItem(input: EnrichmentInput): EnrichmentResult {
     }
   }
 
+  // A device in an accessory shelf (Boutiqaat files a PS5 under sunglasses):
+  // the title's device class wins over the shelf, unless the title is an
+  // accessory OF that device ("screen protector for iPad"). This runs before
+  // the watch axis, which is the one place a device class (phones matching
+  // "Galaxy Watch8") must give way to the watch shelf.
+  if (
+    strong &&
+    DEVICE_STRONG_CLASSES.has(strong.slug) &&
+    ACCESSORY_SHELVES.has(category) &&
+    category !== strong.slug &&
+    !isAccessoryForCategory(input.title, strong.slug)
+  ) {
+    category = refine(strong.slug);
+    categorySource = "title_rule";
+  }
+
   // Watches are one shelf in two departments: a smart signal keeps the watch
   // in Electronics; an analogue or fashion watch goes to Fashion › Watches &
-  // jewellery. A store leaf that says only "watches" cannot decide that axis,
-  // so the title decides it here. A title with no watch noun (a Casio
-  // calculator) keeps the shelf the rules already chose.
-  // The store's own leaf can say "smart-watches" while the title omits every
-  // smart token; that leaf is a smart signal too (a "smart watch" leaf is not
-  // an analogue-watch aisle).
-  const smartStoreLeaf = /\b(smart[\s-]?watch(?:es)?|smart[\s-]?wearables?|wearables?|activity trackers?|fitness trackers?)\b/i.test(
-    input.sourceCategory ?? "",
-  );
-  const smartWatch = SMART_WATCH_RE.test(input.title) || smartStoreLeaf;
-  const watchLeaf = store?.category === "watches";
-  if (
-    category === "watches" &&
-    !smartWatch &&
-    !WATCH_ACCESSORY_RE.test(input.title) &&
-    (watchLeaf || /\bwatch(?:es)?\b/i.test(input.title))
-  ) {
+  // jewellery. The signal can come from the title or from the store's own
+  // leaf: a "smart-watches"/"wearables" leaf maps to the plain "watches"
+  // category, so the raw path is read here as well. A title with no watch noun
+  // (a Casio calculator) keeps the shelf the rules already chose. A strap,
+  // band or case for a watch is not the device and goes to the fashion shelf.
+  const smartLeaf = SMART_WATCH_LEAF_RE.test(input.sourceCategory ?? "");
+  // "Series 9", "Watch Ultra 2", "SE 3 GPS": a watch model marker names the
+  // device even when the title also names the band it ships with. A material
+  // "Silicone Ultra" is not a model, so the marker needs its number.
+  const watchModelMarker =
+    /\b(?:watch\s+)?(?:series|ultra|se)\s+\d/i.test(input.title) ||
+    (/\b(?:gps|cellular)\b/i.test(input.title) &&
+      /\b(?:watch|series|se|ultra)\b/i.test(input.title));
+  const smartWatch =
+    SMART_WATCH_RE.test(input.title) ||
+    SMART_WATCH_BRAND_RE.test(input.title) ||
+    smartLeaf ||
+    watchModelMarker;
+  const watchNoun =
+    /\bwatch(?:es|\d+)?\b|ساعة/i.test(input.title) || WATCH_STRAP_NOUN_RE.test(input.title);
+  const watchAccessory =
+    watchNoun && !watchModelMarker && isAccessoryForCategory(input.title, "watches");
+  const watchShelf =
+    watchNoun || smartLeaf || category === "watches" || store?.category === "watches";
+  if (watchShelf && watchAccessory) {
     category = "watches-jewellery";
     categorySource = "title_rule";
-  } else if (category === "watches-jewellery" && smartWatch) {
-    category = "watches";
+  } else if (watchShelf) {
+    category = smartWatch ? "watches" : "watches-jewellery";
+    categorySource = "title_rule";
+  }
+
+  // A gift card is a gift card whatever shelf the store files it under; a
+  // console bundle that includes one stays a console.
+  const consoleBundle =
+    /\bconsoles?\b/i.test(input.title) ||
+    (/\bbundle\b|\+/i.test(input.title) &&
+      /\b(ps[45]|xbox|nintendo switch|playstation)\b/i.test(input.title));
+  if (GIFT_CARD_RE.test(input.title) || store?.category === "gift-cards" || category === "gift-cards") {
+    if (consoleBundle) {
+      category = strong && DEVICE_STRONG_CLASSES.has(strong.slug) ? refine(strong.slug) : "gaming";
+    } else {
+      category = "gift-cards";
+    }
     categorySource = "title_rule";
   }
 
@@ -1099,7 +1169,16 @@ export function enrichItem(input: EnrichmentInput): EnrichmentResult {
   return {
     category,
     categorySource,
-    accessory,
+    // On the watch shelf only a strap, band or case is an accessory; a
+    // fitness band ("Huawei Band 11 Pro") is the device itself.
+    accessory:
+      watchAccessory ||
+      (category !== "watches" &&
+        (isAccessoryForCategory(input.title, category) ||
+          (deviceShelf &&
+            !storageInTitle &&
+            (sourcePathIsAccessory(input.sourceCategory, category) ||
+              isAccessoryBrandTitle(input.title, brand.brand))))),
     brand: brand.brand,
     brandSource: brand.source,
     displayTitle,
