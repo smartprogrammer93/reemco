@@ -13,6 +13,7 @@ import { describe, expect, it } from "vitest";
 const ROOT = process.cwd();
 const department = readFileSync(join(ROOT, "src/app/d/[dept]/page.tsx"), "utf8");
 const results = readFileSync(join(ROOT, "src/app/results/page.tsx"), "utf8");
+const loading = readFileSync(join(ROOT, "src/app/results/loading.tsx"), "utf8");
 const body = readFileSync(join(ROOT, "src/components/results/ResultsBody.tsx"), "utf8");
 
 describe("REEA-1955 — first-card media preload", () => {
@@ -40,6 +41,14 @@ describe("REEA-1955 — first-card media preload", () => {
     expect(results).toMatch(/preload\(src, \{ as: "image", fetchPriority: "high" \}\)/);
     // The built view rides into the body so the grid does not build it twice.
     expect(results).toMatch(/view=\{preloadView\}/);
+  });
+
+  it("preloads the query's category illustration in the loading shell (the head)", () => {
+    // The route's loading boundary is the shell that owns the head; a preload
+    // rendered there reaches the browser before the page body streams.
+    expect(loading).toContain('rel="preload"');
+    expect(loading).toMatch(/categoryArtOf\(queryText\)/);
+    expect(loading).toContain("requestQueryText");
   });
 
   it("the search body renders the page's built view instead of rebuilding it", () => {

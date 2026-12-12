@@ -13,7 +13,8 @@
  * instead of a zero-card outage. `results-viewport-reserve` keeps the footer
  * out of the first viewport while the answer loads.
  */
-import { resolveRequestLocale } from "@/lib/i18n-server";
+import { categoryArtOf } from "@/lib/category-art";
+import { requestQueryText, resolveRequestLocale } from "@/lib/i18n-server";
 import { HeadingGhost, MetaGhost } from "@/components/SkeletonSlots";
 import { ResultsSkeleton } from "@/components/results/ResultsSkeleton";
 // The loading boundary renders inside the layout, so its segment graph names
@@ -25,6 +26,12 @@ export default async function ResultsLoading() {
   // navigation, x-query-text on the initial GET), so an Arabic search never
   // flashes English loading chrome.
   const locale = await resolveRequestLocale();
+  // The query's category illustration is the media a photo-less first card
+  // paints — and the largest paint the LCP clock names. The loading shell owns
+  // the head (the page body streams after it), so the preload belongs here;
+  // the card preloads that name a stored photo ride the metadata instead.
+  const queryText = await requestQueryText();
+  const lcpArt = queryText ? categoryArtOf(queryText) : undefined;
   return (
     <div
       className="results-viewport-reserve mx-auto w-full space-y-4 py-6"
@@ -32,6 +39,7 @@ export default async function ResultsLoading() {
       data-collection-pending="true"
       aria-busy="true"
     >
+      {lcpArt ? <link rel="preload" as="image" href={lcpArt} /> : null}
       <HeadingGhost />
       <MetaGhost />
       <ResultsSkeleton locale={locale} />
