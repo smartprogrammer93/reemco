@@ -32,7 +32,7 @@ import type { CatalogVariantSummary } from "@/lib/product/read-pdp";
 import type { SavedProduct } from "@/lib/shopper-list";
 import type { NormalizedProduct } from "@/types/product";
 import { fill } from "@/lib/fill";
-import { localizeEta, productCopy } from "@/lib/product/copy";
+import { freshnessSummary, localizeEta, productCopy } from "@/lib/product/copy";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MONTHS_AR = ["ينا", "فبر", "مار", "أبر", "ماي", "يون", "يول", "أغس", "سبت", "أكت", "نوف", "ديس"];
@@ -580,6 +580,10 @@ export function CatalogPdpView({
   const freshAge = selected.detail.freshness.latestOfferAt
     ? localizedAgeFromStamp(locale, selected.detail.freshness.latestOfferAt, nowMs)
     : null;
+  // The rows the offers table paints (one per retailer, suspect rows aside).
+  // The header quotes this same count, so it can never say "1 store" beside a
+  // three-row table: the tier count is the stores with a current price.
+  const listedStores = paintedOffers(selected.detail).length;
   const bestAge =
     best != null && best.stale
       ? localizedAgeFromStamp(locale, best.fetchedAt, nowMs)
@@ -615,7 +619,11 @@ export function CatalogPdpView({
         <div className="flex flex-col gap-4 lg:col-start-2 lg:row-start-1 lg:sticky lg:top-[88px]">
           <div className="order-1 flex flex-col gap-2">
             <div className="flex items-start justify-between gap-3">
-              <h1 className="line-clamp-2 text-[24px] font-bold leading-[1.22] text-ink rtl:text-right lg:line-clamp-none" dir="auto">
+              <h1
+                className="line-clamp-3 text-[24px] font-bold leading-[1.22] text-ink rtl:text-right lg:line-clamp-none"
+                dir="auto"
+                title={selected.title}
+              >
                 {selected.title}
               </h1>
               <ShareMenu
@@ -637,9 +645,7 @@ export function CatalogPdpView({
             ) : null}
             {selected.detail.storeCount > 0 && freshAge ? (
               <p className="text-[12px] text-ink-subtle">
-                {selected.detail.storeCount === 1
-                  ? fill(copy.freshnessOne, { x: freshAge })
-                  : fill(copy.freshnessLine, { n: selected.detail.storeCount, x: freshAge })}
+                {freshnessSummary(locale, selected.detail.storeCount, listedStores, freshAge)}
               </p>
             ) : null}
           </div>

@@ -8,6 +8,7 @@
  */
 
 import type { Locale } from "@/lib/i18n";
+import { fill } from "@/lib/fill";
 
 const en = {
   home: "Home",
@@ -271,4 +272,56 @@ export function localizeEta(eta: string, locale: Locale): string {
     .replace(/\bnext day\b/gi, "اليوم التالي")
     .replace(/\btomorrow\b/gi, "غدًا")
     .replace(/\btoday\b/gi, "اليوم");
+}
+
+/** The spelled store noun for the header sentence. Arabic uses the counted
+ *  noun a shopper would say (`متجر واحد` / `متجرين` / `N متاجر`), not a digit
+ *  followed by a bare noun. */
+function storeNoun(count: number, locale: Locale): string {
+  if (locale === "en") return count === 1 ? "1 store" : `${count} stores`;
+  if (count === 1) return "متجر واحد";
+  if (count === 2) return "متجرين";
+  if (count <= 10) return `${count} متاجر`;
+  if (count <= 99) return `${count} متجرًا`;
+  return `${count} متجر`;
+}
+
+/**
+ * The product page's price-store line.
+ *
+ * `currentPriceStores` is the fresh in-stock count a "from" price may use;
+ * `listedStores` is the number of offer rows the table paints. When the table
+ * also lists stale or out-of-stock rows the two differ, so the line states both
+ * counts instead of calling the fresh count "Prices from N stores" beside a
+ * longer table. Pure string work: no clock, no Intl, so SSR and hydration agree.
+ */
+export function freshnessSummary(
+  locale: Locale,
+  currentPriceStores: number,
+  listedStores: number,
+  age: string,
+): string {
+  const current = Math.max(0, Math.trunc(currentPriceStores));
+  const listed = Math.max(0, Math.trunc(listedStores));
+  const copy = locale === "ar" ? ar : en;
+  if (listed <= current) {
+    return fill(current === 1 ? copy.freshnessOne : copy.freshnessLine, { n: current, x: age });
+  }
+  const offers = fill(listed === 1 ? copy.offersCountOne : copy.offersCount, { n: listed });
+  if (locale === "ar") {
+    const currentPrice =
+      current === 0
+        ? "لا يوجد سعر حالي في أي متجر"
+        : current === 1
+          ? "سعر حالي في متجر واحد"
+          : `أسعار حالية في ${storeNoun(current, "ar")}`;
+    return `${currentPrice} · ${offers} · محدّثة ${age}`;
+  }
+  const currentPrice =
+    current === 0
+      ? "No store has a current price"
+      : current === 1
+        ? "1 store has a current price"
+        : `${current} stores have a current price`;
+  return `${currentPrice} · ${offers} · updated ${age}`;
 }
