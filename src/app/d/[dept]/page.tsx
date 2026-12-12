@@ -101,9 +101,26 @@ export default async function DepartmentPage({ params }: { params: DepartmentPar
     : null;
   if (!read) notFound();
   const count = (n: number) => String(n);
+  // The first deal card is this page's LCP element at 375 px. Its media is
+  // discovered only when the body parses, so the request waited behind the
+  // render-blocking sheet; hoisting one preload into the head starts it
+  // alongside the sheet. The card renders its stored photo, or the category
+  // illustration when the catalog has no photo — preload whichever it paints.
+  const firstDeal = read.deals[0];
+  const firstDealTitle = firstDeal
+    ? displayCardTitle(
+        locale === "ar"
+          ? firstDeal.product.titleAr?.trim() || firstDeal.product.titleEn
+          : firstDeal.product.titleEn,
+      )
+    : "";
+  const lcpImageSrc = firstDeal
+    ? proxiedImageSrc(firstDeal.imageUrl) ?? categoryArtOf(firstDealTitle)
+    : undefined;
 
   return (
     <div className="mx-auto w-full max-w-[1200px] px-4 py-6 md:px-8">
+      {lcpImageSrc ? <link rel="preload" as="image" href={lcpImageSrc} fetchPriority="high" /> : null}
       <nav aria-label={copy.breadcrumbDepartments} className="text-[12px] text-ink-subtle">
         <ol className="flex list-none items-center gap-1.5 p-0">
           <li>
