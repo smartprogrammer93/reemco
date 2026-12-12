@@ -515,9 +515,13 @@ export function isAccessoryForCategory(title: string, category: CategoryDecision
 /** Words that mark a company/distributor/store name rather than a product
  *  brand. "Trading", "Est.", "W.L.L", "General Trading", "Brothers" are the
  *  Kuwaiti distributor shapes measured in the catalog; "Consignment",
- *  "Credit" and "Services" are the supplier shapes measured in the catalog. */
+ *  "Credit" and "Services" are the supplier shapes measured in the catalog.
+ *  "Supplier"/"Supplies"/"Misc" are the retailer placeholder shape measured in
+ *  the catalog ("Misc Cash Supplier" on 382 active products): whole words
+ *  only, so a model name that merely contains the letters ("Miscellaneous")
+ *  and a real brand ending in the singular "Supply" (Herschel Supply) stay. */
 const SELLER_WORDS =
-  /\b(trading|est|estab|establishment|est\.|co|company|llc|l\.l\.c|ltd|limited|pty|w\.l\.l|group|general trading|imports?|exports?|agencies|agency|brothers|sons|industries|industrial|enterprises?|stores?|markets?|supermarket|hypermarket|distribution|distributors?|holding|investment|consignment|credit|services)\b/i;
+  /\b(trading|est|estab|establishment|est\.|co|company|llc|l\.l\.c|ltd|limited|pty|w\.l\.l|group|general trading|imports?|exports?|agencies|agency|brothers|sons|industries|industrial|enterprises?|stores?|markets?|supermarket|hypermarket|distribution|distributors?|holding|investment|consignment|credit|services|suppliers?|supplies|misc)\b/i;
 
 /** A brand field that holds an aisle word or a house label rather than a brand
  *  ("Telecom" is Best's aisle; "Essentials" is a store label). */
