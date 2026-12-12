@@ -37,7 +37,26 @@ export const WASHER_EXCLUDE =
  * never say "watch" in their titles.
  */
 export const SMART_WATCH_RE =
-  /\b(smart ?watch(?:es)?|smartwatch(?:es)?|smart ?bands?|fitness (?:trackers?|bands?|watches?)|activity trackers?|health trackers?|fitness wearables?|wearables?|wear ?os|watchos|apple watch|galaxy watch|huawei watch|galaxy fit\w*|amazfit|garmin|fitbit|mi band|xiaomi band|honor band|huawei band)\b|\b(?:watch(?:es)?|bands?)\b.*\b(?:smart|fitness|gps|sim|tracker|wearable)\b|\b(?:smart|fitness|gps|sim|tracker|wearable)\b.*\b(?:watch(?:es)?|bands?)\b|ساعة ذكية/i;
+  /\b(smart ?watch(?:es)?|smartwatch(?:es)?|smart ?bands?|fitness (?:trackers?|bands?|watches?)|activity trackers?|health trackers?|fitness wearables?|wearables?|wear ?os|watchos|apple watch|galaxy watch|huawei\b[^|]*\bwatch|honor\b[^|]*\bwatch|amazfit|garmin|fitbit|withings\b[^|]*watch|xiaomi\b[^|]*\bwatch|redmi\b[^|]*\bwatch|mi watch|samsung\b[^|]*\bwatch|oneplus\b[^|]*\bwatch|g[- ]?tab\b[^|]*\bwatch|moto(?:rola)?\b[^|]*\bwatch|pixel watch|sia\b[^|]*\bwatch|watch fit|galaxy fit\w*|mi band|xiaomi band|honor band|huawei band)\b|\b(?:watch(?:es)?|bands?)\b.*\b(?:smart|fitness|gps|sim|tracker|wearable)\b|\b(?:smart|fitness|gps|sim|tracker|wearable)\b.*\b(?:watch(?:es)?|bands?)\b|ساعة ذكية/i;
+
+/**
+ * Smart-home device signals: a door lock, doorbell or security camera is an
+ * electronics device, not Fashion. The fashion title rule lists "locks" for
+ * bag padlocks, so a smart door lock used to land in Fashion › women; a
+ * padlock, bike lock or digital safe stays out of this class.
+ */
+export const SMART_HOME_LOCK_RE =
+  /\b(smart locks?|smart lever locks?|lever locks?|fingerprint locks?|fingerprint door locks?|door locks?|smart door locks?|smart deadbolts?|deadbolts?|keypad locks?|smart entry locks?|digital door locks?|ttlock)\b/i;
+export const SMART_HOME_LOCK_EXCLUDE =
+  /\b(padlocks?|bike locks?|cable locks?|wheel locks?|steering locks?|lock nuts?|lock washers?|lock cylinders?|door lock cylinders?|lock boxes?|safes?|bags?|handbags?|purses?|sling bags?|backpacks?|luggage|suitcases?|briefcases?)\b/i;
+
+/** A doorbell is an entry device, like a smart lock: Electronics › accessories. */
+export const SMART_HOME_DOORBELL_RE =
+  /\b(video doorbells?|doorbell cameras?|smart doorbells?|doorbells?)\b/i;
+
+/** Security cameras and CCTV are cameras, not Fashion or Home. */
+export const SMART_HOME_CAMERA_RE =
+  /\b(security cameras?|surveillance cameras?|cctv)\b/i;
 
 /** Straps, bands and rings that are not watches. */
 export const WATCH_ACCESSORY_RE =
@@ -104,6 +123,11 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
   },
   {
     slug: "electronics-accessories",
+    pattern: SMART_HOME_LOCK_RE,
+    exclude: SMART_HOME_LOCK_EXCLUDE,
+  },
+  {
+    slug: "electronics-accessories",
     pattern: /\b(toner\s?cartridges?|ink\s?cartridges?|ink\s?bottles?|ink|inkjet|laserjet|deskjet|printers?|print supplies?|mice|mouse|keyboards?|mouse pads?|webcams?|routers?|mesh|modems?|switches?|network switches?|hubs?|card readers?|flash drives?|memory cards?|sd cards?|external ssds?|ssds?|hard drives?|power stations?|solar panels?|power strips?|surge protection strips?|extension leads?|surge protectors?|shredders?|cables?|charging cables?|sync cables?|usb cables?|mounts?|car mounts?|phone holders?|phone cases?|phone covers?|tablet cases?|tablet covers?|screen protectors?|tempered glass|airtags?|air tags?|multi ?adaptors?|adaptors?|adapters?|batter(?:y|ies)|wan|lan|trackers?|power extensions?)\b/i,
     exclude: /\b(mickey|minnie|swim|pool|character|plush|gaming|backpacks?|switches? (?:for|cover)|light switches?|battery refills?|battery operated|battery-powered|batteries included|cable ties?|cable clips?|cable organizers?|zip ties?|cable locks?|bike locks?|padlocks?|locks?|ink colou?rs?|ballpoint|pens?|pencils?|bp monitors?|blood pressure|heart rate|glucose|baby monitors?|temperature|humidity|fitness trackers?|activity trackers?|health trackers?|sleep trackers?|galaxy rings?|smart rings?|colanders?|strainers?|mesh tops?|lumbar supports?|bookstands?|press stands?|self stick notes?|stamp pad inks?|ink refills?|backpacks?|packing cubes?|packing organizers?|mounting rolls?|costumes?|warranties?)\b/i,
   },
@@ -140,6 +164,13 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
     slug: "watches-jewellery",
     pattern: /\b(watch(?:es)?|wrist ?watch(?:es)?|wristwatch|ساعة)\b/i,
     exclude: new RegExp(`(?:${SMART_WATCH_RE.source})|(?:${WATCH_ACCESSORY_RE.source})`, "i"),
+  },
+  {
+    // A doorbell is an entry device, not a camera; the judged corpus groups a
+    // video doorbell with the electronics accessories. Before "cameras".
+    slug: "electronics-accessories",
+    pattern: SMART_HOME_DOORBELL_RE,
+    exclude: /\b(doorbell chimes?)\b/i,
   },
   {
     slug: "cameras",
@@ -240,7 +271,7 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
  * white" all used to land in Fashion/shoes).
  */
 export const FASHION_BLOCKERS =
-  /\b(dryers?|tumble dryers?|condenser dryers?|heat pumps?|heat-pump|scales?|luggage scales?|doorbells?|organisers?|organizers?|trays?|breast|breast pumps?|bikes?|bicycles?|coffee|nescafe|dolce gusto|pharmacy|vitamins?|machines?|appliances?|tools?|pumps? with|floor pumps?|ice cube trays?|flat white|flatbread|flat bread|garment steamers?|steamers?|cross trainers?|brief cards?|binders?|flat sheets?|fitted sheets?|bed sheets?|ride ?on|ride-on)\b/i;
+  /\b(dryers?|tumble dryers?|condenser dryers?|heat pumps?|heat-pump|scales?|luggage scales?|doorbells?|organisers?|organizers?|trays?|breast|breast pumps?|bikes?|bicycles?|coffee|nescafe|dolce gusto|pharmacy|vitamins?|machines?|appliances?|tools?|pumps? with|floor pumps?|ice cube trays?|flat white|flatbread|flat bread|garment steamers?|steamers?|cross trainers?|brief cards?|binders?|flat sheets?|fitted sheets?|bed sheets?|safes?|ride ?on|ride-on)\b/i;
 
 export const CLOTHING_CONTEXT =
   /\b(dress(?:es)?|shirts?|t-shirts?|tshirts?|pants?|trousers?|jeans|shorts?|jackets?|coats?|sweaters?|knitwear|hoodies?|sweatshirts?|cardigans?|leggings?|socks?|tights?|underwear|boxers?|lingerie|swimwear|sportswear|bras?|jerseys?|abayas?|jalabiyas?|thobes?|kaftans?|skirts?|blouses?|shoes?|sneakers?|heels?|loafers?|sandals?|slippers?|flip flops?|mules?|ballerinas?|brogues?|oxfords?|handbags?|purses?|clutches?|totes?|backpacks?|wallets?|jewellery|jewelry|earrings?|necklaces?|bracelets?|womens?|women|mens?|men|ladies|kids?|boys?|girls?|childrens?|size)\b/i;
