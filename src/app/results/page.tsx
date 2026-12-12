@@ -352,10 +352,17 @@ export default async function ResultsPage({
     servedStaged.final.catch(() => null),
     new Promise<null>((resolve) => setTimeout(() => resolve(null), 50)),
   ]);
-  const preloadImage = preloadSnap
-    ? buildResultsView(preloadSnap, resultsParams, locale, renderStartMs, undefined, probe).cards[0]?.imageSrc
-    : undefined;
-  const lcpImageSrc = preloadImage?.startsWith("/img/") ? preloadImage : undefined;
+  // The LCP element is the first card's media. When the catalog has a stored
+  // photo that is the photo; when it has none the card paints the category
+  // illustration, and that illustration is just as late as a photo if it is
+  // only discovered when the grid streams. Preload whichever the card paints.
+  // The built view is handed to the body below, so the grid renders from it
+  // instead of building the same view a second time on the critical path.
+  const preloadView = preloadSnap
+    ? buildResultsView(preloadSnap, resultsParams, locale, renderStartMs, undefined, probe)
+    : null;
+  const preloadCard = preloadView?.cards[0];
+  const lcpImageSrc = preloadCard ? preloadCard.imageSrc ?? preloadCard.fallbackSrc : undefined;
   // Aggregate search counters, folded from the ONE catalog snapshot this page
   // served. There is no fan-out to keep alive: the answer is already final.
   after(async () => {
@@ -542,6 +549,7 @@ export default async function ResultsPage({
       <Suspense fallback={<ResultsSkeleton locale={locale} />}>
         <ResultsBody
           final={servedStaged.final}
+          view={preloadView}
           params={resultsParams}
           locale={locale}
           nowMs={renderStartMs}

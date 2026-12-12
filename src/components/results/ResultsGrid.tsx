@@ -31,7 +31,6 @@ export function ResultsGrid({
   hasMore,
   endpoint,
   baseHref,
-  imageWeightBytes = 0,
   catalogTotal,
   readCap,
 }: {
@@ -42,7 +41,6 @@ export function ResultsGrid({
   hasMore: boolean;
   endpoint: string;
   baseHref: string;
-  imageWeightBytes?: number;
   /** The catalog's own count for this scope, when the surface knows it. */
   catalogTotal?: number;
   /** The read cap that stops the list before that count (or before more). */
@@ -69,7 +67,6 @@ export function ResultsGrid({
     <section aria-label={t.grid} className="flex flex-col gap-5">
       <ul
         className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-5"
-        data-image-weight-bytes={imageWeightBytes}
         data-product-count={pager.items.length}
       >
         {pager.items.map((card, index) => (
