@@ -1,0 +1,8 @@
+diff --git a/src/lib/enrich/rules.ts b/src/lib/enrich/rules.ts
+index 9f8e7d6..1a2b3c4 100644
+--- a/src/lib/enrich/rules.ts
++++ b/src/lib/enrich/rules.ts
+@@ -1027,7 +1027,7 @@ export function enrichItem(item: EnrichInput): EnrichResult {
+-  // Classification v3: a strong class in the title may overrule a store
++  // Classification v4: a strong class in the title may overrule a store
+   // bucket when the title names the product, not a category.

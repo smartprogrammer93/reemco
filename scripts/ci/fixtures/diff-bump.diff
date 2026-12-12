@@ -1,0 +1,9 @@
+diff --git a/src/lib/match/version.ts b/src/lib/match/version.ts
+index 3c1f0aa..7b2e9d4 100644
+--- a/src/lib/match/version.ts
++++ b/src/lib/match/version.ts
+@@ -8,4 +8,4 @@
+  * the rebuild module that calls the repair.
+  */
+-export const MATCHER_VERSION = 21;
++export const MATCHER_VERSION = 22;

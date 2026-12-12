@@ -1,0 +1,14 @@
+diff --git a/src/lib/match/version.ts b/src/lib/match/version.ts
+index 3c1f0aa..8e5a1b2 100644
+--- a/src/lib/match/version.ts
++++ b/src/lib/match/version.ts
+@@ -1,7 +1,8 @@
+ /**
+- * The matcher version. Bump it when the join rules change in a way that must
+- * re-resolve the catalog: `runMatcherRematchIfNeeded` runs one resumable pass
++ * The matcher version. Bump it when the join rules change in a way that must
++ * re-resolve the catalog: `runMatcherRematchIfNeeded` runs one resumable pass
++ * per version (v21 is the current one).
+  * per version, and the post-swap repair records the version it repaired.
+  *
+  * It lives in its own module so the repair lane can read it without importing
