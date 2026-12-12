@@ -156,7 +156,7 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
   {
     slug: "laptops",
     pattern: /\b(laptops?|note ?books?|notebooks?|macbooks?|chromebooks?|desktops?|all in one (?:pcs?|computers?|desktops?)|imacs?|mac mini|mac studio|mac pro)\b|لابتوب|حاسوب/i,
-    exclude: /\b(notebook (?:a[45]|ruled|lined|grid|hardcover|softcover|wirebound|spiral)|notebook paper|composition notebook|exercise book|backpacks?|laptop bags?|laptop sleeves?|laptop cases?|messenger bags?|microshield|sleeves?|shells?|skins?|covers?|webcams?|ink|toner|seasonings?|soup|sauce|mixes?|spices?|cables?|hubs?|splitters?|adapters?)\b/i,
+    exclude: /\b(notebook (?:a[45]|ruled|lined|grid|hardcover|softcover|wirebound|spiral)|notebook paper|composition notebook|exercise book|backpacks?|laptop bags?|laptop sleeves?|laptop cases?|messenger bags?|sleeves?|shells?|skins?|covers?|webcams?|ink|toner|seasonings?|soup|sauce|mixes?|spices?|cables?|hubs?|splitters?|adapters?)\b/i,
   },
   {
     slug: "tablets",
@@ -167,7 +167,7 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
     slug: "gaming",
     pattern: /\b(playstation|ps[45]|xbox|nintendo|switch|gaming|consoles?|controllers?|gamepads?|board games?|chess|monopoly|steam deck|(?:case|pc|cooling|rgb|\d{2,3}\s?mm)\s?fans?)\b|بلايستيشن|قيمنق/i,
     exclude:
-      /\b(gaming chairs?|gaming desks?|gaming mobiles?|gaming phones?|cables?|light switches?|wall switches?|switch plates?|switch covers?|console tables?|console units?|tv consoles?|media consoles?|mixers?|audio mixers?)\b/i,
+      /\b(gaming chairs?|gaming desks?|gaming mobiles?|gaming phones?|cables?|light switches?|wall switches?|switch plates?|switch covers?|console tables?|console units?|tv consoles?|media consoles?|mixers?|audio mixers?|wall lights?|light strips?|led strips?|light bars?|back ?lights?|monitor lights?|lighting towers?)\b/i,
   },
   {
     // A monitor is one category: a display is gaming gear (the title rule's
@@ -323,7 +323,7 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
   {
     slug: "stationery-books",
     pattern: /\b(stationery|pens?|pencils?|notebooks?|notepads?|journals?|markers?|crayons?|erasers?|sharpeners?|rulers?|sticky notes?|stickers?|sticker rolls?|vinyl stickers?|acrylic paint|acrylic colou?rs?|paint markers?|colour pencils?|films?|self-adhesive films?|labels?|books?|magazines?)\b/i,
-    exclude: /\b(brow pencils?|lip pencils?|lip liners?|eye pencils?|eyeliner pencils?|pencil liners?|pencil brushes?|pencil tips?|beauty calendars?|binding combs?|plant labels?|barcode labels?|address labels?|interdental brushes?|toothbrushes?|hair brushes?|clear tapes?|packaging tapes?|masking tapes?|duct tapes?)\b/i,
+    exclude: /\b(brow pencils?|lip pencils?|lip liners?|eye pencils?|eyeliner pencils?|pencil liners?|pencil brushes?|pencil tips?|beauty calendars?|binding combs?|plant labels?|barcode labels?|address labels?|interdental brushes?|toothbrushes?|hair brushes?|clear tapes?|packaging tapes?|masking tapes?|duct tapes?|(?=.*\b(?:tea|coffee|chocolate|biscuits?|cereal|snacks?|noodles?|pasta|rice|flour|sugar|juice|milk|water|drinks?)\b)\blabels?\b|tablets?|ipads?|keyboards?)\b/i,
   },
   {
     slug: "grocery",
