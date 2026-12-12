@@ -391,6 +391,107 @@ describe("buildResultsView", () => {
     expect(air13?.screen).toBe("13 inch");
   });
 
+  it("folds region/SIM/chipset listing noise into one model + storage card", () => {
+    // The matcher keeps "dual", region words and chipset codes in some model
+    // lines; those are listing detail, not a different model. The Pro/Max and
+    // S26/S26 Ultra suffixes are model identity and stay separate.
+    const catalog = {
+      catalog: true,
+      products: [
+        product({
+          productId: "a56-me",
+          title:
+            "Samsung Galaxy A56 5G Dual SIM Awesome Graphite 8 GB RAM 128 GB - Middle East Version",
+          brand: "Samsung",
+          categorySlug: "phones",
+          familyKey: "samsung|galaxy a56 dual awesome",
+          offers: [offer("Xcite", 120)],
+        }),
+        product({
+          productId: "a56-intl",
+          title:
+            "Samsung Galaxy A56 5G Dual SIM Dark Blue 8 GB RAM 128 GB - International Version",
+          brand: "Samsung",
+          categorySlug: "phones",
+          familyKey: "samsung|galaxy a56 dual dark",
+          offers: [offer("Blink", 119)],
+        }),
+        product({
+          productId: "a56-light",
+          title:
+            'Samsung Galaxy A56 - 8 GB / 128 GB / 6.7" Super Amoled / Wi-Fi / 5G / Awesome Lightgray - Mobile',
+          brand: "Samsung",
+          categorySlug: "phones",
+          offers: [offer("Eureka", 118)],
+        }),
+        product({
+          productId: "a56-256",
+          title: "Samsung Galaxy A56 256 GB",
+          brand: "Samsung",
+          categorySlug: "phones",
+          offers: [offer("Xcite", 150)],
+        }),
+        product({
+          productId: "s26",
+          title: "Samsung Galaxy S26 256 GB",
+          brand: "Samsung",
+          categorySlug: "phones",
+          offers: [offer("Xcite", 300)],
+        }),
+        product({
+          productId: "s26-ultra",
+          title: "Samsung Galaxy S26 Ultra 256 GB",
+          brand: "Samsung",
+          categorySlug: "phones",
+          offers: [offer("Xcite", 400)],
+        }),
+        product({
+          productId: "fold8-gen5",
+          title: "Samsung Galaxy Z Fold8 256 GB Dynamic",
+          brand: "Samsung",
+          categorySlug: "phones",
+          familyKey: "samsung|galaxy z fold8 gen5",
+          offers: [offer("Xcite", 700)],
+        }),
+        product({
+          productId: "fold8-graphite",
+          title: "Samsung Galaxy Z FOLD8 256 GB Graphite",
+          brand: "Samsung",
+          categorySlug: "phones",
+          offers: [offer("Blink", 690)],
+        }),
+        product({
+          productId: "fold7",
+          title: "Samsung Galaxy Z Fold 7 256 GB",
+          brand: "Samsung",
+          categorySlug: "phones",
+          offers: [offer("Eureka", 650)],
+        }),
+      ],
+    };
+    const view = buildResultsView(catalog, { ...params, query: "galaxy a56" }, "en", NOW);
+    const storageOf = (card: (typeof view.cards)[number]) =>
+      (card.storage ?? "").replace(/\s+/g, "").toLowerCase();
+    const a56 = view.cards.filter(
+      (card) => /galaxy a56/i.test(card.title) && storageOf(card) === "128gb",
+    );
+    expect(a56).toHaveLength(1);
+    expect(a56[0]?.price).toBe(118);
+    expect(a56[0]?.variantLabel).toMatch(/colours/);
+    expect(a56[0]?.storageOptions).toHaveLength(1);
+    expect(
+      view.cards.filter((card) => /galaxy a56/i.test(card.title) && storageOf(card) === "256gb"),
+    ).toHaveLength(1);
+    // A model suffix is identity: S26 and S26 Ultra stay separate.
+    expect(view.cards.some((card) => card.id === "s26")).toBe(true);
+    expect(view.cards.some((card) => card.id === "s26-ultra")).toBe(true);
+    // Z Fold8's chipset/colour listings are one 256 GB card; Fold7 is a model.
+    expect(
+      view.cards.filter((card) => /z fold8/i.test(card.title) && storageOf(card) === "256gb"),
+    ).toHaveLength(1);
+    expect(view.cards.some((card) => card.id === "fold7")).toBe(true);
+  });
+
   it("does not re-sort a catalog's accessory rows by price", () => {
     const catalog = {
       catalog: true,
