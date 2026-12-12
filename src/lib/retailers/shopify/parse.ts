@@ -27,6 +27,12 @@ export { extractModel, isManufacturerCode, isValidGtin };
 export interface ShopifyParseOptions {
   fetchedAt: Date;
   baseUrl: string;
+  /**
+   * A storefront that publishes no usable `product_type` can name its aisle
+   * from its own tags. Returning undefined leaves the shared product_type
+   * mapping in charge.
+   */
+  categoryResolver?: (input: { productType: string; tags: string[]; title: string }) => string | undefined;
 }
 
 interface ShopifyImage {
@@ -211,8 +217,12 @@ export function parseShopifyPayload(payload: unknown, options: ShopifyParseOptio
     }
     const images = [...new Set(gallery)].slice(0, 12);
 
-    const categorySlug = product.product_type ? slugify(product.product_type) : undefined;
     const tags = tagList(product.tags);
+    const categorySlug = options.categoryResolver
+      ? options.categoryResolver({ productType: product.product_type ?? "", tags, title })
+      : product.product_type
+        ? slugify(product.product_type)
+        : undefined;
     const description = stripHtml(product.body_html);
     const text = `${title} ${description ?? ""} ${tags.join(" ")}`;
     const delivery = deliveryOf(text, tags);

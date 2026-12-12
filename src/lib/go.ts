@@ -60,6 +60,8 @@ const RETAILER_DOMAINS: Readonly<Record<string, readonly string[]>> = {
   "Yiaco Med Shop": ["yiacomedshop.com"],
   "Boots Kuwait": ["boots.com"],
   "Spirit Pharmacy": ["spirit.com.kw"],
+  Pharmazone: ["pharmazone.com"],
+  "Metro Pharmacy": ["metropharmacy.net"],
   "Ubuy Kuwait": ["ubuy.com.kw"],
   // AIVI's Kuwait index publishes its product links on the 6thstreet.com storefront.
   AIVI: ["6thstreet.com", "aivi.com"],
