@@ -7,6 +7,7 @@ import {
   isSellerBrand,
   resolveProductBrand,
   shopperTitle,
+  sourcePathIsAccessory,
 } from "@/lib/enrich/rules";
 import { categoryFromBrand, enrichItem as enrich } from "@/lib/enrich/rules";
 import { categoryFromSourcePath, departmentFromSourcePath, sourcePathOf } from "@/lib/enrich/source-map";
@@ -555,6 +556,95 @@ describe("accessory flag", () => {
     ).toBe(false);
     expect(isAccessoryForCategory("TV Wall Mount Bracket 32-65 inch", "tv")).toBe(true);
     expect(isAccessoryForCategory("Car Mount Holder for iPhone", "phones")).toBe(true);
+  });
+});
+
+describe("the store path names an accessory class", () => {
+  it("reads a phone case/cover path", () => {
+    expect(sourcePathIsAccessory("phones-cases-covers")).toBe(true);
+    expect(sourcePathIsAccessory("accessories-mobiles-tablets-mobiles-covers-cases")).toBe(true);
+    expect(sourcePathIsAccessory("tablet-cases")).toBe(true);
+    expect(sourcePathIsAccessory("iphone-cases-new")).toBe(true);
+    expect(sourcePathIsAccessory("phones-screen-protectors")).toBe(true);
+  });
+
+  it("reads a phone accessory shelf whose leaf is accessories", () => {
+    expect(sourcePathIsAccessory("smartphone-accessories", "phones")).toBe(true);
+    expect(sourcePathIsAccessory("phones-accessories", "phones")).toBe(true);
+    expect(sourcePathIsAccessory("iphone-accessories", "phones")).toBe(true);
+  });
+
+  it("does not read a device leaf that merely sits under an accessories root", () => {
+    expect(sourcePathIsAccessory("accessories-audio-headphones", "headphones")).toBe(false);
+    expect(sourcePathIsAccessory("accessories-audio-speakers", "audio")).toBe(false);
+    expect(sourcePathIsAccessory("pc-accessories", "headphones")).toBe(false);
+  });
+
+  it("does not read an accessories shelf as an accessory for a non-phone device", () => {
+    expect(sourcePathIsAccessory("mobile-accessories", "headphones")).toBe(false);
+    expect(sourcePathIsAccessory("mobile-accessories", "phones")).toBe(true);
+  });
+
+  it("does not read a device word that looks like an accessory class", () => {
+    expect(sourcePathIsAccessory("appliances-home-vacuum-cleaners-floor-cleaners")).toBe(false);
+    expect(sourcePathIsAccessory("vacuum-cleaners")).toBe(false);
+    expect(sourcePathIsAccessory(null)).toBe(false);
+  });
+});
+
+describe("a model-only case title (REEA-1936)", () => {
+  const greenland = "dbramante1928 Greenland Pro MS - iPhone 18 Pro/iPhone 17 Pro - Night Black GP63NIBL6743";
+
+  it("flags the Dbramante1928 Greenland Pro MS row from its store path", () => {
+    const result = enrich({ title: greenland, brandField: "Dbramante1928", sourceCategory: "phones-cases-covers" });
+    expect(result.category).toBe("phones");
+    expect(result.accessory).toBe(true);
+  });
+
+  it("flags the same row from its accessory brand when the store path is missing", () => {
+    expect(enrich({ title: greenland, brandField: "Dbramante1928" }).accessory).toBe(true);
+    expect(enrich({ title: "dbramante1928 Iceland Ultra D3O MS Kick - iPhone Duo - Clear IUFOCLKI5877", brandField: "Dbramante1928" }).accessory).toBe(true);
+    expect(enrich({ title: "Dbramante1928 Roskilde KickICON iPhone 17 Pro Midnight ROK3ICBL6657", brandField: "Dbramante1928", sourceCategory: "phones-accessories" }).accessory).toBe(true);
+  });
+
+  it("flags a model-only Apple folio/wallet title", () => {
+    expect(enrich({ title: "Apple Smart Folio for iPad Pro 13-inch (M4) - Denim MWK43ZM/A", brandField: "Apple" }).accessory).toBe(true);
+    expect(enrich({ title: "Apple iPhone Fine Woven Wallet with MagSafe Black", brandField: "Apple" }).accessory).toBe(true);
+  });
+
+  it("keeps a device with a storage spec a device in an accessories aisle", () => {
+    expect(
+      enrich({
+        title: "Samsung Galaxy A17 5G (Black, 6GB RAM, 128GB Storage)",
+        sourceCategory: "mobiles-accessories",
+      }).accessory,
+    ).toBe(false);
+    expect(
+      enrich({
+        title: "Apple iPhone 18 Pro Max 256 GB, Black + Apple iPhone MagSafe Case (Assorted)",
+        brandField: "Apple",
+        sourceCategory: "phones-cases-covers",
+      }).accessory,
+    ).toBe(false);
+  });
+
+  it("keeps a bundle that mentions an included case a device", () => {
+    expect(
+      enrich({
+        title: "Bundle: 13-inch MacBook Air M5 + USB-C Hub + Bag",
+        brandField: "Apple",
+      }).accessory,
+    ).toBe(false);
+    expect(
+      enrich({
+        title: "Bundle: iPhone 18 Pro 256GB Silver + ESR Bundle",
+        brandField: "ESR",
+      }).accessory,
+    ).toBe(false);
+  });
+
+  it("does not flag a covered chocolate in grocery", () => {
+    expect(enrich({ title: "Covered Chocolate Bars", sourceCategory: "chocolate" }).accessory).toBe(false);
   });
 });
 
