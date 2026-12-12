@@ -487,12 +487,27 @@ export async function readProduct(
     (latest, offer) => (latest == null || offer.fetchedAt > latest ? offer.fetchedAt : latest),
     null,
   );
-  // Every Kuwait retailer with an offer row, in stock or not: the same
-  // definition the results card and the offers table use, so the card's
-  // "at N stores" and the page's "Prices from N Kuwait stores" agree.
-  const stores = new Set(
-    catalogOffers.filter((offer) => !offer.suspect).map((offer) => offer.retailer.slug),
+  // The card's "at N stores" counts the stores a shopper can buy from now
+  // (the fresh in-stock tier the results card headlines). The page's "Prices
+  // from N Kuwait stores" must use that same tier, or the card shows fewer
+  // stores than the page whenever one store is out of stock. Out-of-stock
+  // offers still appear in the list below, badged, but they are not a price
+  // the shopper can buy at today.
+  const confirmed = catalogOffers.filter(
+    (offer) => !offer.suspect && !offer.variantUnconfirmed,
   );
+  const freshInStock = confirmed.filter((offer) => offer.inStock && !offer.stale);
+  const staleInStock = confirmed.filter((offer) => offer.inStock && offer.stale);
+  const outOfStock = confirmed.filter((offer) => !offer.inStock);
+  const unconfirmed = catalogOffers.filter((offer) => !offer.suspect && offer.variantUnconfirmed);
+  const tier = freshInStock.length
+    ? freshInStock
+    : staleInStock.length
+      ? staleInStock
+      : outOfStock.length
+        ? outOfStock
+        : unconfirmed;
+  const stores = new Set(tier.map((offer) => offer.retailer.slug));
 
   return {
     product: {

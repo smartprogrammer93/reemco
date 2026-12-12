@@ -113,9 +113,10 @@ describe("product detail read", () => {
     expect(product!.bestOfferId).toBe(blinkOfferId);
     expect(product!.bestTotalKwd).toBe("105.000");
     expect(product!.inStockOfferCount).toBe(3);
-    // Every Kuwait retailer with an offer row, including the out-of-stock
-    // Lulu row: the results card and the PDP quote the same store set.
-    expect(product!.storeCount).toBe(3);
+    // The stores a shopper can buy from now: blink and quadra. The stale
+    // quadra row and the out-of-stock Lulu row still appear in the list, but
+    // they do not count, matching the results card's fresh in-stock count.
+    expect(product!.storeCount).toBe(2);
   });
 
   it("returns the gallery, specs, warranty, payment and the validated was-price", async () => {

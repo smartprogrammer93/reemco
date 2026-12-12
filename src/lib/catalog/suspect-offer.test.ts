@@ -309,6 +309,39 @@ describe("best-price guard", () => {
     expect(ink.suspect).toBe(true);
   }, 30_000);
 
+  it("counts only the stores a shopper can buy from now, like the results card", async () => {
+    catalog = await createTestCatalog();
+    const productId = await seedProduct(
+      catalog,
+      { title: "Philips Series 1000 HD2510/90 2-Slice Toaster" },
+      [
+        {
+          retailer: "xcite",
+          externalId: "toaster-x",
+          title: "Philips Series 1000 HD2510/90 2-Slice Toaster",
+          price: "5.900",
+        },
+        {
+          retailer: "lulu",
+          externalId: "toaster-l",
+          title: "Philips Series 1000 HD2510/90 2-Slice Toaster",
+          price: "8.900",
+        },
+        {
+          retailer: "wibi",
+          externalId: "toaster-w",
+          title: "Philips Series 1000 HD2510/90 2-Slice Toaster",
+          price: "8.900",
+          inStock: false,
+        },
+      ],
+    );
+    const detail = await readProduct(catalog.db, productId, { now: new Date("2026-12-10T12:00:00Z") });
+    expect(detail).not.toBeNull();
+    expect(detail!.storeCount).toBe(2);
+    expect(detail!.offers.find((offer) => offer.retailer.slug === "wibi")!.inStock).toBe(false);
+  }, 30_000);
+
   it("leaves an offer with no store title alone (absent evidence is not a defect)", async () => {
     catalog = await createTestCatalog();
     const productId = await seedProduct(
