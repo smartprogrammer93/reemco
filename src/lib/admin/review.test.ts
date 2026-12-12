@@ -233,6 +233,34 @@ describe("match review queue", () => {
     expect(products.rows[0].count).toBe(1);
   });
 
+  it("keeps both retailers' photo rows when they share a URL across a merge", async () => {
+    const target = await product({ slug: "target", title: "Target" });
+    const source = await product({ slug: "source", title: "Source" });
+    const quadraId = (
+      await upsertRetailer(db, {
+        slug: "quadra",
+        name: "Quadra",
+        baseUrl: "https://quadrastores.com",
+        sourceKind: "shopify_json",
+        politeness: SHOPIFY_POLITENESS,
+      })
+    ).id;
+    await db.query(
+      "insert into images (product_id, retailer_id, source_url, status) values ($1, $2, 'https://cdn/same.jpg', 'pending')",
+      [target, blinkId],
+    );
+    await db.query(
+      "insert into images (product_id, retailer_id, source_url, status) values ($1, $2, 'https://cdn/same.jpg', 'pending')",
+      [source, quadraId],
+    );
+    await mergeProducts(db, source, target);
+    const images = await db.query<{ retailer_id: string }>(
+      "select retailer_id from images where product_id = $1",
+      [target],
+    );
+    expect(images.rows.map((row) => row.retailer_id).sort()).toEqual([quadraId, blinkId].sort());
+  });
+
   it("detaches nothing when the listing title does not match", async () => {
     const joined = await product({ slug: "p", title: "Product" });
     await offer({ productId: joined, externalId: "x", price: "10.000" });
