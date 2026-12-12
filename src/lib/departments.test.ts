@@ -12,6 +12,7 @@ import {
   departmentCategoryHref,
   departmentCategorySlugs,
   departmentHref,
+  departmentIntentOf,
   departmentLabel,
   departmentText,
   isDepartmentSlug,
@@ -168,5 +169,20 @@ describe("results department scope", () => {
     expect(resultsBatchEndpoint(view)).toContain("dept=groceries");
     // "Search all departments" drops the scope, keeps the query.
     expect(resultsHref({ locale: "en", query: "milk", dept: null })).toBe("/results?q=milk");
+  });
+});
+
+describe("department intent in the folded Arabic spelling", () => {
+  it("reads the words after the query fold (ء/ة/أ)", () => {
+    // The query arrives folded ("حذاء" → "حذاا", "عباية" → "عبايه",
+    // "ألعاب" → "العاب"), so the department-word patterns are matched in the
+    // same form.
+    expect(departmentIntentOf("حذاء")).toBe("fashion");
+    expect(departmentIntentOf("حذاا")).toBe("fashion");
+    expect(departmentIntentOf("عباية")).toBe("fashion");
+    expect(departmentIntentOf("عبايه")).toBe("fashion");
+    expect(departmentIntentOf("العاب اطفال")).toBe("toys");
+    expect(departmentIntentOf("غسالة")).toBe("electronics");
+    expect(departmentIntentOf("مكنسة")).toBe("electronics");
   });
 });
