@@ -178,6 +178,7 @@ async function run(flags) {
       title: product.title_en ?? "",
       retailer: decision.retailer,
       path: decision.path,
+      accessory: decision.accessory,
     }) + "\n";
     if (!gzip.write(line)) await new Promise((resolve) => gzip.once("drain", resolve));
     products += 1;

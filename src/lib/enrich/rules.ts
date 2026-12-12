@@ -272,7 +272,70 @@ const DEVICE_CATEGORIES: ReadonlySet<CategoryDecision> = new Set([
  *  protector or a mount. Whole-word classes only, so "Cordless" is not a cord
  *  and "Samsung The Frame" is not a frame screen. */
 const ACCESSORY_RE =
-  /\b(cases?|covers?|screen protectors?|screen protect|protectors?|tempered glass|lens protectors?|camera lens|cables?|chargers?|charging cable|charging dock|power adapters?|adapters?|micro ?sd|sd cards?|memory cards?|flash drives?|usb flash|external ssds?|portable ssds?|portable drives?|external hard drives?|card readers?|keyboards?|watch bands?|watch straps?|nato straps?|replacement straps?|bands? for|straps? for|straps?|holders?|stands?|docks?|hubs?|sleeves?|bumpers?|screen guards?|ear ?tips|eartips|backlights?|tv ?box(?:es)?|bags?|pouches?|power ?banks?|glass shields?|screen glass|privacy glass|filters?|splitters?|carts?|monitor arms?|airsuit|tripods?|gimbals?|selfie sticks?|selfie|stylus|styluses?|pencils?|mouse ?pads?|starter kits?|tips?|mag ?click|liners?|pots?|cleaners?|deodori[sz]ers?|organi[sz]ers?)\b|\b(?:wall|car|tv|monitor|projector|camera|phone|ceiling|desk|bike|window)\s?mounts?\b|\bmounts?\s+(?:for|kit|bracket|plate)\b|كفر|جراب|واقي|غطاء|شاحن|كابل|وصلة|حامل/i;
+  /\b(cases?|covers?|screen protectors?|screen protect|protectors?|tempered glass|lens protectors?|camera lens|cables?|chargers?|charging cable|charging dock|power adapters?|adapters?|micro ?sd|sd cards?|memory cards?|flash drives?|usb flash|external ssds?|portable ssds?|portable drives?|external hard drives?|card readers?|keyboards?|watch bands?|watch straps?|nato straps?|replacement straps?|bands? for|straps? for|straps?|holders?|stands?|docks?|hubs?|sleeves?|bumpers?|folios?|wallets?|screen guards?|ear ?tips|eartips|backlights?|tv ?box(?:es)?|bags?|pouches?|power ?banks?|glass shields?|screen glass|privacy glass|filters?|splitters?|carts?|monitor arms?|airsuit|tripods?|gimbals?|selfie sticks?|selfie|stylus|styluses?|pencils?|mouse ?pads?|starter kits?|tips?|mag ?click|liners?|pots?|cleaners?|deodori[sz]ers?|organi[sz]ers?)\b|\b(?:wall|car|tv|monitor|projector|camera|phone|ceiling|desk|bike|window)\s?mounts?\b|\bmounts?\s+(?:for|kit|bracket|plate)\b|كفر|جراب|واقي|غطاء|شاحن|كابل|وصلة|حامل/i;
+
+/** Accessory classes a store's own tree can name. This is the case/cover/
+ *  protector/sleeve/bumper subset of ACCESSORY_RE, not the whole list: a path
+ *  word such as "cleaners" (a vacuum aisle) or "filters" (an appliance part)
+ *  names a device leaf, not an accessory of one. */
+const SOURCE_ACCESSORY_RE =
+  /\b(cases?|covers?|screen protectors?|screen protect|protectors?|tempered glass|lens protectors?|sleeves?|bumpers?|folios?|wallets?)\b/i;
+
+/** A path whose own leaf is an accessory shelf under the phone tree
+ *  ("smartphone-accessories", "phones-accessories", "iphone-accessories").
+ *  The phone-family word keeps a device leaf such as "accessories-audio-
+ *  headphones" out: that leaf names the headphones, not an accessory of one. */
+const PHONE_ACCESSORY_PATH_RE =
+  /\b(phones?|mobiles?|smartphones?|iphones?|cell ?phones?)\b[^]*\b(accessories|accessory)\b/i;
+const ACCESSORIES_LEAF_RE = /(?:^|[\s>|/_-])(?:accessories|accessory)$/i;
+
+/** A storage or memory spec means the title is a device, not its accessory.
+ *  Two or more digits before "g"/"mb" keep a network token ("5G") out. */
+const STORAGE_IN_TITLE_RE = /\b\d{1,4}\s?(gb|tb)\b|\b\d{2,}\s?(mb|g)\b/i;
+
+/** A device model named in a title, used by the accessory-brand rule. */
+const DEVICE_MODEL_RE =
+  /\b(iphones?|ipads?|ipods?|galaxy (?:s|a|z|m|note|fold|flip|tab)|pixel|redmi|honor|oppo|vivo|realme|oneplus|nokia|motorola|xiaomi|huawei|infinix|tecno)\b/i;
+
+/** Brands whose catalogue is device accessories rather than devices. A title
+ *  from one of these that names a device model but carries no storage spec is
+ *  an accessory even when the title never says "case" (the Dbramante1928
+ *  Greenland Pro MS rows measured in REEA-1936). Device makers that also sell
+ *  accessories (Apple, Samsung, Sony) stay out; their accessory titles carry
+ *  an accessory word or a store path that already decides. */
+const ACCESSORY_BRANDS: ReadonlySet<string> = new Set([
+  "dbramante1928", "panzerglass", "panzer", "uniq", "stm", "smartix", "tech21",
+  "otterbox", "tucano", "uag", "urban armor gear", "lifeproof", "baykron",
+  "cygnett", "spigen", "elago", "esr", "hama", "vrs", "keephone", "eltoro",
+  "liberty guard", "torrii", "port", "machino", "vonmahlen", "riva", "powerey",
+  "zagg", "eq", "araree", "ringke", "decoded", "skinarma", "caseology",
+  "nomad", "mujjo", "native union", "moft", "popsockets", "satechi",
+  "twelve south", "torras", "benks", "smartish", "otali", "puro", "juice",
+  "gear4", "belkin", "anker", "ugreen", "baseus", "logitech",
+]);
+
+/** True when a store's own category path names an accessory class. A path that
+ *  only says "accessories" is an accessory shelf only under the phone tree and
+ *  only for a product the rules placed in Phones: "mobile-accessories" holds
+ *  earbuds and headphones too, and those are devices, not accessories. */
+export function sourcePathIsAccessory(
+  sourceCategory: string | null | undefined,
+  category?: CategoryDecision | null,
+): boolean {
+  if (!sourceCategory) return false;
+  const path = sourceCategory.replace(/[-_/>|]+/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
+  if (!path) return false;
+  if (SOURCE_ACCESSORY_RE.test(path)) return true;
+  if (category && category !== "phones") return false;
+  return ACCESSORIES_LEAF_RE.test(path) && PHONE_ACCESSORY_PATH_RE.test(path);
+}
+
+/** True when a model-only title from an accessory brand is an accessory. */
+function isAccessoryBrandTitle(title: string, brand: string | null): boolean {
+  if (!brand || !ACCESSORY_BRANDS.has(brand.trim().toLowerCase())) return false;
+  if (STORAGE_IN_TITLE_RE.test(title)) return false;
+  return DEVICE_MODEL_RE.test(title);
+}
 
 /** True when the title names an accessory OF a device rather than a device. */
 export function isAccessoryForCategory(title: string, category: CategoryDecision | null): boolean {
@@ -933,10 +996,25 @@ export function enrichItem(input: EnrichmentInput): EnrichmentResult {
     categorySource = "title_rule";
   }
 
+  // A device's accessory is decided by the title, then by the store's own
+  // tree, then by an accessory brand's model-only title. A storage spec in the
+  // title keeps a device a device (an iPhone 18 Pro 256 GB in an accessories
+  // aisle is still the phone; a case never carries one). A device bundle that
+  // mentions an included case stays false: isAccessoryForCategory owns that
+  // call, and the path/brand rules never override a title with a storage spec.
+  const deviceShelf = DEVICE_CATEGORIES.has(category);
+  const storageInTitle = STORAGE_IN_TITLE_RE.test(input.title);
+  const accessory =
+    isAccessoryForCategory(input.title, category) ||
+    (deviceShelf &&
+      !storageInTitle &&
+      (sourcePathIsAccessory(input.sourceCategory, category) ||
+        isAccessoryBrandTitle(input.title, brand.brand)));
+
   return {
     category,
     categorySource,
-    accessory: isAccessoryForCategory(input.title, category),
+    accessory,
     brand: brand.brand,
     brandSource: brand.source,
     displayTitle,
