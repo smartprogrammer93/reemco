@@ -593,6 +593,23 @@ describe("buildResultsView", () => {
           categorySlug: "phones",
           offers: [offer("Blink", 399)],
         }),
+        product({
+          productId: "fold7-plain",
+          title: "Samsung Galaxy Z Fold 7 1TB 5G Phone - Black",
+          brand: "Samsung",
+          categorySlug: "phones",
+          offers: [offer("Blink", 439.9)],
+        }),
+        // "7 RAM" tokenises the model digit as a RAM quantity, so the
+        // canonical model line drops the 7; the title-derived core must still
+        // read "z fold7" and fold this row into the same 1 TB card.
+        product({
+          productId: "fold7-ram",
+          title: "Samsung Galaxy Z Fold 7 RAM 16GB 1TB Smartphone",
+          brand: "Samsung",
+          categorySlug: "phones",
+          offers: [offer("Taw9eel", 484.9)],
+        }),
         // A model suffix is identity: the FE is a different phone.
         product({
           productId: "s25",
@@ -620,6 +637,7 @@ describe("buildResultsView", () => {
     expect(countOf(/phone 3/i, "256gb")).toBe(1);
     expect(countOf(/magic v6/i, "512gb")).toBe(1);
     expect(countOf(/z flip/i, "512gb")).toBe(1);
+    expect(countOf(/z fold 7/i, "1tb")).toBe(1);
     expect(view.cards.some((card) => card.id === "s25")).toBe(true);
     expect(view.cards.some((card) => card.id === "s25-fe")).toBe(true);
   });
