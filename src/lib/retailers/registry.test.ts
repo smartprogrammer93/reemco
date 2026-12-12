@@ -22,12 +22,12 @@ const WAVE_2A = ["ace-hardware", "home-centre", "ikea-kw", "taw9eel", "ubuy-kw"]
 const WAVE_2B = ["aivi", "noon-kw", "ooredoo"];
 const WAVE_3 = ["bath-body-works", "boutiqaat", "chicbom"];
 const R3_3 = ["sephora-kw", "stc-kw", "zain-kw"];
-const PHARMACY = ["almutawa", "oscar", "yiaco-medshop"];
+const PHARMACY = ["almutawa", "boots", "oscar", "spirit", "yiaco-medshop"];
 const SLUGS = [...SHOPIFY, ...ELECTRONICS, ...STRUCTURED, ...WAVE_2A, ...WAVE_2B, ...WAVE_3, ...R3_3, ...PHARMACY].sort();
 const DISABLED = ["ubuy-kw"];
 
 describe("Kuwait retailer registry", () => {
-  it("registers the 32 Kuwait retailers", () => {
+  it("registers the 34 Kuwait retailers", () => {
     expect(Object.keys(RETAILER_SOURCES).sort()).toEqual(SLUGS);
     expect(registeredSources()).toHaveLength(SLUGS.length);
   });
@@ -110,6 +110,12 @@ describe("Kuwait retailer registry", () => {
     expect(sourceFor("almutawa")?.imageEgress).toBe("direct");
     expect(sourceFor("yiaco-medshop")?.sourceKind).toBe("platform_api");
     expect(sourceFor("yiaco-medshop")?.egress).toBeUndefined();
+    // Boots and Spirit answer the box directly; their hosts are reachable
+    // without the Kuwait egress.
+    expect(sourceFor("boots")?.sourceKind).toBe("search_api");
+    expect(sourceFor("boots")?.egress).toBeUndefined();
+    expect(sourceFor("spirit")?.sourceKind).toBe("platform_api");
+    expect(sourceFor("spirit")?.egress).toBeUndefined();
   });
 
   it("returns null for a store that is not registered", () => {

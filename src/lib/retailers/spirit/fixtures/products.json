@@ -1,0 +1,161 @@
+[
+ {
+  "id": 31774,
+  "sku": "119877",
+  "name": "Panthenol 2% Cream 50GM",
+  "brand": null,
+  "category": "Medicine & Medications",
+  "category_slug": "medicine-medications",
+  "url_key": "panthenol-2-cream-50gm-",
+  "price": "3.7000",
+  "special_price": 0,
+  "images": [
+   {
+    "id": 156164,
+    "path": "product/31774/1787138856_6a859328a186e_0.webp",
+    "url": "https://dev.spirit.com.kw/storage/product/31774/1787138856_6a859328a186e_0.webp",
+    "original_image_url": "https://dev.spirit.com.kw/cache/original/product/31774/1787138856_6a859328a186e_0.webp",
+    "small_image_url": "https://dev.spirit.com.kw/cache/small/product/31774/1787138856_6a859328a186e_0.webp",
+    "medium_image_url": "https://dev.spirit.com.kw/cache/medium/product/31774/1787138856_6a859328a186e_0.webp",
+    "large_image_url": "https://dev.spirit.com.kw/cache/large/product/31774/1787138856_6a859328a186e_0.webp"
+   }
+  ],
+  "in_stock": true,
+  "quantity": 12,
+  "updated_at": "2026-12-11T09:38:09.000000Z"
+ },
+ {
+  "id": 31334,
+  "sku": "110491",
+  "name": "Centrum MEN  30 s",
+  "brand": "CENTRUM",
+  "category": "Vitamins & Nutritional Supplements",
+  "category_slug": "vitamins-nutritional-supplements",
+  "url_key": "centrum-men-30-s",
+  "price": "3.5000",
+  "special_price": 0,
+  "images": [
+   {
+    "id": 155206,
+    "path": "product/31334/1771144659_699185d33512f_0.webp",
+    "url": "https://dev.spirit.com.kw/storage/product/31334/1771144659_699185d33512f_0.webp",
+    "original_image_url": "https://dev.spirit.com.kw/cache/original/product/31334/1771144659_699185d33512f_0.webp",
+    "small_image_url": "https://dev.spirit.com.kw/cache/small/product/31334/1771144659_699185d33512f_0.webp",
+    "medium_image_url": "https://dev.spirit.com.kw/cache/medium/product/31334/1771144659_699185d33512f_0.webp",
+    "large_image_url": "https://dev.spirit.com.kw/cache/large/product/31334/1771144659_699185d33512f_0.webp"
+   }
+  ],
+  "in_stock": true,
+  "quantity": 4,
+  "updated_at": "2026-12-11T18:10:35.000000Z"
+ },
+ {
+  "id": 31862,
+  "sku": "117627",
+  "name": "Neutrogena Hydro Boost Gel Cream Dry Skin 50ml",
+  "brand": "Neutrogena",
+  "category": "Skin Moisturizing",
+  "category_slug": "skin-moisturizing",
+  "url_key": "neutrogena-hydro-boost-gel-cream-dry-skin-50ml",
+  "price": "5.8000",
+  "special_price": 0,
+  "images": [
+   {
+    "id": 156273,
+    "path": "product/31862/1789294857_6aa67909e034d_0.webp",
+    "url": "https://dev.spirit.com.kw/storage/product/31862/1789294857_6aa67909e034d_0.webp",
+    "original_image_url": "https://dev.spirit.com.kw/cache/original/product/31862/1789294857_6aa67909e034d_0.webp",
+    "small_image_url": "https://dev.spirit.com.kw/cache/small/product/31862/1789294857_6aa67909e034d_0.webp",
+    "medium_image_url": "https://dev.spirit.com.kw/cache/medium/product/31862/1789294857_6aa67909e034d_0.webp",
+    "large_image_url": "https://dev.spirit.com.kw/cache/large/product/31862/1789294857_6aa67909e034d_0.webp"
+   },
+   {
+    "id": 156274,
+    "path": "product/31862/1789294858_6aa6790a1a77f_1.webp",
+    "url": "https://dev.spirit.com.kw/storage/product/31862/1789294858_6aa6790a1a77f_1.webp",
+    "original_image_url": "https://dev.spirit.com.kw/cache/original/product/31862/1789294858_6aa6790a1a77f_1.webp",
+    "small_image_url": "https://dev.spirit.com.kw/cache/small/product/31862/1789294858_6aa6790a1a77f_1.webp",
+    "medium_image_url": "https://dev.spirit.com.kw/cache/medium/product/31862/1789294858_6aa6790a1a77f_1.webp",
+    "large_image_url": "https://dev.spirit.com.kw/cache/large/product/31862/1789294858_6aa6790a1a77f_1.webp"
+   }
+  ],
+  "in_stock": true,
+  "quantity": 1,
+  "updated_at": "2026-12-12T08:59:13.000000Z"
+ },
+ {
+  "id": 31569,
+  "sku": "128919",
+  "name": "Mentos GUM PF STRAWBERRY 10pcs 17.5GM",
+  "brand": null,
+  "category": "Oral & Teeth Care",
+  "category_slug": "oral-teeth-care",
+  "url_key": "mentos-gum-pf-strawberry-10pcs-175gm",
+  "price": "0.3500",
+  "special_price": 0,
+  "images": [
+   {
+    "id": 155733,
+    "path": "product/31569/1779102391_6a0af2b71ba1a_0.webp",
+    "url": "https://dev.spirit.com.kw/storage/product/31569/1779102391_6a0af2b71ba1a_0.webp",
+    "original_image_url": "https://dev.spirit.com.kw/cache/original/product/31569/1779102391_6a0af2b71ba1a_0.webp",
+    "small_image_url": "https://dev.spirit.com.kw/cache/small/product/31569/1779102391_6a0af2b71ba1a_0.webp",
+    "medium_image_url": "https://dev.spirit.com.kw/cache/medium/product/31569/1779102391_6a0af2b71ba1a_0.webp",
+    "large_image_url": "https://dev.spirit.com.kw/cache/large/product/31569/1779102391_6a0af2b71ba1a_0.webp"
+   }
+  ],
+  "in_stock": true,
+  "quantity": 9,
+  "updated_at": "2026-12-12T09:24:16.000000Z"
+ },
+ {
+  "id": 31924,
+  "sku": "105482",
+  "name": "Bebina Wearable Breast Pump Comfort PLUS/ Single ZRX-0207",
+  "brand": "Bebina",
+  "category": "Baby Care",
+  "category_slug": "baby-care",
+  "url_key": "bebina-wearable-breast-pump-comfort-plus-single-zrx-0207",
+  "price": "43.7500",
+  "special_price": "39.3750",
+  "images": [
+   {
+    "id": 156508,
+    "path": "product/31924/1794132833_6af04b612eff8_0.webp",
+    "url": "https://dev.spirit.com.kw/storage/product/31924/1794132833_6af04b612eff8_0.webp",
+    "original_image_url": "https://dev.spirit.com.kw/cache/original/product/31924/1794132833_6af04b612eff8_0.webp",
+    "small_image_url": "https://dev.spirit.com.kw/cache/small/product/31924/1794132833_6af04b612eff8_0.webp",
+    "medium_image_url": "https://dev.spirit.com.kw/cache/medium/product/31924/1794132833_6af04b612eff8_0.webp",
+    "large_image_url": "https://dev.spirit.com.kw/cache/large/product/31924/1794132833_6af04b612eff8_0.webp"
+   }
+  ],
+  "in_stock": true,
+  "quantity": 1,
+  "updated_at": "2026-12-12T00:29:23.000000Z"
+ },
+ {
+  "id": 31703,
+  "sku": "222090",
+  "name": "Black Garlic Package(Pro Hair Serum 100 ml+Bioxcin Shampoo 300 ml+Free 100 mlGift)",
+  "brand": "Bioxcin",
+  "category": "Hair Care",
+  "category_slug": "hair-care",
+  "url_key": "black-garlic-packagepro-hair-serum-100-mlbioxcin-shampoo-300-mlfree-100-mlgift",
+  "price": "19.9000",
+  "special_price": 0,
+  "images": [
+   {
+    "id": 155997,
+    "path": "product/31703/1782982198_6a4626369bf1b_0.webp",
+    "url": "https://dev.spirit.com.kw/storage/product/31703/1782982198_6a4626369bf1b_0.webp",
+    "original_image_url": "https://dev.spirit.com.kw/cache/original/product/31703/1782982198_6a4626369bf1b_0.webp",
+    "small_image_url": "https://dev.spirit.com.kw/cache/small/product/31703/1782982198_6a4626369bf1b_0.webp",
+    "medium_image_url": "https://dev.spirit.com.kw/cache/medium/product/31703/1782982198_6a4626369bf1b_0.webp",
+    "large_image_url": "https://dev.spirit.com.kw/cache/large/product/31703/1782982198_6a4626369bf1b_0.webp"
+   }
+  ],
+  "in_stock": true,
+  "quantity": 5,
+  "updated_at": "2026-12-12T04:02:48.000000Z"
+ }
+]
