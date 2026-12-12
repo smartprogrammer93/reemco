@@ -30,6 +30,7 @@ import {
   sameSkuCompatible,
 } from "@/lib/ingest/canonical-product";
 import { categoryGuardAllows, deviceCategoryOf } from "@/lib/ingest/category-guard";
+import { isDimensionCode } from "@/lib/match/identity";
 import { familyKeyOf, productJobOf, variantAxesOf } from "@/lib/match/variant";
 import { matchableTitle } from "@/lib/match/normalize";
 import { isAccessoryTitle } from "@/lib/relevance";
@@ -207,6 +208,50 @@ function familyWordsBeyondBrand(title: string, line: string, code: string): stri
 }
 
 /**
+ * True when two game listings state different numbered editions of one series
+ * ("Black Ops 7" vs "Black Ops 6", "Black Ops 7" vs "Black Ops Cold War"). A
+ * game's model line ("Call of Duty") cannot tell its editions apart, and the
+ * edition is the product's identity; a shared edition token is the same game.
+ */
+function gamingEditionConflict(aTitle: string, bTitle: string): boolean {
+  if (deviceCategoryOf(aTitle) !== "gaming-console" && deviceCategoryOf(bTitle) !== "gaming-console") {
+    return false;
+  }
+  const aTokens = canonicalTokens(aTitle);
+  const bTokens = canonicalTokens(bTitle);
+  const baseOf = (token: string): string => token.replace(/\d.*$/, "");
+  const editions = (tokens: string[]): string[] =>
+    tokens.filter((token) => {
+      const digits = token.match(/\d+/)?.[0] ?? "";
+      return /^[a-z]{1,8}\d/.test(token) && digits.length <= 2;
+    });
+  const aEditions = editions(aTokens);
+  const bEditions = editions(bTokens);
+  for (const a of aEditions) {
+    for (const b of bEditions) {
+      const base = baseOf(a);
+      if (base.length >= 2 && base === baseOf(b) && a !== b) return true;
+    }
+  }
+  // One title names the series without the edition number the other states.
+  const aSet = new Set(aTokens);
+  const bSet = new Set(bTokens);
+  for (const token of aEditions) {
+    const base = baseOf(token);
+    if (base.length >= 2 && bSet.has(base) && !bSet.has(token) && !bEditions.some((b) => baseOf(b) === base)) {
+      return true;
+    }
+  }
+  for (const token of bEditions) {
+    const base = baseOf(token);
+    if (base.length >= 2 && aSet.has(base) && !aSet.has(token) && !aEditions.some((a) => baseOf(a) === base)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
  * True when the model families disagree: two stated model codes that do not
  * agree, a family modifier the other title never names, or a shared spec code
  * on one side where the other side names a family.
@@ -214,7 +259,11 @@ function familyWordsBeyondBrand(title: string, line: string, code: string): stri
 function modelFamilyConflict(aTitle: string, bTitle: string): boolean {
   const a = canonicalFields(aTitle);
   const b = canonicalFields(bTitle);
-  if (a.modelNumber !== "" && b.modelNumber !== "") {
+  // A dimension ("180x200") is a size, not a model: two furniture listings of
+  // one size are not one product, so it never stands in for a model code.
+  const aDimension = isDimensionCode(a.modelNumber);
+  const bDimension = isDimensionCode(b.modelNumber);
+  if (a.modelNumber !== "" && b.modelNumber !== "" && !aDimension && !bDimension) {
     if (!modelNumbersAgree(a.modelNumber, b.modelNumber)) return true;
     // A shared code can be a spec ("AC1200" is a speed class, not a model):
     // when one side's model line is ONLY the brand plus that code, the other
@@ -233,6 +282,7 @@ function modelFamilyConflict(aTitle: string, bTitle: string): boolean {
     const bFamily = familyKeyOf(variantAxesOf(bTitle));
     if (aFamily === "" || aFamily !== bFamily) return true;
   }
+  if (gamingEditionConflict(aTitle, bTitle)) return true;
   const aFamily = familyTokens(aTitle);
   const bFamily = familyTokens(bTitle);
   if (aFamily.length > 0 && bFamily.length > 0) return false;

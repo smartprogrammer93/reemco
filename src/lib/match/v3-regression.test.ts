@@ -17,6 +17,7 @@ import { storeRawProduct } from "@/lib/catalog/ingest";
 import { SHOPIFY_POLITENESS } from "@/lib/retailers/politeness";
 import type { RawProduct } from "@/lib/retailers/types";
 import { matchAttributes, sameSkuForCatalog, isVariantOf } from "@/lib/match/attributes";
+import { joinBlock } from "@/lib/match/join-guard";
 import { codesAgree, normalizeIdentity } from "@/lib/match/identity";
 import { MATCHER_VERSION, integrityViolations, rematchCatalog, rematchPreRebuildOffers, restampOfferAxes, splitAxisMixes } from "@/lib/match/rematch";
 import { isBundleTitle, variantAxesConflict, variantAxesOf } from "@/lib/match/variant";
@@ -809,3 +810,38 @@ describe("stored axis evidence", () => {
     expect((await splitAxisMixes(db, {})).moved).toBeGreaterThan(0);
     expect((await integrityViolations(db)).family_mix).toBe(0);
   });
+
+describe("one product line, not its same-size neighbours", () => {
+  it("refuses a numbered game edition and a bare series", () => {
+    expect(
+      joinBlock(
+        { title: "Call of Duty: Black Ops 7 For PlayStation 4 (PS4)" },
+        { title: "Call of Duty: Black Ops 6 (International Version) - playstation_5_ps5" },
+      ),
+    ).toBe("model-family");
+    expect(
+      joinBlock(
+        { title: "Call of Duty: Black Ops 7 For PlayStation 4 (PS4)" },
+        { title: "Call of Duty: Black Ops Cold War for PS4, R2 - Arabic" },
+      ),
+    ).toBe("model-family");
+  });
+
+  it("keeps two mattress models of the same size apart", async () => {
+    const comfort = await store(quadraId, raw("Comfort Sleep King Foam and Bonnell Spring Mattress - 180x200 cm"));
+    const dream = await store(blinkId, raw("Comfort Dream Spring King Mattress - 180x200 cm"));
+    const base = await store(luluId, raw("Medley King Modular Bed Base with Storage - 180x200 cm"));
+    expect(comfort.productId).not.toBe(dream.productId);
+    expect(comfort.productId).not.toBe(base.productId);
+  });
+
+  it("keeps a game edition off its sibling and the bare series, and joins its other store", async () => {
+    const ops7 = await store(blinkId, raw("Call of Duty: Black Ops 7 For PlayStation 4 (PS4)"));
+    const ops6 = await store(quadraId, raw("Call of Duty: Black Ops 6 (International Version) - playstation_5_ps5"));
+    const coldWar = await store(luluId, raw("Call of Duty: Black Ops Cold War for PS4, R2 - Arabic"));
+    const ops7OtherStore = await store(quadraId, raw("Sony Call of Duty: Black Ops 7 for PS4"));
+    expect(ops7.productId).not.toBe(ops6.productId);
+    expect(ops7.productId).not.toBe(coldWar.productId);
+    expect(ops7.productId).toBe(ops7OtherStore.productId);
+  });
+});
