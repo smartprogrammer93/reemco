@@ -49,7 +49,10 @@ async function seedProduct(
       sourceKind: "shopify_json",
       politeness: SHOPIFY_POLITENESS,
     });
-    const fetchedAt = new Date("2026-12-10T08:00:00Z");
+    // The 48 h freshness rule is read against the real clock by
+    // refreshProductStats, so a fixed seed stamp eventually crosses the
+    // boundary and drops the price. Seed one hour ago instead.
+    const fetchedAt = new Date(Date.now() - 60 * 60 * 1000);
     await test.db.query(
       `insert into offers
          (retailer_id, product_id, external_id, source_url, price_kwd, in_stock, fetched_at)
@@ -300,7 +303,7 @@ describe("best-price guard", () => {
         },
       ],
     );
-    const detail = await readProduct(catalog.db, productId, { now: new Date("2026-12-10T12:00:00Z") });
+    const detail = await readProduct(catalog.db, productId, { now: new Date() });
     expect(detail).not.toBeNull();
     expect(detail!.bestOfferId).toBe(detail!.offers.find((offer) => offer.retailer.slug === "xcite")!.id);
     expect(detail!.bestTotalKwd).toBe("15.900");
@@ -336,7 +339,7 @@ describe("best-price guard", () => {
         },
       ],
     );
-    const detail = await readProduct(catalog.db, productId, { now: new Date("2026-12-10T12:00:00Z") });
+    const detail = await readProduct(catalog.db, productId, { now: new Date() });
     expect(detail).not.toBeNull();
     expect(detail!.storeCount).toBe(2);
     expect(detail!.offers.find((offer) => offer.retailer.slug === "wibi")!.inStock).toBe(false);
