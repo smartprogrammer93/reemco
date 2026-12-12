@@ -35,6 +35,9 @@ describe("REEA-1955 — first-card media preload", () => {
     // order, so the later card's media is the paint the clock names.
     expect(results).toMatch(/lcpImageSrcs[\s\S]{0,400}\.slice\(0, 2\)/);
     expect(results).toMatch(/card\.imageSrc\s*\?\?\s*card\.fallbackSrc/);
+    // The route's loading shell owns the head, so the preload is emitted from
+    // generateMetadata via React's preload, which lands in the real head.
+    expect(results).toMatch(/preload\(src, \{ as: "image", fetchPriority: "high" \}\)/);
     // The built view rides into the body so the grid does not build it twice.
     expect(results).toMatch(/view=\{preloadView\}/);
   });
