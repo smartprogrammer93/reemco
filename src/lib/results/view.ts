@@ -715,6 +715,22 @@ function sameModelIdentity(a: string, b: string): boolean {
 }
 
 /**
+ * Same stated screen size: the inches decide, not the retailer's spelling
+ * ("8 inch" and "8.0 inch" are the same panel). Two unparseable values fall
+ * back to exact text so an odd unit never merges two real sizes.
+ */
+function sameScreenSize(a: string, b: string): boolean {
+  const inches = (value: string): number | null => {
+    const match = /(\d+(?:\.\d+)?)/.exec(value);
+    return match ? Number(match[1]) : null;
+  };
+  const left = inches(a);
+  const right = inches(b);
+  if (left !== null && right !== null) return left === right;
+  return a === b;
+}
+
+/**
  * One card per model + storage, with the colours of that storage folded into
  * the card's colour chip (the picker lives on the product page). Rows may join
  * only when every sellable axis except colour agrees — the same
@@ -757,7 +773,12 @@ function canJoinCatalogFamily(state: CatalogFamilyState, next: CatalogFamilyMemb
   // memory is a real config, so two stated different RAMs stay separate.
   const phone = group.category === "phones" || next.category === "phones";
   if (!phone && next.ram !== "" && group.ram !== "" && next.ram !== group.ram) return false;
-  if (next.screen !== "" && group.screen !== "" && next.screen !== group.screen) return false;
+  // A screen size is a real axis (13" and 15" MacBooks are different cards),
+  // but retailers spell one panel "8" and another "8.0"; compare the inches,
+  // not the spelling.
+  if (next.screen !== "" && group.screen !== "" && !sameScreenSize(group.screen, next.screen)) {
+    return false;
+  }
   return true;
 }
 

@@ -610,6 +610,24 @@ describe("buildResultsView", () => {
           categorySlug: "phones",
           offers: [offer("Taw9eel", 484.9)],
         }),
+        // The same 512 GB panel is spelled "8 inch" and "8.0 inch"; the screen
+        // guard compares the inches, so these are one card (colour chips).
+        product({
+          productId: "fold7-w26",
+          title: 'Samsung Z Fold 7, 5G, 512 GB, 16 GB, 8", W26 Chinese Version',
+          brand: "Samsung",
+          categorySlug: "phones",
+          familyKey: "samsung|z fold7",
+          offers: [offer("Xcite", 950)],
+        }),
+        product({
+          productId: "fold7-blue",
+          title: 'Samsung Galaxy Z Fold 7 - 512GB / Blue Shadow / 12GB RAM / 5G / 8.0" QXGA+',
+          brand: "Samsung",
+          categorySlug: "phones",
+          familyKey: "samsung|fold7 galaxy z",
+          offers: [offer("Blink", 359.9)],
+        }),
         // A model suffix is identity: the FE is a different phone.
         product({
           productId: "s25",
@@ -638,6 +656,7 @@ describe("buildResultsView", () => {
     expect(countOf(/magic v6/i, "512gb")).toBe(1);
     expect(countOf(/z flip/i, "512gb")).toBe(1);
     expect(countOf(/z fold 7/i, "1tb")).toBe(1);
+    expect(countOf(/z fold 7/i, "512gb")).toBe(1);
     expect(view.cards.some((card) => card.id === "s25")).toBe(true);
     expect(view.cards.some((card) => card.id === "s25-fe")).toBe(true);
   });
