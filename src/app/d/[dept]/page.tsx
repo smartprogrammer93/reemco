@@ -101,22 +101,24 @@ export default async function DepartmentPage({ params }: { params: DepartmentPar
     : null;
   if (!read) notFound();
   const count = (n: number) => String(n);
-  // The first deal card is this page's LCP element at 375 px. Its media is
-  // discovered only when the body parses, so the request waited behind the
-  // render-blocking sheet; hoisting one preload into the head starts it
-  // alongside the sheet. The card renders its stored photo, or the category
-  // illustration when the catalog has no photo — preload whichever it paints.
+  // The largest card in the first viewport is this page's LCP element: the
+  // "Popular" row's square 40vw card is taller than the deals row's 4:3 card,
+  // so that is the media the paint clock names. Its request was discovered
+  // only when the body parsed, behind the render-blocking sheet; hoisting one
+  // preload into the head starts it alongside the sheet. The card renders its
+  // stored photo, or the category illustration when the catalog has no photo —
+  // preload whichever it paints. A department with no popular row falls back
+  // to its first deal.
+  const firstTrending = read.trending[0];
   const firstDeal = read.deals[0];
-  const firstDealTitle = firstDeal
-    ? displayCardTitle(
-        locale === "ar"
-          ? firstDeal.product.titleAr?.trim() || firstDeal.product.titleEn
-          : firstDeal.product.titleEn,
-      )
-    : "";
-  const lcpImageSrc = firstDeal
-    ? proxiedImageSrc(firstDeal.imageUrl) ?? categoryArtOf(firstDealTitle)
-    : undefined;
+  const mediaOf = (imageUrl: string | null, titleAr: string | null | undefined, titleEn: string) =>
+    proxiedImageSrc(imageUrl) ??
+    categoryArtOf(displayCardTitle(locale === "ar" ? titleAr?.trim() || titleEn : titleEn));
+  const lcpImageSrc = firstTrending
+    ? mediaOf(firstTrending.imageUrl, firstTrending.titleAr, firstTrending.titleEn)
+    : firstDeal
+      ? mediaOf(firstDeal.imageUrl, firstDeal.product.titleAr, firstDeal.product.titleEn)
+      : undefined;
 
   return (
     <div className="mx-auto w-full max-w-[1200px] px-4 py-6 md:px-8">
@@ -190,7 +192,7 @@ export default async function DepartmentPage({ params }: { params: DepartmentPar
             {departmentText(copy.trending, { name })}
           </h2>
           <SwipeRow label={departmentText(copy.trending, { name })}>
-            {read.trending.map((product) => {
+            {read.trending.map((product, index) => {
               const title = displayCardTitle(
                 locale === "ar"
                   ? product.titleAr?.trim() || product.titleEn
@@ -199,6 +201,7 @@ export default async function DepartmentPage({ params }: { params: DepartmentPar
               return (
                 <SwipeRowItem key={product.id}>
                   <ProductCard
+                    priority={index === 0}
                     locale={locale}
                     productId={product.id}
                     href={localeHref(locale, `/product/${encodeURIComponent(product.slug)}`)}
