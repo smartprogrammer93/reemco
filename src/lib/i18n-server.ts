@@ -50,10 +50,24 @@ async function readRequestQueryText(headersList: Headers): Promise<string | unde
 }
 
 /**
- * Server-side read behind the layout and pages: the request's cookie wins,
- * then the coarse Accept-Language header, then (REEA-448 G2) an Arabic-script
- * query text — the caller's explicit text when passed, otherwise the segment
- * query forwarded by the request itself (REEA-447 R2: html lang/dir follow the
+ * The segment query text this request carries (proxy `x-query-text` on a cold
+ * GET, or Next's `next-url` on a navigation), or undefined. The results loading
+ * shell uses it to preload the query's category illustration — the media a
+ * photo-less first card paints, and the largest paint the LCP clock names.
+ */
+export async function requestQueryText(): Promise<string | undefined> {
+  try {
+    return await readRequestQueryText(await headers());
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * REEA-279 / REEA-447 R2 — server-side read behind the layout and pages: the
+ * request's cookie wins, then the coarse Accept-Language header, then an
+ * Arabic-script query text — the caller's explicit text when passed, otherwise
+ * the segment query forwarded by the request itself (html lang/dir follow the
  * query script, so "كيفيات" ships lang="ar" dir="rtl" even with no cookie and
  * no Accept-Language header), then "en". Home has no query to forward.
  */
