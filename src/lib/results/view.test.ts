@@ -361,22 +361,29 @@ describe("buildResultsView", () => {
       catalog: true,
       products: [
         product({
-          productId: "air-13-midnight",
-          title: "Apple MacBook Air M4 13 inch 256GB Midnight",
+          productId: "air-13-16-midnight",
+          title: "Apple MacBook Air M4 13 inch 256GB 16GB RAM Midnight",
           brand: "Apple",
           categorySlug: "laptops",
           offers: [offer("Xcite", 399)],
         }),
         product({
-          productId: "air-13-silver",
-          title: "Apple MacBook Air M4 13 inch 256GB Silver",
+          productId: "air-13-16-silver",
+          title: "Apple MacBook Air M4 13 inch 256GB 16GB RAM Silver",
           brand: "Apple",
           categorySlug: "laptops",
           offers: [offer("Xcite", 419)],
         }),
         product({
+          productId: "air-13-32-midnight",
+          title: "Apple MacBook Air M4 13 inch 256GB 32GB RAM Midnight",
+          brand: "Apple",
+          categorySlug: "laptops",
+          offers: [offer("Xcite", 499)],
+        }),
+        product({
           productId: "air-15-space",
-          title: "Apple MacBook Air M4 15 inch 256GB Space Grey",
+          title: "Apple MacBook Air M4 15 inch 256GB 16GB RAM Space Grey",
           brand: "Apple",
           categorySlug: "laptops",
           offers: [offer("Xcite", 449)],
@@ -384,9 +391,14 @@ describe("buildResultsView", () => {
       ],
     };
     const view = buildResultsView(catalog, { ...params, query: "macbook air m4" }, "en", NOW);
-    // The 13-inch colours are one card; the 15-inch screen size is its own.
-    expect(view.cards.map((card) => card.id).sort()).toEqual(["air-13-midnight", "air-15-space"]);
-    const air13 = view.cards.find((card) => card.id === "air-13-midnight");
+    // The 13-inch 16 GB colours are one card; 32 GB RAM and the 15-inch screen
+    // size are each their own card.
+    expect(view.cards.map((card) => card.id).sort()).toEqual([
+      "air-13-16-midnight",
+      "air-13-32-midnight",
+      "air-15-space",
+    ]);
+    const air13 = view.cards.find((card) => card.id === "air-13-16-midnight");
     expect(air13?.variantLabel).toBe("2 colours");
     expect(air13?.screen).toBe("13 inch");
   });
@@ -430,6 +442,17 @@ describe("buildResultsView", () => {
           brand: "Samsung",
           categorySlug: "phones",
           offers: [offer("Xcite", 150)],
+        }),
+        product({
+          // A phone is one card per model + storage: the 8 GB and 12 GB RAM
+          // listings of the same 256 GB A56 are one shopper product.
+          productId: "a56-256-12gb",
+          title:
+            "Samsung Galaxy A56 5G Dual SIM Awesome Pink 12 GB RAM 256 GB - International Version",
+          brand: "Samsung",
+          categorySlug: "phones",
+          familyKey: "samsung|galaxy a56 dual awesome",
+          offers: [offer("Blink", 155)],
         }),
         product({
           productId: "s26",
@@ -482,6 +505,10 @@ describe("buildResultsView", () => {
     expect(
       view.cards.filter((card) => /galaxy a56/i.test(card.title) && storageOf(card) === "256gb"),
     ).toHaveLength(1);
+    const a56_256 = view.cards.filter(
+      (card) => /galaxy a56/i.test(card.title) && storageOf(card) === "256gb",
+    );
+    expect(a56_256[0]?.price).toBe(150);
     // A model suffix is identity: S26 and S26 Ultra stay separate.
     expect(view.cards.some((card) => card.id === "s26")).toBe(true);
     expect(view.cards.some((card) => card.id === "s26-ultra")).toBe(true);
