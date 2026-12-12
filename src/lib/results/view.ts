@@ -633,7 +633,14 @@ function modelCoreOf(signature: string, stripSku: boolean): string {
  * suffixes after it, and stops at the first colour/region/spec/SKU token.
  */
 function titleModelCoreOf(title: string): string {
-  const tokens = canonicalTokens(title);
+  // "Samsung Galaxy Z Fold 7 RAM 16 GB …" tokenises the model digit with the
+  // RAM word ("7gbram"), so the canonical model line drops the 7 as a RAM
+  // restatement and reads "galaxy z fold". Left alone the title-derived core
+  // becomes "z fold 7gbram" and splits the 1 TB card from its "fold7" sibling.
+  // Strip the RAM qualifier so the digit joins the model word ("fold7").
+  const tokens = canonicalTokens(title).map((token) =>
+    /^\d+gbram$/i.test(token) ? token.replace(/gbram$/i, "") : token,
+  );
   let start = 0;
   while (start < tokens.length && (isKnownBrand(tokens[start]) || SUB_BRAND.has(tokens[start]))) {
     start += 1;
