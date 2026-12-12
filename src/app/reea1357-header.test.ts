@@ -36,6 +36,15 @@ describe("chrome v2 header geometry", () => {
     expect(chrome).toMatch(/@media \(max-width: 1023px\) \{[\s\S]*?\.sc-menu-btn \{\s*display: grid;/);
   });
 
+  it("tightens the tablet-landscape row so the EN search placeholder is not clipped", () => {
+    expect(chrome).toMatch(
+      /@media \(min-width: 1024px\) and \(max-width: 1099px\) \{[\s\S]*?\.sc-header-inner \{\s*gap: 22px;/,
+    );
+    expect(chrome).toMatch(
+      /@media \(min-width: 1024px\) and \(max-width: 1099px\) \{[\s\S]*?\.sc-nav \{\s*gap: 18px;\s*margin-inline-start: 20px;/,
+    );
+  });
+
   it("keeps the header search out of Home and on every other page", () => {
     expect(layout).toContain("SiteHeader");
     expect(layout).not.toContain("HeaderSearch");
