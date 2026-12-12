@@ -22,6 +22,7 @@ import {
   CLOTHING_CONTEXT,
   FASHION_BLOCKERS,
   SMART_HOME_CAMERA_RE,
+  SMART_HOME_DOORBELL_RE,
   SMART_HOME_LOCK_EXCLUDE,
   SMART_HOME_LOCK_RE,
   SMART_WATCH_RE,
@@ -146,7 +147,14 @@ const TITLE_RULES: readonly TitleRule[] = [
     exclude: /\b(camera lens(es)?|lens protectors?|camera bags?|camera design|camera straps?|contact lens(es)?|monthly|daily|colou?red|toric|cosmetic lens(es)?)\b/i,
   },
   {
-    // Smart-home cameras and doorbells are electronics, not Fashion.
+    // A doorbell is an entry device, not a camera: the judged corpus puts a
+    // video doorbell with the electronics accessories.
+    slug: "electronics-accessories",
+    pattern: SMART_HOME_DOORBELL_RE,
+    exclude: /\b(doorbell chimes?)\b/i,
+  },
+  {
+    // Security cameras and CCTV are cameras, not Fashion or Home.
     slug: "cameras",
     pattern: SMART_HOME_CAMERA_RE,
     exclude: /\b(doorbell chimes?)\b/i,

@@ -199,8 +199,18 @@ describe("source path extraction", () => {
       ["Ezviz DL05 Fingerprint Door Lock– Metallic Grey", "xcite", "smart-locks-entry-devices", "electronics-accessories"],
       ["Philips Easy Key DDL801 Smart Door Lock", "xcite", "smart-locks-entry-devices", "electronics-accessories"],
       ["Eufy 3-in-1 Security Video Smart Lock, Fingerprint & Wi-Fi, 2K HD", null, null, "electronics-accessories"],
-      ["Ring Video Doorbell Pro 2", null, null, "cameras"],
-      ["Eufy Security Wireless 1080p Video Doorbell", "xcite", "phones-accessories", "cameras"],
+      // The beauty stores' "home security"/"smart lock" aisles are buckets.
+      ["Smart Lever Lock C33 - Black", "boutiqaat", "home-security", "electronics-accessories"],
+      ["Eufy Smart Lock FingerPrint & Wi-Fi, T8520111 -Black", "chicbom", "smart-lock", "electronics-accessories"],
+      // The camera aisle decides cameras; a doorbell in "home security" is an
+      // entry device.
+      ["Video Doorbell C30 - Black", "boutiqaat", "security-cameras", "cameras"],
+      ["Video Doorbell SE - White", "boutiqaat", "home-security", "electronics-accessories"],
+      ["Ring Video Doorbell Pro 2", null, null, "electronics-accessories"],
+      ["Eufy Security Wireless 1080p Video Doorbell", "xcite", "phones-accessories", "electronics-accessories"],
+      // A security camera stays a camera.
+      ["TP-Link Tapo C610 Security Camera", null, null, "cameras"],
+      ["Security P1 Pro Indoor Camera 3K - Moon White", "boutiqaat", "security-cameras", "cameras"],
     ];
     for (const [title, retailer, path, expected] of cases) {
       const result = enrich({ title, retailerSlug: retailer, retailerName: retailer, sourceCategory: path, brandField: null, gtin: null });

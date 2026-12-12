@@ -50,9 +50,13 @@ export const SMART_HOME_LOCK_RE =
 export const SMART_HOME_LOCK_EXCLUDE =
   /\b(padlocks?|bike locks?|cable locks?|wheel locks?|steering locks?|lock nuts?|lock washers?|lock cylinders?|door lock cylinders?|lock boxes?|safes?|bags?|handbags?|purses?|sling bags?|backpacks?|luggage|suitcases?|briefcases?)\b/i;
 
-/** Doorbells and security cameras are cameras, not Fashion or Home. */
+/** A doorbell is an entry device, like a smart lock: Electronics › accessories. */
+export const SMART_HOME_DOORBELL_RE =
+  /\b(video doorbells?|doorbell cameras?|smart doorbells?|doorbells?)\b/i;
+
+/** Security cameras and CCTV are cameras, not Fashion or Home. */
 export const SMART_HOME_CAMERA_RE =
-  /\b(security cameras?|video doorbells?|doorbell cameras?|smart doorbells?|surveillance cameras?|doorbells?|cctv)\b/i;
+  /\b(security cameras?|surveillance cameras?|cctv)\b/i;
 
 /** Straps, bands and rings that are not watches. */
 export const WATCH_ACCESSORY_RE =
@@ -160,6 +164,13 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
     slug: "watches-jewellery",
     pattern: /\b(watch(?:es)?|wrist ?watch(?:es)?|wristwatch|ساعة)\b/i,
     exclude: new RegExp(`(?:${SMART_WATCH_RE.source})|(?:${WATCH_ACCESSORY_RE.source})`, "i"),
+  },
+  {
+    // A doorbell is an entry device, not a camera; the judged corpus groups a
+    // video doorbell with the electronics accessories. Before "cameras".
+    slug: "electronics-accessories",
+    pattern: SMART_HOME_DOORBELL_RE,
+    exclude: /\b(doorbell chimes?)\b/i,
   },
   {
     slug: "cameras",

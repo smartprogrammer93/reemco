@@ -841,6 +841,12 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "rice cooker": "kitchen-appliances",
   },
   boutiqaat: {
+    // A security aisle is not a beauty leaf. "home security" mixes locks,
+    // doorbells and cameras, so the title decides; the camera aisle itself is
+    // a camera leaf.
+    "home security": "broad",
+    "smart lock": "broad",
+    "security cameras": "cameras",
     "cardigans sweaters": "fashion-women",
     "costumes dress up": "toys-games",
     "skirts": "fashion-women",
@@ -1036,6 +1042,7 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   chicbom: {
     "iphone 16 pro case": "phones",
     "usb cable": "electronics-accessories",
+    "smart lock": "broad",
     "blenders": "kitchen-appliances",
     "security camera": "cameras",
     flasks: "kitchen-dining",
