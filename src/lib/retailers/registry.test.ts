@@ -22,11 +22,12 @@ const WAVE_2A = ["ace-hardware", "home-centre", "ikea-kw", "taw9eel", "ubuy-kw"]
 const WAVE_2B = ["aivi", "noon-kw", "ooredoo"];
 const WAVE_3 = ["bath-body-works", "boutiqaat", "chicbom"];
 const R3_3 = ["sephora-kw", "stc-kw", "zain-kw"];
-const SLUGS = [...SHOPIFY, ...ELECTRONICS, ...STRUCTURED, ...WAVE_2A, ...WAVE_2B, ...WAVE_3, ...R3_3].sort();
+const PHARMACY = ["almutawa", "oscar", "yiaco-medshop"];
+const SLUGS = [...SHOPIFY, ...ELECTRONICS, ...STRUCTURED, ...WAVE_2A, ...WAVE_2B, ...WAVE_3, ...R3_3, ...PHARMACY].sort();
 const DISABLED = ["ubuy-kw"];
 
 describe("Kuwait retailer registry", () => {
-  it("registers the 29 Kuwait retailers", () => {
+  it("registers the 32 Kuwait retailers", () => {
     expect(Object.keys(RETAILER_SOURCES).sort()).toEqual(SLUGS);
     expect(registeredSources()).toHaveLength(SLUGS.length);
   });
@@ -98,6 +99,17 @@ describe("Kuwait retailer registry", () => {
     expect(sourceFor("noon-kw")?.sourceKind).toBe("headless");
     expect(sourceFor("aivi")?.sourceKind).toBe("search_api");
     expect(sourceFor("ooredoo")?.sourceKind).toBe("sitemap");
+  });
+
+  it("declares the pharmacy sources with the expected source kinds and egress", () => {
+    expect(sourceFor("oscar")?.sourceKind).toBe("shopify_json");
+    expect(sourceFor("oscar")?.egress).toBeUndefined();
+    expect(sourceFor("almutawa")?.sourceKind).toBe("sitemap");
+    // The storefront's edge answers the box's address with "Human Verification".
+    expect(sourceFor("almutawa")?.egress).toBe("kw");
+    expect(sourceFor("almutawa")?.imageEgress).toBe("direct");
+    expect(sourceFor("yiaco-medshop")?.sourceKind).toBe("platform_api");
+    expect(sourceFor("yiaco-medshop")?.egress).toBeUndefined();
   });
 
   it("returns null for a store that is not registered", () => {

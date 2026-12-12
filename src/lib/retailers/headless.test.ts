@@ -140,6 +140,7 @@ describe("Kuwait egress opt-in", () => {
       .sort();
     expect(optedIn).toEqual([
       "ace-hardware",
+      "almutawa",
       "boutiqaat",
       "home-centre",
       "next-store",
