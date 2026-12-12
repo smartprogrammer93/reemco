@@ -20,7 +20,7 @@
  * `Date.now()` inside the view: the caller passes the one server clock read
  * (`nowMs`) so SSR and hydration can never disagree.
  */
-import { canonicalFields } from "@/lib/ingest/canonical-product";
+import { canonicalFields, isColourToken } from "@/lib/ingest/canonical-product";
 import { displayCardTitle } from "@/lib/display-title";
 import { disambiguateCardTitles } from "@/lib/results/card-variant";
 import { effectiveKwdOfOffer } from "@/lib/price-composition";
@@ -532,6 +532,61 @@ type CatalogFamilyState = {
 };
 
 /**
+ * Listing words that are not part of a model's identity: SIM/network words,
+ * region words, chipset/generation codes, colour modifiers and spec units.
+ * They are stripped from the END of a model signature before two rows are
+ * compared, so "galaxy a56 dual awesome" and "galaxy a56 dual dark" are one
+ * 128 GB A56, while "iphone17 pro" and "iphone17 pro max" stay two models
+ * ("max" is not a descriptor).
+ */
+const MODEL_DESCRIPTOR = new Set([
+  "dual", "sim", "esim", "nano", "physical", "5g", "4g", "lte", "cellular",
+  "wifi", "bluetooth", "mediatek", "snapdragon", "dimensity", "exynos", "kirin",
+  "tensor", "bionic", "gen5", "gen4", "gen3", "dynamic", "cream", "dark",
+  "awesome", "light", "super", "amoled", "oled", "lcd", "retina",
+  "international", "middle", "east", "global", "version", "edition",
+  "new", "original", "sealed", "us", "usa", "american", "japanese", "japan",
+  "hk", "vr", "chip", "mah", "ram", "rom", "gb", "tb", "ml", "hz",
+  "with", "and", "the", "for", "smart", "inch", "inches",
+]);
+
+function descriptorToken(token: string): boolean {
+  if (/^\d+(?:\.\d+)?$/.test(token)) return true;
+  if (MODEL_DESCRIPTOR.has(token)) return true;
+  if (isColourToken(token)) return true;
+  // Chipset / generation codes ("mt6993", "sd8gen3", "kirin9000").
+  return /^(?:mt|sd|sm|kirin|exynos|dimensity|tensor)\d/i.test(token);
+}
+
+/** The model identity with trailing listing descriptors removed. */
+function modelCoreOf(signature: string): string {
+  const tokens = signature.split(" ").filter(Boolean);
+  while (tokens.length > 0 && descriptorToken(tokens[tokens.length - 1])) tokens.pop();
+  return tokens.join(" ");
+}
+
+function numericSuffixOf(shorter: string, longer: string): boolean {
+  return longer.startsWith(shorter) && /^\d+$/.test(longer.slice(shorter.length));
+}
+
+/**
+ * Same model identity across listings: the two signatures' cores must agree
+ * token by token. A token may be the numeric-suffixed form of the other
+ * ("fold" / "fold7"), the one place the matcher drops a model digit.
+ */
+function sameModelIdentity(a: string, b: string): boolean {
+  const at = modelCoreOf(a).split(" ").filter(Boolean);
+  const bt = modelCoreOf(b).split(" ").filter(Boolean);
+  if (at.length === 0 || bt.length === 0 || at.length !== bt.length) return false;
+  for (let i = 0; i < at.length; i += 1) {
+    if (at[i] === bt[i]) continue;
+    if (numericSuffixOf(at[i], bt[i]) || numericSuffixOf(bt[i], at[i])) continue;
+    return false;
+  }
+  return true;
+}
+
+/**
  * One card per model + storage, with the colours of that storage folded into
  * the card's colour chip (the picker lives on the product page). Rows may join
  * only when every sellable axis except colour agrees — the same
@@ -545,7 +600,11 @@ function canJoinCatalogFamily(state: CatalogFamilyState, next: CatalogFamilyMemb
   // The model signature is the identity. The matcher's stored `family_key` is
   // only a hint: it spells one model several ways ("iphone17 pro max" /
   // "iphone17 max pro"), so requiring it to match split the same 2 TB card.
-  if (next.modelSignature === "" || group.modelSignature !== next.modelSignature) return false;
+  // Listing noise the matcher kept in the model line ("dual", "5G",
+  // "mediatek mt6993", colour modifiers) is not a different model.
+  if (next.modelSignature === "" || !sameModelIdentity(group.modelSignature, next.modelSignature)) {
+    return false;
+  }
   if (next.platform !== group.platform) return false;
   if (next.brand !== "" && group.brand !== "" && next.brand !== group.brand) return false;
   if (next.accessory !== group.accessory) return false;
