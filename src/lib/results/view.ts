@@ -625,7 +625,11 @@ function canJoinCatalogFamily(state: CatalogFamilyState, next: CatalogFamilyMemb
     return false;
   }
   if (next.size !== "" && group.size !== "" && next.size !== group.size) return false;
-  if (next.ram !== "" && group.ram !== "" && next.ram !== group.ram) return false;
+  // A phone is one card per model + storage: 8 GB and 12 GB RAM listings of
+  // the same 256 GB A56 are one shopper product. On a laptop or tablet the
+  // memory is a real config, so two stated different RAMs stay separate.
+  const phone = group.category === "phones" || next.category === "phones";
+  if (!phone && next.ram !== "" && group.ram !== "" && next.ram !== group.ram) return false;
   if (next.screen !== "" && group.screen !== "" && next.screen !== group.screen) return false;
   return true;
 }
