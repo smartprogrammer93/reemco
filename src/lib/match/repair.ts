@@ -11,7 +11,7 @@
  * What counts as a wrong merge here:
  *  - two stated values of one variant axis (capacity, storage, model, screen,
  *    pack, bundle, job, counted features, vendor, stage, connectivity,
- *    edition, shade, family, form, network, OS, CPU, denomination, set);
+ *    edition, shade, family, form, network, OS, CPU, denomination, set, transmitter count);
  *  - a stated pack on some offers and none on others when the price ratio is
  *    off (> 1.6x): a 6-pack at 5.7x the single can is not one product;
  *  - a stated connector or generation on some offers and none on others: the
@@ -34,7 +34,7 @@ const REPAIR_STATE_ID = "axis-repair";
  *  offers. Deliberately independent of MATCHER_VERSION: a rules fix re-stamps
  *  the offer evidence and re-splits the rows, but the catalog itself is
  *  already resolved and must not be rebuilt for it. */
-export const REPAIR_RULES_VERSION = 2;
+export const REPAIR_RULES_VERSION = 3;
 const ZERO_UUID = "00000000-0000-0000-0000-000000000000";
 /** Products per batch: small enough to finish inside a deploy's patience. */
 const BATCH = 500;
@@ -98,6 +98,7 @@ export function axisTuple(axes: Record<string, unknown>): string {
     "capacity", "storage", "model", "screen", "pack", "bundle", "job", "count",
     "vendor", "stage", "connectivity", "edition", "shade", "family", "form",
     "connector", "network", "os", "cpu", "generation", "set", "denomination",
+    "transmitters",
   ]
     .map((key) => String(axes[key] ?? ""))
     .join("|");
@@ -176,6 +177,7 @@ const FLAGGED_SQL = `
       or count(distinct nullif(o.axes->>'os', '')) > 1
       or count(distinct nullif(o.axes->>'cpu', '')) > 1
       or count(distinct nullif(o.axes->>'denomination', '')) > 1
+      or count(distinct nullif(o.axes->>'transmitters', '')) > 1
       or count(distinct (o.axes->>'set')) > 1
       or (count(*) filter (where nullif(o.axes->>'pack', '') is not null) > 0
           and count(*) filter (where nullif(o.axes->>'pack', '') is null) > 0

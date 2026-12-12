@@ -121,6 +121,7 @@ interface IntegrityCounts {
   generation_mix: number;
   set_mix: number;
   denomination_mix: number;
+  transmitters_mix: number;
   /** Products holding a stated pack and a plain single whose prices are off. */
   pack_one_sided: number;
   /** Products holding a stated connector and offers that state none. */
@@ -215,7 +216,7 @@ async function counts(db: CatalogDb): Promise<CatalogCounts> {
 const AXIS_KEYS = [
   "capacity", "storage", "model", "screen", "pack", "size", "bundle", "job", "count",
   "vendor", "stage", "connectivity", "edition", "shade", "family", "form",
-  "connector", "network", "os", "cpu", "generation", "set", "denomination",
+  "connector", "network", "os", "cpu", "generation", "set", "denomination", "transmitters",
 ] as const;
 
 /** The SQL the acceptance reads: one product must not hold two capacities,
@@ -507,7 +508,7 @@ const RESTAMP_STATE_ID = "axis-restamp";
 /** Bump when the axis parser changes in a way that must reach stored offers.
  *  It is deliberately independent of MATCHER_VERSION: a parser fix re-stamps
  *  the evidence without forcing a whole catalog re-resolution. */
-const AXIS_PARSER_VERSION = 13;
+const AXIS_PARSER_VERSION = 14;
 
 /**
  * Re-stamp the stored axis evidence from each offer's own raw payload.

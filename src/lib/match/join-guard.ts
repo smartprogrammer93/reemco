@@ -271,6 +271,12 @@ export function joinBlock(a: JoinSide, b: JoinSide): JoinBlock | null {
   const aJob = productJobOf(aTitle);
   const bJob = productJobOf(bTitle);
   if (aJob !== "" && bJob !== "" && aJob !== bJob) return "product-type";
+  // REEA-1944 — a wireless-mic kit's transmitter count is a hard form axis:
+  // the 1 TX + 1 RX kit is not the 2 TX + 1 RX + charging case kit, even
+  // though both print one model name and the same accessory job.
+  const aTx = variantAxesOf(aTitle).transmitters;
+  const bTx = variantAxesOf(bTitle).transmitters;
+  if (aTx !== "" && bTx !== "" && aTx !== bTx) return "product-type";
 
   // A device title that merely contains a food word ("Rice Cooker") is not a
   // consumable; only a title with no device class is read as grocery/pharmacy.

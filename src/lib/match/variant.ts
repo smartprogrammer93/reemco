@@ -25,6 +25,12 @@
  * of six against a plain single, or USB-C against an unstated connector, is a
  * conflict, because a wrong merge costs the shopper a wrong price.
  *
+ * REEA-1944 adds the transmitter count of a wireless-mic kit: one model name
+ * (the DJI Mic Mini 2) is sold as a 1 TX + 1 RX kit and as a 2 TX + 1 RX +
+ * charging case kit, and the canonical model line folds both to the same
+ * words, so the count is read from the title like a console's medium. A stated
+ * 1 never joins a stated 2; an unstated count is unknown.
+ *
  * Everything here is read from the fetched titles (and the source's own brand
  * field); nothing is catalog data. `variantAxesConflict` can only REFUSE a
  * join, never create one.
@@ -79,6 +85,10 @@ export interface VariantAxes {
   set: boolean;
   /** The currency denomination the title states ("50sar"), or "". */
   denomination: string;
+  /** The transmitter count a wireless-mic kit states ("1", "2"), or "". A
+   *  1 TX + 1 RX kit is not the 2 TX + 1 RX kit, even when both print one
+   *  model name (the DJI Mic Mini 2). */
+  transmitters: string;
   /** The first letters+digits model code the title prints ("go4", "a17"),
    *  used as the family head when the model line is descriptive only. */
   series: string;
@@ -409,6 +419,27 @@ function denominationOf(title: string): string {
   return "";
 }
 
+/** REEA-1944 — the transmitter count a wireless-mic kit states. Retailers sell
+ *  one model name (the DJI Mic Mini 2) as a 1 TX + 1 RX kit and as a 2 TX + 1
+ *  RX + charging case kit, and the canonical model line folds both to the same
+ *  words ("tx1"), so the count is a hard form axis read from the title: like a
+ *  console's Disc/Digital medium, a stated 1 and a stated 2 never share a
+ *  card. A title that states no count is unknown, not a third kit.
+ *
+ *  The "TX" abbreviation is only printed by kit listings, but a spelled-out
+ *  count must be a kit item: in "DJI Mic Mini 2 Transmitter" the 2 is the
+ *  model generation, so the word form is read only when a receiver (a figure)
+ *  follows it ("2 Transmitters, 1 Mobile Receiver"). */
+const TRANSMITTERS_RE =
+  /\b(\d{1,2})\s*(?:x\s*)?(?:tx\b|transmitters?\b(?=\s*(?:[,+&]|and|with)?\s*\d))/i;
+
+export function transmittersOf(title: string): string {
+  const match = TRANSMITTERS_RE.exec(matchableTitle(title));
+  if (!match) return "";
+  const count = Number(match[1]);
+  return Number.isFinite(count) && count > 0 ? String(count) : "";
+}
+
 /** True when the model line names something beyond the brand and the colour:
  *  "White" is a colourway name, not a model. Two such titles are not enough
  *  evidence to share a card. */
@@ -418,7 +449,8 @@ export function hasModelEvidence(axes: VariantAxes): boolean {
     axes.platform !== "" ||
     axes.storage !== "" ||
     axes.capacity !== "" ||
-    axes.screenSize !== ""
+    axes.screenSize !== "" ||
+    axes.transmitters !== ""
   ) {
     return true;
   }
@@ -655,6 +687,7 @@ export function variantAxesOf(title: string, sourceBrand?: string): VariantAxes 
     generation: generationOf(folded),
     set: setOf(folded),
     denomination: denominationOf(folded),
+    transmitters: transmittersOf(folded),
     series: seriesOf(folded),
   };
 }
@@ -744,6 +777,7 @@ export function variantKeyOf(axes: VariantAxes): string {
     axes.generation,
     axes.set ? "set" : "",
     axes.denomination,
+    axes.transmitters,
     axes.bundle ? "bundle" : "",
     axes.colour,
   ]
@@ -797,6 +831,10 @@ export function variantAxesConflict(a: VariantAxes, b: VariantAxes): boolean {
   if (bothStatedDiffer(a.size, b.size)) return true;
   if (bothStatedDiffer(a.form, b.form)) return true;
   if (bothStatedDiffer(a.denomination, b.denomination)) return true;
+  // REEA-1944 — the transmitter count is a hard form axis: a stated 1 TX kit
+  // never joins a stated 2 TX kit, even under one model name. An unstated
+  // count is unknown and stays compatible.
+  if (bothStatedDiffer(a.transmitters, b.transmitters)) return true;
   // REEA-1884 — a phone case is not a camera lens protector, "3 compartments"
   // is not "2 compartments", and a Torrii accessory is not an Araree one.
   if (bothStatedDiffer(a.job, b.job)) return true;
@@ -845,6 +883,7 @@ export function axesEvidence(axes: VariantAxes): Record<string, string | boolean
     generation: axes.generation,
     set: axes.set,
     denomination: axes.denomination,
+    transmitters: axes.transmitters,
     // The family the offer's own title names. A card that absorbed another
     // family (a bed frame on a mattress row) is visible to the repair lane.
     family: [axes.modelLine, axes.platform].filter((value) => value !== "").join("|"),

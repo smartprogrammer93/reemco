@@ -41,6 +41,22 @@ including through a shared chassis MPN (both the PS5 Slim Disc and the Digital
 25th/30th Anniversary editions print `CFI-2016`). A listing that names both
 ("Disc/Digital compatible") names neither and keeps the shelf class.
 
+## A kit's transmitter count is identity
+
+The same model name is sold as different kits. DJI sells the Mic Mini 2 as a
+1 TX + 1 RX kit and as a 2 TX + 1 RX + charging case kit, and the canonical
+model line folds both to the same words ("tx1"), so the count is read from the
+title (`1 TX`, `2 TX`, `2 Transmitters`) as its own hard axis, like the
+console's medium. A stated 1 never joins a stated 2 — not through the twin
+repair, not through an alias, not through a shared accessory job or a shared
+part number. The two kits are variants of one family (they keep their own rows
+and can share a family head), and a title that states no count is unknown, not
+a third kit.
+
+The split is what keeps a shopper from paying the smaller kit's price: before
+the rule, the Wibi and Zayoom 1 TX listings at KD 20.000 sat on the 2 TX card
+whose real lowest price is noon's KD 28.530.
+
 ## Colourways are one card
 
 Colour is a variant, not a product. Each colourway keeps its own row (so a
@@ -53,4 +69,5 @@ so an Arabic title cannot fork a row per colour.
 
 Storage, capacity, pack size, RAM, screen size, model number, bundle state,
 condition grade, counted features (3 vs 2 compartments), accessory job (a case
-is not a lens protector) and the source brand of an accessory.
+is not a lens protector), the transmitter count of a mic kit and the source
+brand of an accessory.
