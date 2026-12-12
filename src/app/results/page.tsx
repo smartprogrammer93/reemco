@@ -8,7 +8,7 @@ import ResultsPageViewBeacon from "@/components/ResultsPageViewBeacon";
 import ResultsStructuredData from "@/components/ResultsStructuredData";
 // REEA-1689 — the explicit PARTIAL stamp a degraded serve paints above the
 // last-good shelf (shelf time, age, missing lanes, same-query re-check).
-import { Suspense } from "react";
+import { cache, Suspense } from "react";
 // REEA-1955 — the head is sent by the loading shell before the page body, so
 // the first-row media preload is emitted from generateMetadata via React's
 // preload, which the framework hoists into the real head.
@@ -79,6 +79,16 @@ import { after } from "next/server";
 import { cookies, headers } from "next/headers";
 
 type ResultsSearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
+
+/**
+ * The metadata preload and the page body both need the same catalog answer, and
+ * they run concurrently in one request. React's cache keeps it ONE read per
+ * request (the same guard the store page learned), so the head preload does not
+ * pay a second scan and both sides see the same first cards.
+ */
+const resultsSourceFor = cache((query: string, dept: string | null, store: string | null) =>
+  getResultsSource(query, { dept, store }),
+);
 
 /**
  * REEA-400 — each results query is its own indexed landing surface: the
@@ -162,10 +172,7 @@ export async function generateMetadata({
     const deptScope = isDepartmentSlug(deptKey) ? deptKey : null;
     const storeParam = Array.isArray(params.store) ? params.store[0] : params.store;
     const storeScope = (storeParam ?? "").trim();
-    const source = await getResultsSource(query, {
-      dept: deptScope,
-      store: storeScope || null,
-    });
+    const source = await resultsSourceFor(query, deptScope, storeScope || null);
     const snapshot = await source.final.catch(() => null);
     if (snapshot) {
       const view = buildResultsView(
@@ -355,10 +362,7 @@ export default async function ResultsPage({
   const fanoutStartMs = Date.now();
   // The catalog is the only source. One scoped read, no retailer fan-out and
   // no lane retirement / lane-health store read on the request path.
-  const staged = await getResultsSource(query, {
-    dept,
-    store: store || null,
-  });
+  const staged = await resultsSourceFor(query, dept, store || null);
   // REEA-1307 — shopper-visible TTV: the catalog answer resolves on the
   // microtask queue, so this clock is the read's own latency. A serve whose
   // answer carries no card leaves it null and records no sample.
