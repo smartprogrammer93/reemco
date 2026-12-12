@@ -28,10 +28,13 @@ describe("REEA-1955 — first-card media preload", () => {
     expect(department).toMatch(/proxiedImageSrc\(imageUrl\)\s*\?\?\s*categoryArtOf/);
   });
 
-  it("preloads the search page's first card media, photo or illustration", () => {
+  it("preloads the search page's first-row media, photo or illustration", () => {
     const preloadAt = results.indexOf('rel="preload" as="image"');
     expect(preloadAt).toBeGreaterThan(-1);
-    expect(results).toMatch(/preloadCard\.imageSrc\s*\?\?\s*preloadCard\.fallbackSrc/);
+    // Two cards paint in the 375 px first row; equal-size plates paint in DOM
+    // order, so the later card's media is the paint the clock names.
+    expect(results).toMatch(/lcpImageSrcs[\s\S]{0,400}\.slice\(0, 2\)/);
+    expect(results).toMatch(/card\.imageSrc\s*\?\?\s*card\.fallbackSrc/);
     // The built view rides into the body so the grid does not build it twice.
     expect(results).toMatch(/view=\{preloadView\}/);
   });

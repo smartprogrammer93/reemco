@@ -352,17 +352,22 @@ export default async function ResultsPage({
     servedStaged.final.catch(() => null),
     new Promise<null>((resolve) => setTimeout(() => resolve(null), 50)),
   ]);
-  // The LCP element is the first card's media. When the catalog has a stored
-  // photo that is the photo; when it has none the card paints the category
-  // illustration, and that illustration is just as late as a photo if it is
-  // only discovered when the grid streams. Preload whichever the card paints.
-  // The built view is handed to the body below, so the grid renders from it
-  // instead of building the same view a second time on the critical path.
+  // The LCP element is the first row's media. At 375 px the grid paints two
+  // cards in that row and equal-size plates paint in DOM order, so the later
+  // card's media is the paint the clock names. Each card renders its stored
+  // photo, or the category illustration when the catalog has no photo, and
+  // that illustration is just as late as a photo if it is only discovered when
+  // the grid streams. Preload both cards' media. The built view is handed to
+  // the body below, so the grid renders from it instead of building the same
+  // view a second time on the critical path.
   const preloadView = preloadSnap
     ? buildResultsView(preloadSnap, resultsParams, locale, renderStartMs, undefined, probe)
     : null;
-  const preloadCard = preloadView?.cards[0];
-  const lcpImageSrc = preloadCard ? preloadCard.imageSrc ?? preloadCard.fallbackSrc : undefined;
+  const lcpImageSrcs = (preloadView?.cards ?? [])
+    .slice(0, 2)
+    .map((card) => card.imageSrc ?? card.fallbackSrc)
+    .filter((src): src is string => typeof src === "string")
+    .filter((src, index, all) => all.indexOf(src) === index);
   // Aggregate search counters, folded from the ONE catalog snapshot this page
   // served. There is no fan-out to keep alive: the answer is already final.
   after(async () => {
@@ -499,7 +504,9 @@ export default async function ResultsPage({
 
   return (
     <div className="mx-auto w-full max-w-[1200px] px-4 py-6 md:px-8">
-      {lcpImageSrc ? <link rel="preload" as="image" href={lcpImageSrc} fetchPriority="high" /> : null}
+      {lcpImageSrcs.map((src) => (
+        <link key={src} rel="preload" as="image" href={src} fetchPriority="high" />
+      ))}
       {/* REEA-1168 / REEA-1212 — Product/Offer JSON-LD for the offers this run
           actually painted. It folds the SAME staged promises ResultsClient
           paints through the renderer's own paint chain (no second fan-out, no
