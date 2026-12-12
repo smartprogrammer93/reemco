@@ -29,6 +29,7 @@ import { resultsShelfCards } from "@/lib/results-shelf";
 import { visibleShelfOffers } from "@/lib/results-offers";
 import { countryLabel } from "@/lib/results-meta";
 import { safeHref } from "@/lib/safe-url";
+import { tierStoreCountOf } from "@/lib/offer-tier";
 import type { NormalizedProduct, PriceOffer } from "@/types/product";
 
 export const SCHEMA_ORG = "https://schema.org";
@@ -259,6 +260,12 @@ export function buildResultsStructuredData(args: BuildStructuredDataArgs): Produ
     }
     if (offers.length === 0) continue;
 
+    // The card's "at N stores" and this description must state the same count:
+    // the stores a shopper can buy from now, not every painted offer row. The
+    // offer list above still carries every painted row (including an
+    // out-of-stock one with its OutOfStock availability).
+    const storeCount = tierStoreCountOf(product.offers, args.nowMs);
+
     const image = absoluteImage(
       product.image ?? product.offers.find((offer) => offer.image)?.image,
       origin,
@@ -270,11 +277,11 @@ export function buildResultsStructuredData(args: BuildStructuredDataArgs): Produ
       "@type": "Product",
       name: fill(t.jsonLdProductName, { title, country: market }),
       description: fill(
-        offers.length === 1 ? t.jsonLdProductDescriptionOne : t.jsonLdProductDescription,
+        storeCount === 1 ? t.jsonLdProductDescriptionOne : t.jsonLdProductDescription,
         {
           title,
           country: market,
-          n: offers.length,
+          n: storeCount,
           price: roundPrice(bestPrice, bestCurrency),
           cur: bestCurrency,
         },
@@ -305,6 +312,10 @@ export interface BuildProductStructuredDataArgs {
    *  page this is the /ar URL, so the node describes the document it is
    *  embedded in instead of pointing at its English sibling. */
   canonicalUrl: string;
+  /** The page's own "Prices from N Kuwait stores" count. Pass it so the
+   *  description states the visible count; when absent, the painted rows are
+   *  folded through the same offer tier. */
+  storeCount?: number;
 }
 
 /**
@@ -412,17 +423,22 @@ export function buildProductStructuredData(
   const brand = product.brand?.trim();
   const t = getStrings(locale);
   const market = countryLabel(country, locale);
+  // The description's "from N stores" is the page's visible "Prices from N"
+  // claim, not the number of painted rows: out-of-stock and stale rows keep
+  // their Offer nodes, but they never inflate the store count.
+  const storeCount =
+    args.storeCount ?? tierStoreCountOf(painted.map((row) => row.offer), nowMs);
 
   return {
     "@context": SCHEMA_ORG,
     "@type": "Product",
     name: fill(t.jsonLdProductName, { title, country: market }),
     description: fill(
-      offersJson.length === 1 ? t.jsonLdProductDescriptionOne : t.jsonLdProductDescription,
+      storeCount === 1 ? t.jsonLdProductDescriptionOne : t.jsonLdProductDescription,
       {
         title,
         country: market,
-        n: offersJson.length,
+        n: storeCount,
         price,
         cur: currency,
       },

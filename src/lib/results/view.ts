@@ -46,11 +46,17 @@ import { kuwaitStoreCountPhrase, productCountPhrase } from "@/lib/count-nouns";
 import { localizedUpdatedFor } from "@/lib/relative-time";
 import { localeHref } from "@/lib/locale-url";
 import { withProbe } from "@/lib/probe-carry";
+import {
+  OFFER_TIER_MAX_AGE_MS,
+  collectedMsOf,
+  storeKeyOf,
+  tierOffersOf,
+} from "@/lib/offer-tier";
 import type { NormalizedProduct, PriceOffer } from "@/types/product";
 import type { CountryCode } from "@/lib/country";
 
 /** An offer older than this never sets a live price, a store count or a deal. */
-export const OFFER_MAX_AGE_MS = 48 * 60 * 60 * 1000;
+export const OFFER_MAX_AGE_MS = OFFER_TIER_MAX_AGE_MS;
 
 /**
  * Cards per batch. 24 divides by 2 (375 px) and 4 (1440 px), and is the one
@@ -311,43 +317,16 @@ const FACET_COPY = {
  * rows the card would open on the product page.
  * ------------------------------------------------------------------------- */
 
-function collectedMsOf(offer: PriceOffer): number | undefined {
-  if (typeof offer.collectedAtEpochMs === "number" && Number.isFinite(offer.collectedAtEpochMs)) {
-    return offer.collectedAtEpochMs;
-  }
-  if (offer.collectedAt) {
-    const ms = Date.parse(offer.collectedAt);
-    return Number.isNaN(ms) ? undefined : ms;
-  }
-  return undefined;
-}
-
 /**
  * The offer rows a card may claim as current, in the product page's own tier
  * order: a fresh in-stock row, then a stale in-stock one, then an out-of-stock
  * row, then a size-unconfirmed one. The card and the product page then quote
- * the same "from" price for a product whose only row is out of stock, stale or
- * unconfirmed — a live page must never answer "No matches" for it.
+ * the same "from" price and the same store count — a live page must never
+ * answer "No matches" for a product whose only row is out of stock, stale or
+ * unconfirmed.
  */
 export function currentOffersOf(product: NormalizedProduct, nowMs: number): PriceOffer[] {
-  const isFresh = (offer: PriceOffer): boolean => {
-    const ms = collectedMsOf(offer);
-    return ms === undefined || nowMs - ms <= OFFER_MAX_AGE_MS;
-  };
-  const fresh = product.offers.filter(isFresh);
-  const stale = product.offers.filter((offer) => !isFresh(offer));
-  const confirmed = (list: readonly PriceOffer[]) => list.filter((offer) => !offer.variantUnconfirmed);
-  const inStock = (list: readonly PriceOffer[]) => list.filter((offer) => offer.inStock !== false);
-  const tiers = [
-    inStock(confirmed(fresh)),
-    inStock(confirmed(stale)),
-    [...confirmed(fresh), ...confirmed(stale)].filter((offer) => offer.inStock === false),
-    product.offers.filter((offer) => offer.variantUnconfirmed),
-  ];
-  for (const tier of tiers) {
-    if (tier.length > 0) return tier;
-  }
-  return [];
+  return tierOffersOf(product.offers, nowMs);
 }
 
 function cheapestOf(offers: readonly PriceOffer[]): PriceOffer | null {
@@ -525,19 +504,20 @@ function toCard(
   const fromPrice = catalog && itemPrices.length > 0 ? Math.min(...itemPrices) : lead.price;
   // The card's title is the lead variant's title, so its store set must be
   // that variant's, not the whole family's: a shopper who opens the card must
-  // find the stores the card promised. Catalog snapshots carry the all-store
-  // count the product page lists; a live family keeps the family-wide set.
+  // find the stores the card promised. The set is the one tier the product
+  // page quotes (lib/offer-tier.ts): out-of-stock and stale rows stay visible
+  // on the page, but they never inflate the card's "at N stores".
   const storeOffers =
     product.kwServingRetailers !== undefined
-      ? lead.product.offers
+      ? lead.offers
       : group.members.flatMap((member) => member.offers);
   const merchants = new Map<string, PriceOffer>();
   for (const offer of storeOffers) {
-    const name = offer.merchant?.trim();
-    if (!name) continue;
-    const current = merchants.get(name.toLowerCase());
+    const key = storeKeyOf(offer);
+    if (!key) continue;
+    const current = merchants.get(key);
     if (!current || effectiveKwdOfOffer(offer) < effectiveKwdOfOffer(current)) {
-      merchants.set(name.toLowerCase(), offer);
+      merchants.set(key, offer);
     }
   }
   const stores: ResultStore[] = [...merchants.values()]
@@ -555,7 +535,7 @@ function toCard(
         markSrc: retailerMarkSrc(offer.merchant),
       };
     });
-  const storeCount = product.kwServingRetailers ?? stores.length;
+  const storeCount = stores.length;
   // The live-search payload carries the retailer's compare-at price, which the
   // design system forbids showing ("never show a retailer-claimed was-price;
   // the deal flag only appears when the drop is in our own price history").

@@ -26,6 +26,7 @@ import { readPromotions } from "@/lib/promotions/read";
 import { resolveLegacyProductId } from "@/lib/product/legacy-slug";
 import { departmentOf } from "@/lib/departments";
 import { isUnitPriceDepartment, isImportRegionSignal, unitPriceOfOffer, type UnitPrice } from "@/lib/catalog/pack";
+import { tierOffersOf } from "@/lib/offer-tier";
 
 /** An offer older than this never sets the best price (plan §3.1). */
 export const OFFER_MAX_AGE_HOURS = 48;
@@ -487,27 +488,14 @@ export async function readProduct(
     (latest, offer) => (latest == null || offer.fetchedAt > latest ? offer.fetchedAt : latest),
     null,
   );
-  // The card's "at N stores" counts the stores a shopper can buy from now
-  // (the fresh in-stock tier the results card headlines). The page's "Prices
-  // from N Kuwait stores" must use that same tier, or the card shows fewer
-  // stores than the page whenever one store is out of stock. Out-of-stock
-  // offers still appear in the list below, badged, but they are not a price
-  // the shopper can buy at today.
-  const confirmed = catalogOffers.filter(
-    (offer) => !offer.suspect && !offer.variantUnconfirmed,
+  // The card's "at N stores" and the page's "Prices from N Kuwait stores" use
+  // the one tier in lib/offer-tier.ts: fresh in-stock, then stale in-stock,
+  // then out-of-stock, then a size-unconfirmed row. Out-of-stock offers still
+  // appear in the list below, badged, but they are not a price the shopper can
+  // buy at today.
+  const stores = new Set(
+    tierOffersOf(catalogOffers, options.now.getTime()).map((offer) => offer.retailer.slug),
   );
-  const freshInStock = confirmed.filter((offer) => offer.inStock && !offer.stale);
-  const staleInStock = confirmed.filter((offer) => offer.inStock && offer.stale);
-  const outOfStock = confirmed.filter((offer) => !offer.inStock);
-  const unconfirmed = catalogOffers.filter((offer) => !offer.suspect && offer.variantUnconfirmed);
-  const tier = freshInStock.length
-    ? freshInStock
-    : staleInStock.length
-      ? staleInStock
-      : outOfStock.length
-        ? outOfStock
-        : unconfirmed;
-  const stores = new Set(tier.map((offer) => offer.retailer.slug));
 
   return {
     product: {

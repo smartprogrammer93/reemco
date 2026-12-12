@@ -240,6 +240,29 @@ describe("buildResultsView", () => {
     expect(pro?.stores).toHaveLength(3);
   });
 
+  it("counts only the stores a shopper can buy from now, like the product page", () => {
+    // The product page's freshness count for this fixture is 2 (the
+    // out-of-stock Wibi row keeps its own badged offer row but does not count).
+    const catalog = {
+      catalog: true,
+      products: [
+        product({
+          productId: "toaster",
+          title: "Philips Series 1000 HD2510/90 2-Slice Toaster",
+          offers: [
+            offer("Xcite", 5.9),
+            offer("Lulu", 8.9),
+            offer("Wibi", 8.9, 1, false),
+          ],
+          kwServingRetailers: 3,
+        }),
+      ],
+    };
+    const view = buildResultsView(catalog, { ...params, query: "philips toaster" }, "en", NOW);
+    expect(view.cards[0]?.storeCount).toBe(2);
+    expect(view.cards[0]?.stores.map((store) => store.name)).toEqual(["Xcite", "Lulu"]);
+  });
+
   it("a catalog card quotes the lead variant's stores, matching its product page", () => {
     const catalog = snapshot.products.map((product) =>
       product.productId === "iphone-17-pro-256-white"
