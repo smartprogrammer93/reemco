@@ -788,6 +788,22 @@ warm_stats_memo() {
   log "warmed /api/catalog/stats on slot $1 (HTTP ${code:-000})"
 }
 
+# warm_department_pages <slot> — REEA-1938: the department pages cache their
+# catalog read for five minutes, but the first scan after a slot starts costs
+# 4-6 s. Run them on the standby slot BEFORE the switch (the live slot keeps
+# serving), so no shopper's first department visit pays it. The list is the
+# seven shopper departments in src/lib/departments.ts (the browsable tiles; the
+# "other" bucket is not in the navigation). Best-effort: a failure only logs.
+warm_department_pages() {
+  local port slug code
+  port=$(slot_port "$1")
+  for slug in electronics home-furniture fashion beauty-care groceries pharmacy-health toys; do
+    code=$(curl -s -o /dev/null -m 90 -w '%{http_code}' \
+      "http://127.0.0.1:${port}/d/${slug}" 2>/dev/null || true)
+    log "warmed /d/${slug} on slot $1 (HTTP ${code:-000})"
+  done
+}
+
 # ---------------------------------------------------------------------------
 read_state
 
@@ -881,6 +897,11 @@ fi
 # REEA-1845 — warm the new slot's stats memo before it serves, so the first
 # /api/catalog/stats call after the switch is a memo hit, not a cold 8.7 s scan.
 warm_stats_memo "$TARGET"
+
+# REEA-1938 — same for the seven department pages: their catalog read is
+# cached for five minutes, but the first scan is 4-6 s. Warm it on the standby
+# slot so the first shopper after the switch gets the cached read.
+warm_department_pages "$TARGET"
 
 # REEA-1919 — record the rollback target only now, immediately before the
 # switch. A deploy that fails earlier (a migration, readiness) used to overwrite

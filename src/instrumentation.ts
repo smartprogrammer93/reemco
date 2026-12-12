@@ -17,6 +17,23 @@
  */
 import { probeLabelOf } from "@/lib/probe";
 
+/**
+ * The department page's catalog read is cached for five minutes, but its first
+ * scan after a slot starts costs seconds. Warm the department roots in the
+ * background as the server starts, so a shopper arriving after a restart does
+ * not pay it. Fire-and-forget: startup must never wait on the catalog, and a
+ * failure only means the first request does the scan itself.
+ */
+export async function register(): Promise<void> {
+  if (process.env.NEXT_RUNTIME !== "nodejs" || !process.env.DATABASE_URL) return;
+  try {
+    const { warmDepartmentShelf } = await import("@/lib/catalog/departments-read");
+    void warmDepartmentShelf();
+  } catch {
+    // best-effort: the page's own read will warm it
+  }
+}
+
 /** The results/search addresses the human-probe window measures. */
 const HUMAN_PROBE_RESULT_PATHS: readonly string[] = [
   "/results",

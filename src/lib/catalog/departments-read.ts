@@ -13,11 +13,11 @@
  * So the page never groups half a million offers on a shopper request, and
  * every "N stores" line on the site reads the same population.
  */
-import type { CatalogDb } from "@/lib/catalog/db";
+import { catalogDb, type CatalogDb } from "@/lib/catalog/db";
 import { readDeals, type DealRow } from "@/lib/catalog/deals-read";
 import { boundedSet } from "@/lib/bounded-cache";
 import { CRAWL_SHELF_TTL_MS } from "@/lib/crawl-shelf";
-import { categoryNode, departmentBySlug, departmentOf } from "@/lib/departments";
+import { categoryNode, departmentBySlug, departmentOf, DEPARTMENT_SLUGS } from "@/lib/departments";
 
 /** A department's subcategory with its live catalog count. */
 export interface DepartmentSubcategory {
@@ -89,15 +89,17 @@ async function departmentRoot(
 }
 
 /**
- * One department: its subcategories with counts, the stores that sell it, its
- * deals and its popular products. Null when the slug is not a department root.
- *
- * The whole read runs behind a bounded shelf: every aggregate here scans the
- * department (subcategory counts, totals, trending) and the coverage view, and
- * the page is dynamic, so it used to pay those scans on every render. The shelf
- * window is the site's approved bounded-staleness window; a stale entry is
- * served while the fresh one loads behind the response.
+ * The department read is cached for five minutes. The catalog it reads is
+ * refreshed hourly, so this is bounded, honest staleness: the page keeps
+ * deriving each drop's age from the request's own clock and the read's own
+ * `catalogUpdatedAt`, and the 48 h window can only shift by the shelf's age.
+ * The first scan after a slot starts costs ~4-6 s (subcategory counts,
+ * totals, the coverage view and the validated-price scan), so the seven
+ * shopper pages are warmed before traffic: at server start
+ * (src/instrumentation.ts) and on the standby slot before the deploy switches
+ * traffic (infra/scripts/deploy.sh).
  */
+export const DEPARTMENT_SHELF_TTL_MS = 300_000;
 /** Seven departments, times the limit/storeLimit combinations a page or the
  *  API can ask for; bounded so a caller looping a parameter cannot leak. */
 const DEPARTMENT_SHELF_CAP = 32;
@@ -122,6 +124,16 @@ export function resetDepartmentShelf(): void {
   showcaseShelf.clear();
 }
 
+/**
+ * One department: its subcategories with counts, the stores that sell it, its
+ * deals and its popular products. Null when the slug is not a department root.
+ *
+ * The whole read runs behind a bounded shelf: every aggregate here scans the
+ * department (subcategory counts, totals, trending) and the coverage view, and
+ * the page is dynamic, so it used to pay those scans on every render. A stale
+ * entry is served while the fresh one loads behind the response; the shelf
+ * window is DEPARTMENT_SHELF_TTL_MS above.
+ */
 export async function readDepartment(
   db: CatalogDb,
   slug: string,
@@ -141,7 +153,7 @@ export async function readDepartment(
   // behind the response, never in front of it — a hard expiry meant a page hit
   // every few minutes paid the whole scan again.
   if (hit) {
-    if (nowMs - hit.at > CRAWL_SHELF_TTL_MS && !departmentRefreshing.has(shelfKey)) {
+    if (nowMs - hit.at > DEPARTMENT_SHELF_TTL_MS && !departmentRefreshing.has(shelfKey)) {
       departmentRefreshing.add(shelfKey);
       void loadDepartment(db, key, options)
         .then((read) => boundedSet(departmentShelf, shelfKey, { at: Date.now(), read }, DEPARTMENT_SHELF_CAP))
@@ -160,6 +172,33 @@ export async function readDepartment(
     .finally(() => departmentInflight.delete(shelfKey));
   departmentInflight.set(shelfKey, run);
   return run;
+}
+
+/**
+ * Prime the department roots so the first request after a restart does not pay
+ * the cold scan. Best-effort: no catalog, a slow database or a read error never
+ * fails startup. The read carries both title languages, so one warm serves the
+ * EN and AR pages of that department. Tests pass their own catalog handle; the
+ * server call opens the process-wide one.
+ */
+export async function warmDepartmentShelf(db?: CatalogDb): Promise<void> {
+  let handle = db;
+  if (!handle) {
+    if (!process.env.DATABASE_URL) return;
+    try {
+      handle = catalogDb();
+    } catch {
+      return;
+    }
+  }
+  const now = new Date();
+  for (const slug of DEPARTMENT_SLUGS) {
+    try {
+      await readDepartment(handle, slug, { now, limit: 12, storeLimit: 24 });
+    } catch {
+      // best-effort: the page's own read will retry
+    }
+  }
 }
 
 async function loadDepartment(
