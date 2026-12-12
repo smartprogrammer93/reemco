@@ -16,14 +16,16 @@ const results = readFileSync(join(ROOT, "src/app/results/page.tsx"), "utf8");
 const body = readFileSync(join(ROOT, "src/components/results/ResultsBody.tsx"), "utf8");
 
 describe("REEA-1955 — first-card media preload", () => {
-  it("preloads the department page's first deal media ahead of the deals row", () => {
+  it("preloads the department page's largest first-viewport card ahead of the rows", () => {
     const preloadAt = department.indexOf('rel="preload" as="image"');
     const rowAt = department.indexOf("<SwipeRow");
     expect(preloadAt).toBeGreaterThan(-1);
     expect(rowAt).toBeGreaterThan(preloadAt);
-    // The preload names the same media the first DealCard paints: the stored
-    // photo, or the category illustration when the catalog has no photo.
-    expect(department).toMatch(/proxiedImageSrc\(firstDeal\.imageUrl\)\s*\?\?\s*categoryArtOf\(firstDealTitle\)/);
+    // The "Popular" row's square card is taller than the deals row's 4:3 card,
+    // so its media is the LCP element; a department without a popular row
+    // falls back to the first deal.
+    expect(department).toMatch(/const lcpImageSrc = firstTrending[\s\S]{0,400}firstDeal/);
+    expect(department).toMatch(/proxiedImageSrc\(imageUrl\)\s*\?\?\s*categoryArtOf/);
   });
 
   it("preloads the search page's first card media, photo or illustration", () => {
