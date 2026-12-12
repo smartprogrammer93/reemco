@@ -1023,6 +1023,40 @@ describe("reviewer sample classes", () => {
     ).toBe("gift-cards");
   });
 
+  it("keeps a monitor in one category and a frother out of groceries", () => {
+    // The same Legion model from two stores must read as one category.
+    expect(
+      enrich({ title: "Lenovo Legion 27-1R 27\" FHD Monitor", retailerSlug: "taw9eel", sourceCategory: "monitors-and-projectors" }).category,
+    ).toBe("gaming");
+    expect(
+      enrich({ title: "Lenovo Legion 27-1r Monitor - 27\" FHD / 0.5ms / 280Hz", retailerSlug: "wibi", sourceCategory: "monitors-projectors-gaming-monitors" }).category,
+    ).toBe("gaming");
+    // A medical monitor and a monitor stand are not displays.
+    expect(
+      enrich({ title: "Omron BP Monitor HEM-7121", retailerSlug: "pharmazone", sourceCategory: "blood-pressure" }).category,
+    ).toBe("medical-devices");
+    expect(
+      enrich({ title: "Adjustable Monitor Stand", retailerSlug: "xcite", sourceCategory: "monitors-and-projectors" }).category,
+    ).toBe("electronics-accessories");
+    // A milk frother beside the milk aisle is still a kitchen appliance.
+    expect(
+      enrich({ title: "Philips Baristina Milk Frother, BAR311/60 - Black", retailerSlug: "wibi", sourceCategory: "appliances-kitchen-milk-frothers" }).category,
+    ).toBe("kitchen-appliances");
+    expect(
+      enrich({ title: "Xavax Milk Frother - Black", retailerSlug: "xcite", sourceCategory: "coffee-accessories" }).category,
+    ).toBe("kitchen-appliances");
+    // "Monitor" as an adjective or an accessory is not a display.
+    expect(
+      enrich({ title: "Marshall Monitor III ANC Headphones - Cream", retailerSlug: null, sourceCategory: null }).category,
+    ).toBe("headphones");
+    expect(
+      enrich({ title: "Samsung Galaxy Ring Fitness Monitor Sleep Tracker AI Smart Ring Size 7", retailerSlug: "noon-kw", sourceCategory: "samsung" }).category,
+    ).toBe("watches-jewellery");
+    expect(
+      enrich({ title: "Ugreen 4K Displayport to HDMI Cable for HDTV Monitor Projector Computer, 2M", retailerSlug: null, sourceCategory: null }).category,
+    ).not.toBe("gaming");
+  });
+
   it("flags hubs, cables and a watch case as accessories", () => {
     expect(isAccessoryForCategory("Smartix Premium 3 in 1 Hub (USB-C)", "phones")).toBe(true);
     expect(isAccessoryForCategory("Kuwes Cable C13 to Uk 3 Pin Plug", "phones")).toBe(true);

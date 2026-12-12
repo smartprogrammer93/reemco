@@ -92,6 +92,16 @@ export const WATCH_ACCESSORY_RE =
 export const WATCH_STRAP_RE =
   /\b(watch bands?|watch straps?|nato straps?|replacement straps?|classic band|band \d|sport bands?|silicone bands?|alpine loop|solo loop|sport loop|ocean band)\b|\b(?:bands?|straps?)\s+for\b.*\b(?:apple watch|galaxy watch|huawei watch|garmin|fitbit|whoop|watch|gt\d)\b/i;
 
+/** A milk frother: a small kitchen appliance, not a dairy product. */
+export const FROTHER_RE = /\b(milk )?frothers?\b/i;
+
+/** A display monitor, and the "monitor" words that are not displays: a
+ *  medical/baby/fitness monitor, monitor headphones, and the stand, mount,
+ *  light, cable or dock of one. */
+export const MONITOR_TITLE_RE = /\b(monitors?|display monitors?)\b/i;
+export const MONITOR_EXCLUDE =
+  /\b(bp monitors?|blood pressure|heart rate|glucose|baby monitors?|temperature|humidity|fitness monitors?|sleep monitors?|health monitors?|watch(?:es)?|smart ?watch(?:es)?|smart ?bands?|fitness ?bands?|monitor (?:stands?|arms?|mounts?|risers?|lights?)|monitor light bars?|headphones?|headsets?|earbuds?|earphones?|cables?|mounts?|docks?|docking stations?|multiport adapters?|selfie monitors?|(?:led|light) strips?|ring lights?|lighting kits?|light kits?|screen mirrors?|chargers?|power ?cubes?|power strips?|extension leads?|desks?|bundles?|arms?|mac ?studios?|mac ?minis?|mac ?pros?|laptop monitors?)\b/i;
+
 /**
  * The strong classes, ordered from the most specific device to the most
  * generic consumable. The first match wins, so "coffee machine" is a kitchen
@@ -109,6 +119,13 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
     slug: "refrigerators",
     pattern: /\b(refrigerators?|fridge|freezer)\b|ثلاجة|مجمد/i,
     exclude: /\b(cabinets?|cab|storage|organis|organiz|containers?|bins?|shelv|organisers?|organizers?)\b/i,
+  },
+  {
+    // A milk frother is a small kitchen appliance, not milk. Without this the
+    // grocery "fresh" title class took it (a frother beside the milk aisle).
+    slug: "kitchen-appliances",
+    pattern: FROTHER_RE,
+    exclude: /\b(milk chocolate|chocolate|coffee beans?)\b/i,
   },
   {
     slug: "kitchen-appliances",
@@ -144,6 +161,15 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
     pattern: /\b(playstation|ps[45]|xbox|nintendo|switch|gaming|consoles?|controllers?|gamepads?|board games?|chess|monopoly|steam deck|(?:case|pc|cooling|rgb|\d{2,3}\s?mm)\s?fans?)\b|بلايستيشن|قيمنق/i,
     exclude:
       /\b(gaming chairs?|gaming desks?|gaming mobiles?|gaming phones?|cables?|light switches?|wall switches?|switch plates?|switch covers?|console tables?|console units?|tv consoles?|media consoles?|mixers?|audio mixers?)\b/i,
+  },
+  {
+    // A monitor is one category: a display is gaming gear (the title rule's
+    // vocabulary), never a laptop and never an accessory shelf. The excludes
+    // are the "monitor" words that are not a display: a BP/baby/fitness
+    // monitor, monitor headphones, and the mount/stand/light/cable of one.
+    slug: "gaming",
+    pattern: MONITOR_TITLE_RE,
+    exclude: MONITOR_EXCLUDE,
   },
   {
     slug: "electronics-accessories",
