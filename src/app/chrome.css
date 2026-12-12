@@ -597,6 +597,22 @@ html[lang="ar"] .sc-scope-pill {
   }
 }
 
+/* Tablet landscape (1024–1099 px): the desktop row at the 1440 spec's 26 px nav
+ * gap and 40 px lockup offset leaves the department select and the search field
+ * with only the field's 260 px minimum, which clipped the EN placeholder. The
+ * row keeps every control; only the spacing tightens, so the field gets the
+ * inline room a shopper needs to read and type. Tap targets and the row height
+ * are unchanged, and 1100 px and up keeps the spec spacing. */
+@media (min-width: 1024px) and (max-width: 1099px) {
+  .sc-header-inner {
+    gap: 22px;
+  }
+  .sc-nav {
+    gap: 18px;
+    margin-inline-start: 20px;
+  }
+}
+
 @media (min-width: 1024px) {
   .sc-nav {
     display: flex;
