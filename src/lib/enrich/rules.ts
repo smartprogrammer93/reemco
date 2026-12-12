@@ -21,6 +21,9 @@ import { fallbackCategory, isBroadCategory, refineWithin } from "./refine";
 import {
   CLOTHING_CONTEXT,
   FASHION_BLOCKERS,
+  SMART_HOME_CAMERA_RE,
+  SMART_HOME_LOCK_EXCLUDE,
+  SMART_HOME_LOCK_RE,
   SMART_WATCH_RE,
   WASHER_EXCLUDE,
   WASHER_RE,
@@ -141,6 +144,19 @@ const TITLE_RULES: readonly TitleRule[] = [
     slug: "cameras",
     pattern: /\b(cameras?|dslrs?|mirrorless|camcorders?|drones?|gimbals?|webcams?|action cams?|insta ?360|gopro|security cameras?|camera lenses?|lenses?|lens)\b|كاميرا/i,
     exclude: /\b(camera lens(es)?|lens protectors?|camera bags?|camera design|camera straps?|contact lens(es)?|monthly|daily|colou?red|toric|cosmetic lens(es)?)\b/i,
+  },
+  {
+    // Smart-home cameras and doorbells are electronics, not Fashion.
+    slug: "cameras",
+    pattern: SMART_HOME_CAMERA_RE,
+    exclude: /\b(doorbell chimes?)\b/i,
+  },
+  {
+    // Smart-home locks are electronics, not the Fashion rule's "locks" (bag
+    // padlocks). A digital safe and a padlock stay out.
+    slug: "electronics-accessories",
+    pattern: SMART_HOME_LOCK_RE,
+    exclude: SMART_HOME_LOCK_EXCLUDE,
   },
   {
     // A protein/snack bar is food even when its brand name says "Tops".
@@ -496,6 +512,9 @@ function curatedCasing(value: string): string | null {
  *  "BLK N DECK", "Black & Decker" and "BLACK+DECKER" into separate brands. */
 const BRAND_VARIANTS: readonly [RegExp, string][] = [
   [/\b(?:blk\s*n\s*deck|black\s*(?:&|and|\+)\s*decker)\b/i, "Black+Decker"],
+  // KDD is a Kuwaiti juice and dairy brand; its casing must not be title-cased
+  // from the source title ("Kdd").
+  [/\bkdd\b/i, "KDD"],
 ];
 
 function brandVariant(value: string): string | null {
@@ -560,6 +579,13 @@ function brandCasing(value: string): string {
     .join(" ");
 }
 
+/** A lead title token that is a known maker, not a generic product word. An
+ *  unknown all-caps lead ("EK-FB", "ZOVO") must not displace a curated brand
+ *  that appears mid-title and decides the category through its brand aisle. */
+function knownLeadBrand(token: string): string | null {
+  return brandVariant(token) ?? curatedCasing(token);
+}
+
 export interface BrandDecision {
   brand: string | null;
   source: "retailer_field" | "title" | "gtin_prefix" | "none";
@@ -587,6 +613,22 @@ export function resolveProductBrand(input: {
     // start with the matched brand.
     const lowerTitle = input.title.trimStart().toLowerCase();
     const startsWithBrand = lowerTitle.startsWith(titleBrand.toLowerCase());
+    // A brand word that appears only as a product/flavour word ("Apple" in
+    // "KDD Apple Raspberry Juice") must not beat the maker that leads the
+    // title. The retailer field is not trusted here either: the backfill feeds
+    // the previous brand back as that field, so a title lead brand wins.
+    if (!startsWithBrand) {
+      const lead = leadTitleBrand(input.title);
+      const leadBrand = lead ? knownLeadBrand(lead) : null;
+      if (leadBrand && leadBrand.toLowerCase() !== titleBrand.toLowerCase()) {
+        // A real retailer field that names the same maker as the title's lead
+        // keeps its stronger source ("ESR" on an ESR accessory).
+        if (fieldIsReal && brandCasing(field).toLowerCase() === leadBrand.toLowerCase()) {
+          return { brand: brandCasing(field), source: "retailer_field" };
+        }
+        return { brand: leadBrand, source: "title" };
+      }
+    }
     if (
       fieldIsReal &&
       (!startsWithBrand || lowerTitle.includes(`for ${titleBrand.toLowerCase()}`))
@@ -999,7 +1041,13 @@ export function enrichItem(input: EnrichmentInput): EnrichmentResult {
   // jewellery. A store leaf that says only "watches" cannot decide that axis,
   // so the title decides it here. A title with no watch noun (a Casio
   // calculator) keeps the shelf the rules already chose.
-  const smartWatch = SMART_WATCH_RE.test(input.title);
+  // The store's own leaf can say "smart-watches" while the title omits every
+  // smart token; that leaf is a smart signal too (a "smart watch" leaf is not
+  // an analogue-watch aisle).
+  const smartStoreLeaf = /\b(smart[\s-]?watch(?:es)?|smart[\s-]?wearables?|wearables?|activity trackers?|fitness trackers?)\b/i.test(
+    input.sourceCategory ?? "",
+  );
+  const smartWatch = SMART_WATCH_RE.test(input.title) || smartStoreLeaf;
   const watchLeaf = store?.category === "watches";
   if (
     category === "watches" &&

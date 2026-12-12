@@ -141,6 +141,19 @@ describe("source path extraction", () => {
       ["Porodo TrackFit Smart Fitness Band - Bluetooth / 110mAh / Silver", null, null],
       ["Apple Renewed - Series 9 GPS 45mm Aluminium Case With Sport Band Starlight", "noon-kw", "apple"],
       ["ساعة ذكية", null, null],
+      // A known smartwatch brand/model that omits the word "smart".
+      ["HONOR CHOICE WATCH 2 PRO WHITE", "best", "telecom"],
+      ["Honor Choice Watch 2 Pro, 1.97\", 14-Day Battery", null, null],
+      ["Honor Watch 6, 1.46-inch AMOLED, Brown - WATCH6-BN", "best", "telecom"],
+      ["Xiaomi Watch 2 - 1.43\" AMOLED / 32GB Storage / Bluetooth 5.2", null, null],
+      ["Xiaomi Redmi Watch 6 Active - Sunset Orange", null, null],
+      ["Samsung Watch 7 40mm Bluetooth Cream", null, null],
+      ["OnePlus Watch 3 - 1.50\" AMOLED / Bluetooth 5.2", null, null],
+      ["G-tab Watch GT8, 36mm, Stainless-Steel Body", "xcite", "other-smart-watches"],
+      ["SIA Ultra Watch S - Gold", "zayoom", "smart-watches-new"],
+      ["Withings ScanWatch 2 - 42mm", null, null],
+      // The store leaf says smart even when the title does not.
+      ["Watch 6 - Golden Colour", "xcite", "smart-watches"],
     ];
     for (const [title, retailer, path] of smart) {
       const result = enrich({ title, retailerSlug: retailer, retailerName: retailer, sourceCategory: path, brandField: null, gtin: null });
@@ -177,6 +190,30 @@ describe("source path extraction", () => {
       const result = enrich({ title, retailerSlug: retailer, retailerName: retailer, sourceCategory: path, brandField: null, gtin: null });
       expect([title, result.category]).toEqual([title, "watches-jewellery"]);
     }
+  });
+
+  it("routes smart-home locks and doorbells to Electronics", () => {
+    const cases: [string, string | null, string | null, string][] = [
+      ["Eufy Smart Lock FingerPrint and Wi-Fi, Black", "best", "it", "electronics-accessories"],
+      ["Eufy C33 Smart Lever Lock – Black", "best", "it", "electronics-accessories"],
+      ["Ezviz DL05 Fingerprint Door Lock– Metallic Grey", "xcite", "smart-locks-entry-devices", "electronics-accessories"],
+      ["Philips Easy Key DDL801 Smart Door Lock", "xcite", "smart-locks-entry-devices", "electronics-accessories"],
+      ["Eufy 3-in-1 Security Video Smart Lock, Fingerprint & Wi-Fi, 2K HD", null, null, "electronics-accessories"],
+      ["Ring Video Doorbell Pro 2", null, null, "cameras"],
+      ["Eufy Security Wireless 1080p Video Doorbell", "xcite", "phones-accessories", "cameras"],
+    ];
+    for (const [title, retailer, path, expected] of cases) {
+      const result = enrich({ title, retailerSlug: retailer, retailerName: retailer, sourceCategory: path, brandField: null, gtin: null });
+      expect([title, result.category]).toEqual([title, expected]);
+    }
+
+    // A bag with a fingerprint lock is still a bag; a digital safe is not a lock.
+    expect(
+      enrich({ title: "Porodo Cross Body Sling Bag With Fingerprint Lock", retailerSlug: "wibi", sourceCategory: "accessories-bag" }).category,
+    ).toBe("bags");
+    expect(
+      enrich({ title: "Metacel Safe Digital and Fingerprint Lock 53kg", retailerSlug: null, sourceCategory: null }).category,
+    ).toBe("home");
   });
 
   it("keeps the v57 homonyms out of the wrong shelf", () => {
@@ -483,6 +520,24 @@ describe("measured sample classes", () => {
     expect(resolveProductBrand({ title: "Black+Decker Steam Iron", brandField: "Blk N Deck" }).brand).toBe("Black+Decker");
     expect(resolveProductBrand({ title: "Black & Decker Pressure Washer", brandField: null }).brand).toBe("Black+Decker");
     expect(resolveProductBrand({ title: "BLACK+DECKER Blender 1.5L", brandField: null }).brand).toBe("Black+Decker");
+  });
+
+  it("does not take a product word as the brand when a maker leads the title", () => {
+    expect(
+      resolveProductBrand({ title: "KDD Apple Raspberry Juice (0% Sugar) 250 ML", brandField: null }),
+    ).toEqual({ brand: "KDD", source: "title" });
+    // The backfill feeds the stored brand back as the retailer field, so an
+    // "Apple" field must not survive a KDD title.
+    expect(
+      resolveProductBrand({ title: "KDD Apple Raspberry Juice (0% Sugar) 250 ML", brandField: "Apple" }),
+    ).toEqual({ brand: "KDD", source: "title" });
+    expect(resolveProductBrand({ title: "Apple iPhone 15 128 GB", brandField: null })).toEqual({
+      brand: "Apple",
+      source: "title",
+    });
+    expect(
+      resolveProductBrand({ title: "ESR Classic Hybrid Case for Apple iPhone 15", brandField: null }),
+    ).toEqual({ brand: "ESR", source: "title" });
   });
 });
 
