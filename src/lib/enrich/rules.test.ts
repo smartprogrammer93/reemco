@@ -823,6 +823,36 @@ describe("brand normalisation", () => {
     ).toEqual({ brand: "Atacand", source: "title" });
   });
 
+  it("rejects the supplier placeholder and takes the title's lead brand", () => {
+    expect(isSellerBrand("Misc Cash Supplier")).toBe(true);
+    expect(isSellerBrand("Suppliers")).toBe(true);
+    expect(isSellerBrand("Office Supplies")).toBe(true);
+    // A model name that merely contains the letters is not a seller word, and
+    // a real brand ending in the singular "Supply" must survive the widening.
+    expect(isSellerBrand("Miscellaneous")).toBe(false);
+    expect(isSellerBrand("Herschel Supply")).toBe(false);
+    expect(
+      resolveProductBrand({
+        title: "Amouage Purpose EDP For Unisex 100ml",
+        brandField: "Misc Cash Supplier",
+      }),
+    ).toEqual({ brand: "Amouage", source: "title" });
+    expect(
+      resolveProductBrand({
+        title: "Lalique White In Black EDP For Men 125ml",
+        brandField: "Misc Cash Supplier",
+      }),
+    ).toEqual({ brand: "Lalique", source: "title" });
+    // A title whose lead word describes the product keeps the brand null
+    // rather than inventing one.
+    expect(
+      resolveProductBrand({
+        title: "Rechargeable Lantern - MR-364",
+        brandField: "Misc Cash Supplier",
+      }),
+    ).toEqual({ brand: null, source: "none" });
+  });
+
   it("rejects a consignment or services field and takes the title's lead brand", () => {
     expect(isSellerBrand("Al Nahar Plus (Consignment)")).toBe(true);
     expect(isSellerBrand("B2B Services")).toBe(true);
