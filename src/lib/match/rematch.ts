@@ -29,7 +29,9 @@ import type { RawProduct } from "@/lib/retailers/types";
 import { axesOf } from "./attributes";
 import { autoResolveRuleDecided, pruneReviewQueue } from "./review";
 import { resolveCatalogProduct } from "@/lib/match/resolve";
-import { repairSplitMerges, rawFromPayload } from "./repair";
+import { repairSplitMerges } from "./repair";
+import { rawFromPayload } from "./payload";
+import { drainRecheck, enqueueRecheck, scopeBetween, type RecheckPlan } from "./recheck";
 import { MATCHER_VERSION } from "./version";
 import { variantMatchTitle, variantUnconfirmedOf } from "@/lib/retailers/variants";
 
@@ -73,6 +75,8 @@ export interface RematchReport {
   axis_split?: number;
   /** Pending review rows archived as stale after the swap. */
   review_archived?: number;
+  /** Set by a scoped re-check: what the rules change declared it could touch. */
+  scoped?: { reason: string; offers: number; products: number; moved: number; archived: number };
   error?: string;
 }
 
@@ -193,7 +197,71 @@ export async function runMatcherRematchIfNeeded(
   if (!options.force && state && state.version >= MATCHER_VERSION && state.report?.status === "ok") {
     return null;
   }
+  // REEA-1911 — a version bump that declares a narrow scope re-checks only the
+  // offers that scope can regroup. A version without a declaration, or a scope
+  // wider than the cap, still runs the whole pass.
+  if (!options.force && state && state.version < MATCHER_VERSION) {
+    const scope = scopeBetween(state.version, MATCHER_VERSION);
+    if (scope) {
+      const plan = await enqueueRecheck(db, scope, MATCHER_VERSION);
+      if (plan) return rematchScoped(db, plan, options);
+    }
+  }
   return rematchCatalog(db, options);
+}
+
+/** The scoped path: drain the queue in place and record the new version. It
+ *  never writes `product_id_next`, so there is no shadow and no swap to wait
+ *  for; a stop between batches leaves the queue for the next worker start. */
+async function rematchScoped(
+  db: CatalogDb,
+  plan: RecheckPlan,
+  options: RematchOptions,
+): Promise<RematchReport | null> {
+  const log = options.log ?? (() => {});
+  const startedAt = new Date();
+  const before = await counts(db);
+  // An interrupted pass of an older version may have left shadow rows; this
+  // path writes the live assignment, so the abandoned shadow is cleared.
+  await db.exec("update offers set product_id_next = null where product_id_next is not null");
+  log("recheck-start", { ...plan, version: MATCHER_VERSION });
+  const drain = await drainRecheck(db, { log, signal: options.signal });
+  if (!drain.done) return null;
+  // The generic-head rows the group audit cannot re-point are split by the
+  // repair lane, as after a full swap.
+  const split = await splitAxisMixes(db, { ...options, postSwap: true });
+  const after = await counts(db);
+  const violations = await integrityViolations(db);
+  const finishedAt = new Date();
+  const report: RematchReport = {
+    status: "ok",
+    version: MATCHER_VERSION,
+    started_at: startedAt.toISOString(),
+    finished_at: finishedAt.toISOString(),
+    duration_ms: finishedAt.getTime() - startedAt.getTime(),
+    before,
+    after,
+    items: drain.items,
+    skipped: 0,
+    errors: drain.errors,
+    first_error: null,
+    auto_resolved: 0,
+    violations,
+    axis_split: split.moved,
+    scoped: { reason: plan.reason, offers: plan.offers, products: plan.products, moved: drain.moved, archived: drain.archived },
+  };
+  await db.query(
+    `insert into matcher_state
+       (id, version, ran_at, report, cursor_retailer, cursor_external, items, chunks)
+     values ($1, $2, now(), $3::jsonb, null, null, $4, 1)
+     on conflict (id) do update
+       set version = excluded.version, ran_at = now(), report = excluded.report,
+           cursor_retailer = null, cursor_external = null,
+           items = excluded.items, chunks = excluded.chunks`,
+    [STATE_ID, MATCHER_VERSION, JSON.stringify(report), drain.items],
+  );
+  log("recheck-done", { ...plan, moved: drain.moved, archived: drain.archived, violations });
+  return report;
 }
 
 async function counts(db: CatalogDb): Promise<CatalogCounts> {
