@@ -27,6 +27,10 @@ on:
   # deploy job never runs for a pull request.
   pull_request:
     branches: [main]
+    # `labeled` re-runs the matcher-restart guard when the approval label is
+    # added, so an approved version bump can go green without a new push. The
+    # guard lives in the required `gate` job below.
+    types: [opened, synchronize, reopened, labeled]
   workflow_dispatch:
     inputs:
       rollback_sha:
@@ -633,6 +637,39 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      # The matcher-restart guard. A full matcher pass takes 13-27 h and
+      # restarts from zero when MATCHER_VERSION changes; a full
+      # re-classification restarts the same way for ENRICHMENT_VERSION. A
+      # comment-level hold did not stop the 2026-12-12 merge that discarded v20
+      # at 38% (~17 h of work), so the required gate refuses it instead.
+      #
+      # The script reads production /api/catalog/stats from the public address
+      # with a 10 s timeout and FAILS OPEN with a warning when it is
+      # unreachable: an outage must never block every merge. The
+      # `matcher-restart-approved` label bypasses it after the CEO approves the
+      # restart on REEA-1769 (the PR description should link that approval);
+      # adding the label re-runs this check through the `labeled` pull_request
+      # trigger above.
+      - name: Check out the base for the version diff
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - name: Refuse a version bump while the full pass is running
+        if: github.event_name == 'pull_request'
+        env:
+          GUARD_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+          GUARD_PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          set -euo pipefail
+          # The diff must come from the live main tip, not a stale checkout.
+          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main || \
+            echo "::warning::could not refresh origin/main — using the checkout's copy"
+          node scripts/ci/matcher-restart-guard.mjs \
+            --base origin/main \
+            --stats-url "${SITE_ADDRESS%/}/api/catalog/stats" \
+            --labels "$GUARD_LABELS" \
+            --pr-body "$GUARD_PR_BODY"
       - name: All checks green
         run: |
           # A push whose tree the preflight proved gated on its PR carries the

@@ -1,0 +1,9 @@
+diff --git a/src/lib/enrich/taxonomy.ts b/src/lib/enrich/taxonomy.ts
+index 12ab34c..56cd78e 100644
+--- a/src/lib/enrich/taxonomy.ts
++++ b/src/lib/enrich/taxonomy.ts
+@@ -26,4 +26,4 @@
+  * title rule changes in a way that should reach the whole catalog.
+  */
+-export const ENRICHMENT_VERSION = 104;
++export const ENRICHMENT_VERSION = 105;

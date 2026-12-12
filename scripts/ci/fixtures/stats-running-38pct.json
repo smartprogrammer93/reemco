@@ -1,0 +1,16 @@
+{
+  "ok": true,
+  "catalog": { "offers": 393918, "products": 350498 },
+  "enrichment": { "version": 104, "pending": 0, "total": 352506 },
+  "matcher": {
+    "version": 21,
+    "report": {
+      "status": "running",
+      "version": 21,
+      "started_at": "2026-12-12T03:00:00.000Z",
+      "items": 145920,
+      "chunks": 707,
+      "before": { "offers": 384000, "products": 340000 }
+    }
+  }
+}

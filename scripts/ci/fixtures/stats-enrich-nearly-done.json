@@ -1,0 +1,9 @@
+{
+  "ok": true,
+  "catalog": { "offers": 393918, "products": 350498 },
+  "enrichment": { "version": 104, "pending": 32, "total": 352506 },
+  "matcher": {
+    "version": 21,
+    "report": { "status": "ok", "version": 21, "items": 384000, "chunks": 1800, "before": { "offers": 384000 } }
+  }
+}

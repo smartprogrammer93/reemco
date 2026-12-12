@@ -7,6 +7,7 @@
 # runs (lint, typecheck, tests, page-weight, LCP) run on the pull request. The
 # required check is the `gate` job in deploy-selfhosted.yml. Green → GitHub
 # squash-merges it (the only merge method main allows) and the deploy follows.
+# A pull request that changes MATCHER_VERSION (src/lib/match/version.ts) or ENRICHMENT_VERSION (src/lib/enrich/taxonomy.ts) while the full pass it restarts is still running gets a red `gate`: wait for the pass, or link the CEO's approval comment on REEA-1769 in the pull request description and add the `matcher-restart-approved` label (adding the label re-runs the check).
 # A squash creates a NEW commit, so after LANDED the script moves your local
 # branch onto it (`git reset --keep`, uncommitted changes kept) when HEAD is
 # still the commit it sent: `git rev-parse HEAD` then names what is on main,

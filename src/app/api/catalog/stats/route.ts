@@ -19,6 +19,7 @@ import { integrityViolations, matcherState, restampState } from "@/lib/match/rem
 import { familyRepairState, repairState } from "@/lib/match/repair";
 import { getCachedCatalogStats } from "@/lib/catalog/stats-cache";
 import { suspectOffersByStore } from "@/lib/catalog/suspect";
+import { ENRICHMENT_VERSION } from "@/lib/enrich/taxonomy";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -378,6 +379,15 @@ async function computeCatalogStats() {
     );
     // Matcher v3 — the rebuild report and the capacity/model integrity check.
     const matcher = await matcherState(db);
+    // The re-classification's remaining work, so a rules-version bump can be
+    // refused while it is still running. Indexed count; a few milliseconds.
+    const enrichment = await db.query<{ pending: number; total: number }>(
+      `select count(*) filter (where enriched_version < $1)::int as pending,
+              count(*)::int as total
+         from products
+        where status = 'active'`,
+      [ENRICHMENT_VERSION],
+    );
     const restamp = await restampState(db);
     const repair = await repairState(db);
     const family = await familyRepairState(db);
@@ -499,6 +509,13 @@ async function computeCatalogStats() {
         })),
       },
       matcher: matcher ? { version: matcher.version, report: matcher.report, restamp, repair, family } : null,
+      // How far the re-classification has got: products still below the current
+      // rules version. `pending: 0` means the pass is done.
+      enrichment: {
+        version: ENRICHMENT_VERSION,
+        pending: enrichment.rows[0]?.pending ?? 0,
+        total: enrichment.rows[0]?.total ?? 0,
+      },
       multi_store_by_department: multiStoreByDepartment.rows,
       merges: merges.rows[0] ?? null,
       integrity: violations,
