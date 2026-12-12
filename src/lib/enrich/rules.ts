@@ -21,7 +21,10 @@ import { fallbackCategory, isBroadCategory, refineWithin } from "./refine";
 import {
   CLOTHING_CONTEXT,
   FASHION_BLOCKERS,
+  FROTHER_RE,
   GIFT_CARD_RE,
+  MONITOR_EXCLUDE,
+  MONITOR_TITLE_RE,
   SMART_HOME_CAMERA_RE,
   SMART_HOME_DOORBELL_RE,
   SMART_HOME_LOCK_EXCLUDE,
@@ -1099,6 +1102,31 @@ export function enrichItem(input: EnrichmentInput): EnrichmentResult {
     !isAccessoryForCategory(input.title, strong.slug)
   ) {
     category = refine(strong.slug);
+    categorySource = "title_rule";
+  }
+
+  // A milk frother named in the title is not groceries: it sits in a grocery
+  // aisle at some stores (a frother next to the milk is not a dairy product),
+  // and an accessories shelf is not its shelf either.
+  if (
+    FROTHER_RE.test(input.title) &&
+    (departmentOf(category) === "groceries" || category === "electronics-accessories")
+  ) {
+    category = refine("kitchen-appliances");
+    categorySource = "title_rule";
+  }
+
+  // A display monitor is one category. A monitor with speakers, a USB-C hub or
+  // a bundled case is still a monitor (not audio or an accessory), and the
+  // same model from two stores must read the same; a store's "monitors and
+  // projectors" leaf maps to electronics accessories. The excludes are the
+  // "monitor" words that are not a display (see MONITOR_EXCLUDE).
+  if (
+    MONITOR_TITLE_RE.test(input.title) &&
+    !MONITOR_EXCLUDE.test(input.title) &&
+    departmentOf(category) === "electronics"
+  ) {
+    category = "gaming";
     categorySource = "title_rule";
   }
 
