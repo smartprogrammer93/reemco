@@ -612,6 +612,23 @@ describe("a model-only case title (REEA-1936)", () => {
     expect(enrich({ title: "Apple iPhone Fine Woven Wallet with MagSafe Black", brandField: "Apple" }).accessory).toBe(true);
   });
 
+  it("flags a brandless model-only case title by its leading brand", () => {
+    expect(
+      enrich({ title: "Uniq Hybrid iPhone 17/18 Pro Magsafe Heldro Air – Lucent Clear" }).accessory,
+    ).toBe(true);
+    expect(
+      enrich({ title: "UNIQ HYBRID IPHONE 17/18 PRO MAX Magsafe HELDRO AIR – LUCENT CLEAR" }).accessory,
+    ).toBe(true);
+    expect(enrich({ title: "Anker iPhone 15 PowerCore Magnetic Battery" }).accessory).toBe(true);
+  });
+
+  it("does not flag a device that merely starts with an accessory brand", () => {
+    expect(enrich({ title: "Anker Soundcore 3 Bluetooth Speaker" }).accessory).toBe(false);
+    expect(enrich({ title: "Logitech MX Keys S" }).accessory).toBe(false);
+    expect(enrich({ title: "Belkin iPhone 15 128 GB" }).accessory).toBe(false);
+    expect(enrich({ title: "Apple iPhone 17 Pro 256 GB" }).accessory).toBe(false);
+  });
+
   it("keeps a device with a storage spec a device in an accessories aisle", () => {
     expect(
       enrich({

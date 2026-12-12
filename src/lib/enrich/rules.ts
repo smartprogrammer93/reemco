@@ -314,6 +314,19 @@ const ACCESSORY_BRANDS: ReadonlySet<string> = new Set([
   "gear4", "belkin", "anker", "ugreen", "baseus", "logitech",
 ]);
 
+/** The same brands, matched as a title prefix. A row can reach the catalog with
+ *  no stored brand ("Uniq Hybrid iPhone 17/18 Pro Magsafe Heldro Air – Lucent
+ *  Clear" arrives brandless), so the manufacturer's own name at the start of
+ *  the title is the remaining signal. Longest first, so "PanzerGlass" wins over
+ *  "Panzer". */
+const ACCESSORY_BRAND_PREFIX_RE = new RegExp(
+  `^(?:${[...ACCESSORY_BRANDS]
+    .sort((a, b) => b.length - a.length)
+    .map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+    .join("|")})\\b`,
+  "i",
+);
+
 /** True when a store's own category path names an accessory class. A path that
  *  only says "accessories" is an accessory shelf only under the phone tree and
  *  only for a product the rules placed in Phones: "mobile-accessories" holds
@@ -330,11 +343,16 @@ export function sourcePathIsAccessory(
   return ACCESSORIES_LEAF_RE.test(path) && PHONE_ACCESSORY_PATH_RE.test(path);
 }
 
-/** True when a model-only title from an accessory brand is an accessory. */
+/** True when a model-only title from an accessory brand is an accessory. The
+ *  brand field or the title's own leading name both count, because a row can
+ *  carry a device maker in its brand column while the manufacturer named in the
+ *  title is the accessory brand. */
 function isAccessoryBrandTitle(title: string, brand: string | null): boolean {
-  if (!brand || !ACCESSORY_BRANDS.has(brand.trim().toLowerCase())) return false;
   if (STORAGE_IN_TITLE_RE.test(title)) return false;
-  return DEVICE_MODEL_RE.test(title);
+  const stored = brand?.trim().toLowerCase() ?? "";
+  const accessoryBrand =
+    (stored !== "" && ACCESSORY_BRANDS.has(stored)) || ACCESSORY_BRAND_PREFIX_RE.test(title.trim());
+  return accessoryBrand && DEVICE_MODEL_RE.test(title);
 }
 
 /** True when the title names an accessory OF a device rather than a device. */
