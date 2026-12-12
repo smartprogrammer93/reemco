@@ -287,7 +287,13 @@ describe("price-drop alerts", () => {
     const expired = await confirmAlert(catalog.db, token, { now: NOW, secret: SECRET, origin: ORIGIN });
     expect(expired.status).toBe("expired");
 
-    const tampered = await confirmAlert(catalog.db, `${token.slice(0, -2)}xx`, {
+    // Flip the signature's first character. Replacing the last two with "xx"
+    // is a no-op when the MAC already ends in "xx", and the last base64url
+    // character carries padding bits a change may not alter, so the token
+    // could stay valid and answer "expired" instead of "invalid".
+    const [version, idPart, signature] = token.split(".");
+    const tamperedToken = `${version}.${idPart}.${signature[0] === "A" ? "B" : "A"}${signature.slice(1)}`;
+    const tampered = await confirmAlert(catalog.db, tamperedToken, {
       now: NOW,
       secret: SECRET,
       origin: ORIGIN,
