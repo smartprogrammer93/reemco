@@ -24,7 +24,7 @@
  */
 import type { CatalogDb } from "@/lib/catalog/db";
 import type { RawProduct } from "@/lib/retailers/types";
-import { axesOf, matchAttributes, sameFamily } from "@/lib/match/attributes";
+import { axesOf, matchAttributes, sameFamily, titleLineCompatible } from "@/lib/match/attributes";
 import { createProduct, writeAlias } from "@/lib/match/resolve";
 import { titleAliasKey } from "@/lib/match/normalize";
 import { MATCHER_VERSION } from "@/lib/match/rematch";
@@ -89,14 +89,16 @@ interface OfferAxisRow {
   retailer_id: string;
   external_id: string;
   axes: Record<string, unknown>;
+  title: string;
 }
 
-/** The tuple the split groups offers by. Every axis the gate reads is here, so
- *  two offers the gate would not join land in different groups. */
-export function axisTuple(axes: Record<string, unknown>): string {
+/** The sellable axes a split groups by, without the stored family string: the
+ *  offer's own line words decide the family, and a brand-omitted spelling must
+ *  not fork one product. */
+function lineTuple(axes: Record<string, unknown>): string {
   return [
     "capacity", "storage", "model", "screen", "pack", "bundle", "job", "count",
-    "vendor", "stage", "connectivity", "edition", "shade", "family", "form",
+    "vendor", "stage", "connectivity", "edition", "shade", "form",
     "connector", "network", "os", "cpu", "generation", "set", "denomination",
     "transmitters",
   ]
@@ -288,18 +290,30 @@ async function splitProduct(
   productId: string,
 ): Promise<{ products: number; moved: number; skipped: number }> {
   const { rows: offers } = await db.query<OfferAxisRow>(
-    `select id, retailer_id, external_id, axes from offers where product_id = $1`,
+    `select o.id, o.retailer_id, o.external_id, o.axes,
+            (select ro.payload->>'title'
+               from raw_offers ro
+              where ro.retailer_id = o.retailer_id and ro.external_id = o.external_id
+              order by ro.fetched_at desc limit 1) as title
+       from offers o where o.product_id = $1`,
     [productId],
   );
   if (offers.length < 2) return { products: 0, moved: 0, skipped: 0 };
-  const groups = new Map<string, OfferAxisRow[]>();
+  // Group by the sellable axes AND the line words the offer's own title
+  // names. Equal axes are not enough: a brand-only family ("Bayara") folded
+  // "Black Seed" and "Black Eye Beans" onto one card, and their prices were
+  // the only evidence left. The line check keeps a brand-omitted twin
+  // ("Black Seed") with the branded spelling.
+  const groups: OfferAxisRow[][] = [];
   for (const offer of offers) {
-    const key = axisTuple(offer.axes);
-    const list = groups.get(key);
-    if (list) list.push(offer);
-    else groups.set(key, [offer]);
+    const tuple = lineTuple(offer.axes);
+    const target = groups.find(
+      (group) => lineTuple(group[0].axes) === tuple && titleLineCompatible(group[0].title, offer.title ?? ""),
+    );
+    if (target) target.push(offer);
+    else groups.push([offer]);
   }
-  if (groups.size < 2) return { products: 0, moved: 0, skipped: 0 };
+  if (groups.length < 2) return { products: 0, moved: 0, skipped: 0 };
 
   const { rows: owner } = await db.query<{
     family_id: string | null;
@@ -318,9 +332,12 @@ async function splitProduct(
   const ownerAttrs = owner[0]
     ? matchAttributes(owner[0].title_en, owner[0].brand ?? undefined)
     : null;
-  const ownerTuple = axisTuple(ownerAxes);
-  const ordered = [...groups.values()].sort((a, b) => b.length - a.length);
-  let keep = groups.get(ownerTuple);
+  const ownerTuple = lineTuple(ownerAxes);
+  const ordered = [...groups].sort((a, b) => b.length - a.length);
+  let keep = groups.find(
+    (group) =>
+      lineTuple(group[0].axes) === ownerTuple && titleLineCompatible(group[0].title, owner[0]?.title_en ?? ""),
+  );
   const ownerJob = String(ownerAxes.job ?? "");
   if (!keep && ownerJob !== "") {
     const jobMatches = ordered.filter((group) => String(group[0]?.axes.job ?? "") === ownerJob);

@@ -30,7 +30,6 @@ import {
   axesEvidence,
   colourDiffers,
   familyKeyOf,
-  hasModelEvidence,
   variantAxesConflict,
   variantAxesOf,
   variantKeyOf,
@@ -111,6 +110,77 @@ export function isVariantOf(a: MatchAttributes, b: MatchAttributes): boolean {
  * card. Two spellings of the SAME title still join: there is nothing else to
  * tell apart.
  */
+/** Pack sizes, pack nouns and listing chrome that do not name the product
+ *  line. A line signature drops these so "Bayara Black Seed 200 g" and
+ *  "Bayara Black Seed" read as one line, while "Black Seed" and "Black Eye
+ *  Beans" stay apart. "free" is kept: a sugar-free drink is its own line. */
+const LINE_NOISE: ReadonlySet<string> = new Set([
+  "the", "and", "for", "with", "of", "in", "on", "to", "from", "by", "per",
+  "new", "original", "fresh", "premium", "quality", "best", "special",
+  "offer", "price", "imported", "local", "pure", "natural", "classic",
+  "supreme", "deluxe", "advanced", "essential", "bonus", "selected", "finest",
+  "pack", "packs", "packet", "packets", "pcs", "pc", "pieces", "piece",
+  "count", "ct", "unit", "units", "bottle", "bottles", "box", "boxes",
+  "tube", "tubes", "jar", "jars", "can", "cans", "tin", "tins", "sachet",
+  "sachets", "carton", "cartons", "bag", "bags", "value", "multipack",
+  "assorted", "single", "total", "top", "down", "squeezy", "family", "size",
+  // Standalone unit words a store prints after the number.
+  "g", "gm", "gms", "kg", "kgs", "mg", "ml", "l", "ltr", "litre", "litres",
+  "liter", "liters", "oz", "tablet", "tablets", "capsule", "capsules",
+  "sachet", "sachets", "sheet", "sheets",
+  // The audience is not the line: "For Him" and "For Men" are one product.
+  "men", "women", "man", "woman", "him", "her", "unisex", "ladies", "gents",
+  "boys", "girls", "boy", "girl",
+  // Arabic pack nouns.
+  "كجم", "كغ", "جم", "غرام", "مل", "لتر", "لترات", "مغ", "حبة", "حبات",
+  "قرص", "اقراص", "كبسولة", "كبسولات", "كيس", "اكياس", "عبوة", "عبوات",
+]);
+
+/** A token that is a pack size ("500ml", "1.5l", "30x250ml", "6x330g", "12").
+ *  Storage ("256gb") is kept: it is identity for devices. */
+const SIZE_TOKEN_RE =
+  /^\d+(?:[.,]\d+)?(?:x\d+(?:[.,]\d+)?)?(?:g|gm|gms|kg|kgs|mg|ml|l|ltr|litre|litres|liter|liters|oz|pcs|pc|piece|pieces|tablets?|tabs?|caplets?|capsules?|softgels?|sachets?|bags?|sheets?|count|ct)?$/;
+
+/**
+ * The product-line words a title names, with pack sizes and listing chrome
+ * removed. A brand-only family key ("Bayara", "Clorox") hides that "Black Eye
+ * Beans" and "Black Seed" are different lines; this is the evidence that keeps
+ * them apart.
+ */
+export function titleIdentitySignature(title: string): string {
+  return [...new Set(
+    title
+      .toLowerCase()
+      .replace(/[^a-z0-9\u0600-\u06FF]+/g, " ")
+      .split(/\s+/)
+      .filter((word) => word.length > 1 && !SIZE_TOKEN_RE.test(word) && !LINE_NOISE.has(word)),
+  )].sort().join(" ");
+}
+
+/**
+ * True when the two titles can name the same line: the same words, or one
+ * store's brand-omitted spelling (at most two extra words). A different line
+ * ("Black Seed" vs "Black Eye Beans") is false even when every parsed axis
+ * agrees.
+ */
+export function titleLineCompatible(a: string, b: string): boolean {
+  const sa = new Set(titleIdentitySignature(a).split(" ").filter(Boolean));
+  const sb = new Set(titleIdentitySignature(b).split(" ").filter(Boolean));
+  if (sa.size === 0 || sb.size === 0) return true;
+  if (sa.size === sb.size && [...sa].every((word) => sb.has(word))) return true;
+  const [small, large] = sa.size < sb.size ? [sa, sb] : [sb, sa];
+  return [...small].every((word) => large.has(word)) && large.size - small.size <= 2;
+}
+
+/** A model code, a game-credit denomination or a two-word model line. A single
+ *  brand word ("Bayara", "Rose", "Clorox") is not line evidence, and a pack
+ *  size alone is not either: "Bayara Black Seed 200 g" still names only the
+ *  brand. */
+function hasProductLineEvidence(a: MatchAttributes): boolean {
+  if (a.fields.modelNumber !== "" || a.axes.denomination !== "") return true;
+  return a.fields.modelLine.split(" ").filter((token) => token.length > 1).length >= 2;
+}
+
 export function sameSkuForCatalog(a: MatchAttributes, b: MatchAttributes): boolean {
   if (variantAxesConflict(a.axes, b.axes)) return false;
   if (colourDiffers(a.axes, b.axes)) return false;
@@ -129,8 +199,11 @@ export function sameSkuForCatalog(a: MatchAttributes, b: MatchAttributes): boole
     // different pack/form/strength must not fall back to the device rule.
     if (aConsumable && bConsumable) return false;
   }
-  if (!hasModelEvidence(a.axes) && !hasModelEvidence(b.axes) && a.title.toLowerCase() !== b.title.toLowerCase()) {
-    return false;
+  // A title whose only line word is the brand ("Bayara", "Rose", "Clorox")
+  // carries no model evidence: when either side is that weak, the two titles
+  // must agree on their line words, not merely on the parsed fields.
+  if ((!hasProductLineEvidence(a) || !hasProductLineEvidence(b)) && a.title.toLowerCase() !== b.title.toLowerCase()) {
+    return titleLineCompatible(a.title, b.title);
   }
   return (
     a.fields.brand === b.fields.brand || a.fields.brand === "" || b.fields.brand === ""

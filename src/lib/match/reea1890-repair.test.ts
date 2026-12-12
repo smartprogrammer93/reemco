@@ -224,3 +224,23 @@ describe("the repair only runs on the swapped-in catalog", () => {
     expect((await repairState(db))?.version).toBe(REPAIR_RULES_VERSION);
   });
 });
+
+describe("a brand-only family is not one product line", () => {
+  it("splits Black Eye Beans from Black Seed when the old catalog folded them", async () => {
+    const seed = await store(blinkId, raw("Bayara Black Seed 200 g", { priceKwd: "0.585" }));
+    const beans = await store(quadraId, raw("Bayara Black Eye Beans", { priceKwd: "0.235" }));
+    await foldOnto(seed.productId, [beans.productId]);
+    const result = await splitAxisMixes(db, {});
+    expect(result.moved).toBeGreaterThan(0);
+    expect(await offersOf(seed.productId)).toBe(1);
+  });
+
+  it("keeps two spellings of one line on the same card", async () => {
+    const seed = await store(blinkId, raw("Bayara Black Seed 200 g", { priceKwd: "0.585" }));
+    const twin = await store(quadraId, raw("Black Seed 200 g", { priceKwd: "0.600" }));
+    await foldOnto(seed.productId, [twin.productId]);
+    const result = await splitAxisMixes(db, {});
+    expect(result.moved).toBe(0);
+    expect(await offersOf(seed.productId)).toBe(2);
+  });
+});
