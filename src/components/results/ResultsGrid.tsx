@@ -1,5 +1,6 @@
 "use client";
 
+import { Fragment } from "react";
 import { ProductCard } from "@/components/ds/ProductCard";
 import type { Locale } from "@/components/ds/format";
 import { LoadMore } from "@/components/infinite/LoadMore";
@@ -7,8 +8,8 @@ import { useInfiniteBatches } from "@/components/infinite/use-infinite-batches";
 import type { ResultCard } from "@/lib/results/view";
 
 const copy = {
-  en: { grid: "Search results" },
-  ar: { grid: "نتائج البحث" },
+  en: { grid: "Search results", accessories: "Accessories" },
+  ar: { grid: "نتائج البحث", accessories: "إكسسوارات" },
 } as const;
 
 /**
@@ -58,6 +59,11 @@ export function ResultsGrid({
     locale,
     idOf: (card) => card.id,
   });
+  // The catalog ranks a device query's accessories after the device. Paint
+  // them under a labelled section so a shopper never reads a case as the
+  // device: the cards carry their own "Accessory" label and the heading marks
+  // the boundary.
+  const firstAccessory = pager.items.findIndex((card) => card.accessory);
 
   return (
     <section aria-label={t.grid} className="flex flex-col gap-5">
@@ -67,33 +73,43 @@ export function ResultsGrid({
         data-product-count={pager.items.length}
       >
         {pager.items.map((card, index) => (
-          <li key={card.id} className="min-w-0">
-            <ProductCard
-              locale={locale}
-              productId={card.id}
-              href={card.href}
-              brand={card.brand}
-              variant={[card.storage, card.color].filter(Boolean).join(" · ") || undefined}
-              title={card.title}
-              price={card.price}
-              was={card.was}
-              stores={card.stores}
-              storeCount={card.storeCount}
-              imageSrc={card.imageSrc}
-              imageAlt={card.imageAlt}
-              fallbackSrc={card.fallbackSrc}
-              variantCount={card.variantCount}
-              variantLabel={card.variantLabel}
-              variantChip={card.variantChip}
-              priority={index === 0}
-              outOfStock={card.outOfStock}
-              official={card.official}
-              deliveryToday={card.deliveryToday}
-              accessory={card.accessory}
-              condition={card.condition}
-              unitPrice={card.unitPrice}
-            />
-          </li>
+          <Fragment key={card.id}>
+            {index === firstAccessory && index > 0 && (
+              <li key="accessory-heading" className="col-span-full flex items-center gap-3 pt-1">
+                <h2 className="text-[12.5px] font-semibold uppercase tracking-[0.04em] text-ink-muted">
+                  {t.accessories}
+                </h2>
+                <span aria-hidden className="h-px flex-1 bg-line" />
+              </li>
+            )}
+            <li key="card" className="min-w-0">
+              <ProductCard
+                locale={locale}
+                productId={card.id}
+                href={card.href}
+                brand={card.brand}
+                variant={[card.storage, card.color].filter(Boolean).join(" · ") || undefined}
+                title={card.title}
+                price={card.price}
+                was={card.was}
+                stores={card.stores}
+                storeCount={card.storeCount}
+                imageSrc={card.imageSrc}
+                imageAlt={card.imageAlt}
+                fallbackSrc={card.fallbackSrc}
+                variantCount={card.variantCount}
+                variantLabel={card.variantLabel}
+                variantChip={card.variantChip}
+                priority={index === 0}
+                outOfStock={card.outOfStock}
+                official={card.official}
+                deliveryToday={card.deliveryToday}
+                accessory={card.accessory}
+                condition={card.condition}
+                unitPrice={card.unitPrice}
+              />
+            </li>
+          </Fragment>
         ))}
       </ul>
       <LoadMore
