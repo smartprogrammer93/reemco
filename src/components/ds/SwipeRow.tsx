@@ -22,7 +22,7 @@ export function SwipeRow({
   return (
     <ul
       aria-label={label}
-      className={`mt-4 flex list-none gap-3 overflow-x-auto p-0 pb-1 snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [margin-inline:calc(-1*var(--rc-gutter))] [padding-inline:var(--rc-gutter)] [scroll-padding-inline:var(--rc-gutter)] md:grid md:grid-cols-2 md:gap-4 md:overflow-visible lg:grid-cols-4 lg:gap-5 md:[margin-inline:0] md:[padding-inline:0] md:[scroll-padding-inline:0] ${className}`}
+      className={`mt-4 flex list-none gap-3 overflow-x-auto p-0 pb-1 snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [margin-inline:calc(-1*var(--gutter-mobile))] [padding-inline:var(--gutter-mobile)] [scroll-padding-inline:var(--gutter-mobile)] md:grid md:grid-cols-2 md:gap-4 md:overflow-visible lg:grid-cols-4 lg:gap-5 md:[margin-inline:0] md:[padding-inline:0] md:[scroll-padding-inline:0] ${className}`}
     >
       {children}
     </ul>

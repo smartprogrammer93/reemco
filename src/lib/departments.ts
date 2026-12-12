@@ -32,6 +32,9 @@ export interface CategoryNode {
 export interface Department {
   slug: string;
   name: LocalizedName;
+  /** A short name for tight chrome (the phone scope chip): "Pharmacy", not
+   *  "Pharmacy & health". Never a different department, only a shorter name. */
+  shortName: LocalizedName;
   /** The home-grid tile; "other" is not a tile. */
   tile: boolean;
   categories: readonly CategoryNode[];
@@ -52,6 +55,7 @@ export const DEPARTMENTS: readonly Department[] = [
   {
     slug: "electronics",
     name: { en: "Electronics", ar: "الإلكترونيات" },
+    shortName: { en: "Electronics", ar: "الإلكترونيات" },
     tile: true,
     categories: [
       cat("phones", "Phones", "الهواتف", true),
@@ -77,6 +81,7 @@ export const DEPARTMENTS: readonly Department[] = [
   {
     slug: "home-furniture",
     name: { en: "Home & furniture", ar: "المنزل والأثاث" },
+    shortName: { en: "Home", ar: "المنزل" },
     tile: true,
     categories: [
       cat("home", "Home & furniture", "المنزل والأثاث", true),
@@ -92,6 +97,7 @@ export const DEPARTMENTS: readonly Department[] = [
   {
     slug: "fashion",
     name: { en: "Fashion", ar: "الأزياء" },
+    shortName: { en: "Fashion", ar: "الأزياء" },
     tile: true,
     categories: [
       cat("fashion-women", "Women's fashion", "أزياء نسائية"),
@@ -105,6 +111,7 @@ export const DEPARTMENTS: readonly Department[] = [
   {
     slug: "beauty-care",
     name: { en: "Beauty", ar: "الجمال" },
+    shortName: { en: "Beauty", ar: "الجمال" },
     tile: true,
     categories: [
       cat("beauty", "Beauty", "الجمال", true),
@@ -118,6 +125,7 @@ export const DEPARTMENTS: readonly Department[] = [
   {
     slug: "groceries",
     name: { en: "Grocery", ar: "البقالة" },
+    shortName: { en: "Grocery", ar: "البقالة" },
     tile: true,
     categories: [
       cat("grocery", "Grocery", "البقالة", true),
@@ -132,6 +140,7 @@ export const DEPARTMENTS: readonly Department[] = [
   {
     slug: "pharmacy-health",
     name: { en: "Pharmacy & health", ar: "الصيدلية والصحة" },
+    shortName: { en: "Pharmacy", ar: "الصيدلية" },
     tile: true,
     categories: [
       cat("pharmacy", "Pharmacy", "الصيدلية", true),
@@ -144,6 +153,7 @@ export const DEPARTMENTS: readonly Department[] = [
   {
     slug: "toys",
     name: { en: "Toys, kids & more", ar: "الألعاب والأطفال والمزيد" },
+    shortName: { en: "Toys", ar: "الألعاب" },
     tile: true,
     categories: [
       cat("toys-games", "Toys & games", "ألعاب الأطفال"),
@@ -156,6 +166,7 @@ export const DEPARTMENTS: readonly Department[] = [
   {
     slug: "other",
     name: { en: "Other", ar: "أخرى" },
+    shortName: { en: "Other", ar: "أخرى" },
     tile: false,
     categories: [],
   },

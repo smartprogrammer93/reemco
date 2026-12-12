@@ -16,6 +16,7 @@ import {
   departmentCopy,
   departmentHref,
   departmentLabel,
+  departmentShortLabel,
   departmentText,
   isDepartmentSlug,
   TILE_DEPARTMENTS,
@@ -104,11 +105,20 @@ export default function SiteHeader({
   const searchAction = localeHref(locale, "/results");
   const departmentNames = departmentCopy(locale);
   const scopedName = department ? departmentLabel(department.slug, locale) : "";
+  // The chip names the department in a short form ("in Pharmacy"): the phone
+  // field shares its row with the mark, the menu and the chip, so the full
+  // name and the full placeholder cannot both fit (see chrome.css).
+  const scopedShortName = department ? departmentShortLabel(department.slug, locale) : "";
   const scopedPlaceholder = department
+    ? departmentNames.searchScoped
+    : t.searchPlaceholder;
+  // The field's accessible name stays explicit even though the visible hint is
+  // one word: a screen reader still hears which department the search is in.
+  const scopedAriaLabel = department
     ? departmentText(departmentNames.searchIn, { name: scopedName })
     : t.searchPlaceholder;
   const scopePillLabel = department
-    ? departmentText(departmentNames.scopePill, { name: scopedName })
+    ? departmentText(departmentNames.scopePill, { name: scopedShortName })
     : "";
   const goAllDepartments = () => {
     router.push(localeHref(locale, query ? `/results?q=${encodeURIComponent(query)}` : "/"));
@@ -161,6 +171,10 @@ export default function SiteHeader({
                 </option>
               ))}
             </select>
+            {/* The active scope, as a chip that clears it (the select above is
+                hidden below 1024). It names the department in its short form
+                and keeps a 44px target; the label ellipsizes inside the chip
+                if it ever outgrows the row. */}
             {department ? (
               <button
                 type="button"
@@ -169,7 +183,9 @@ export default function SiteHeader({
                 aria-label={`${scopePillLabel} — ${departmentNames.allDepartments}`}
               >
                 <bdi>{scopePillLabel}</bdi>
-                <span aria-hidden>×</span>
+                <span aria-hidden className="sc-scope-pill-x">
+                  ×
+                </span>
               </button>
             ) : null}
             <button type="submit" className="sc-search-submit" aria-label={t.searchButton}>
@@ -191,7 +207,7 @@ export default function SiteHeader({
               id="header-q"
               defaultValue={query || undefined}
               placeholder={scopedPlaceholder}
-              ariaLabel={scopedPlaceholder}
+              ariaLabel={scopedAriaLabel}
             />
           </form>
         ) : null}

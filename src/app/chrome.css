@@ -262,9 +262,10 @@ input[type="search"]::-webkit-search-decoration {
   flex: none;
   align-items: center;
   gap: 4px;
-  min-block-size: 30px;
-  max-inline-size: 118px;
-  padding-inline: 9px;
+  /* WCAG 2.2 AA tap target: the chip is a clear-the-scope button. */
+  min-block-size: 44px;
+  max-inline-size: 100%;
+  padding-inline: 8px;
   border: 0;
   border-radius: var(--radius-pill);
   background: var(--color-brand-50);
@@ -274,11 +275,29 @@ input[type="search"]::-webkit-search-decoration {
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .sc-scope-pill:hover {
   background: var(--color-brand-100);
+}
+.sc-scope-pill:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+/* The chip clips its own box and the label is the box that ellipsizes:
+ * text-overflow does not reach an inline child, which is why the old label was
+ * cut mid-word ("in Pharmacy & h"). The short department name fits at 375;
+ * this is the safety net for a narrower phone or a longer name. */
+.sc-scope-pill bdi {
+  display: block;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sc-scope-pill-x {
+  flex: none;
+  font-size: 13px;
+  line-height: 1;
 }
 html[lang="ar"] .sc-scope-pill {
   font-family: var(--font-arabic);
@@ -726,7 +745,8 @@ html[lang="ar"] .sc-scope-pill {
     min-inline-size: 0;
     max-inline-size: none;
     margin-inline-start: 0;
-    block-size: 40px;
+    /* 46px leaves the 44px scope chip a 1px seat inside the border. */
+    block-size: 46px;
     padding-inline: 10px;
     gap: 6px;
   }
@@ -744,15 +764,6 @@ html[lang="ar"] .sc-scope-pill {
     inline-size: 44px;
     block-size: 44px;
     margin-inline: -13.5px;
-  }
-  .sc-scope-pill {
-    max-inline-size: 92px;
-    min-block-size: 26px;
-    padding-inline: 7px;
-    font-size: 11px;
-  }
-  html[lang="ar"] .sc-scope-pill {
-    font-size: 11.5px;
   }
   .sc-utils {
     margin-inline-start: auto;
