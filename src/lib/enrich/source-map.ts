@@ -781,6 +781,105 @@ const STORE_MAPS: Readonly<Record<string, StoreMap>> = {
     ],
     defaultSlug: "pharmacy",
   },
+
+  // Pharmazone publishes no product_type; its Shopify tags name the aisle
+  // ("Medicine", "Skin Care", "Vitamins & Supplements", "Mom & Baby", …) and
+  // the ingester records the tag set as the store path. The families below are
+  // ordered from the pharmacy and beauty shelves to the broad tags, so a
+  // medicine, a supplement and a cosmetic each land in their own department
+  // and never in Other.
+  pharmazone: {
+    rules: [
+      rule(
+        "medical-devices",
+        /\b(blood pressure|thermometers?|nebulizers?|walkers?|wheelchairs?|knee|foot support|wrist|palm|arm|elbow|ankle|abdominal|rib|back|lumbosacral|neck|shoulder|thigh|pelvic|compression|mobility|commode|glucose monitors?|test strips|lancets?|pulse oximeters?|stethoscopes?|hearing aids?|first aid|bandages?|plasters?|gauze|dressings?|medical tapes?|antiseptic|wound|medical disposables?|gloves?|scales?|hot cold|heating pads?|pregnancy tests?|ovulation|fertility tests?|aspirators?|breathing aids?|cgm|insulin|pen needles?|syringes?|dose measuring|senior care|incontinence|underpads|braces|medical devices?|healthcare supplies|diagnostic|pillows?|mattresses?|humidifiers?|ear protection)\b/,
+      ),
+      rule(
+        "vitamins-supplements",
+        /\b(vitamins?|supplements?|minerals?|multivitamins?|omega|fish oil|herbal|probiotics?|immune booster|immunity booster|antioxidants?|bone health|brain health|heart health|heart supplements|anemia|fertility health|hair skin nails|healthy digestion|other vitamins|deficiency|wellbeing|fitness nutrition|protein|mass gainers?|pre workout|post workout|electrolytes|hydration|rehydration|fat burners?|energy booster|weight loss|slimming tea|dehydration|kids vitamins|men s vitamins|women s vitamins|prenatal|bee products|gummies|natural extracts|muscle recovery|performance boosters?|sports nutrition|muscle joint support|muscles joints vitamins)\b/,
+      ),
+      rule(
+        "medicine",
+        /\b(medicine|medication|rx|analgesics?|antipyretic|pain relief|fever|cold|cough|flu|sore throat|allergy|asthma|respiratory|antacids?|heartburn|indigestion|antispasmodics?|anti inflammatory|antibacterial|contraceptives?|diabetes|hypertension|hyperlipidemia|hemorrhoids|nausea|vomiting|constipation|diarrhea|burn relief|neurology|sleep|sleeping|relax|topical|enema|digestion|eye medication|nose medication|ear medication|hormonal|thyroid|weight management medication|period pain|urinary|vaginal|sexual health|fertility)\b/,
+      ),
+      rule(
+        "mother-baby",
+        /\b(mom baby|mommy|baby|pregnancy|breastfeeding|breast pumps?|diapers?|nappies?|pacifiers?|teethers?|bottles?|nipples?|feeding|teething|changing mats?|sterilizers?|warmers?|wipes|lotions?|oils?|shampoo|body wash|grooming|hygiene|monitors?|safety accessories|swimming pants)\b/,
+      ),
+      rule(
+        "makeup",
+        /\b(makeup|make up|lip|eyeshadow|mascara|eyeliner|foundation|concealer|blush|highlighter|lashes|brows|nail polish|nail enamel|nail varnish|lipstick|lip gloss|palettes?|powder|makeup removers?|makeup tools|beauty accessories|beauty tools|dermatherapy|eyebrows care|eyelash)\b/,
+      ),
+      rule(
+        "skincare",
+        /\b(skin care|skincare|korean skin|cleansers?|moisturizers?|moisturisers?|serums?|toners?|mists?|exfoliators?|scrubs?|masks?|sun care|spf|sunscreen|after sun|tanning|bronzing|skin concerns?|body concerns?|anti aging|anti pigmentation|anti scar|acne|brightening|cellulite|dark circles|dark spots|eczema|hyperpigmentation|pore minimizer|puffy eyes|rosacea|sebum control|summer skincare|filler|gua sha|facial rollers?|led light therapy|facial devices?|microcurrent|eye care|eye health|dry eye|korean treatments|korean moisturizers|korean cleansers)\b/,
+      ),
+      rule(
+        "hair",
+        /\b(hair care|haircare|shampoo|conditioner|hair treatments?|hair color|hair colour|styling products?|hair masks?|scalp|hair tools?|hair dryers?|straighteners?|stylers?|brushes|combs?|hair removal|epilators?|ipl|beard care|hair oils?|dry shampoo|heat protection|hair concerns?|hair serums?)\b/,
+      ),
+      rule("fragrance", /\b(perfumes?|fragrances?|body mist|body mists|eau de parfum|edp|cologne|unisex)\b/),
+      rule(
+        "personal-care",
+        /\b(body care|body moisturizers?|body wash|shower gel|bath shower|bath products?|soaps?|deodorants?|antiperspirants?|roll on|oral care|toothpaste|toothbrushes?|electric toothbrushes?|mouthwash|interdental|dental floss|teeth|tongue|denture|oral treatments?|oral sprays?|breath fresheners?|razors?|shaving|after shave|hand care|foot care|feminine hygiene|femine hygiene|pads?|tampons?|intimate|women s care|men s care|menstrual|lubricants?|condoms?|cotton pads?|contact lenses?|lens care|multi purpose solutions?|optics|glasses?|reading glasses?|massagers?|grooming devices?|ear care|body tape|nail care|nail tools|nails)\b/,
+      ),
+      rule("watches-jewellery", /\b(earrings?|bracelets?|nose rings?|jewellery|jewelry)\b/),
+      rule("grocery", /\b(chewing gum|sweeteners?|snacks?)\b/),
+      rule("household", /\b(fabric softeners?|surface cleaners?|toy cleaners?|cleaning solutions?|laundry detergents?)\b/),
+      rule("kitchen-appliances", /\b(food makers?|processors?)\b/),
+      rule("sports", /\b(yoga|pilates|resistance bands?|weights?|mats?|rollers?)\b/),
+      rule("fashion-women", /\b(slimming wear)\b/),
+      rule("beauty", /\b(beauty)\b/),
+      rule("pharmacy", /\b(health|other)\b/),
+    ],
+    defaultSlug: "pharmacy",
+    strongDefault: true,
+  },
+
+  // Metro Pharmacy publishes an OpenCart category tree (Medicine, Skin Care,
+  // Hair Care, Vitamins, Mom & Baby, Devices & Accessories, Beauty, Oral,
+  // Optics, …). The product page breadcrumb names the store's own aisle, so
+  // the same ordered families place a medicine, a supplement and a cosmetic in
+  // their department; a mixed leaf ("Great Deals", "Back to school kit") is a
+  // bucket and lets the title decide.
+  "metro-pharmacy": {
+    rules: [
+      rule(
+        "medical-devices",
+        /\b(devices and accessories|medical instruments|pill box|syringes|pregnancy tools|thermometers|first aid|blood glucose|blood pressure|blood oxygen|mobility|body support|ovulation|baby medical devices|skincare tools|scales|hearing aids|test strips|lancets|glucose|nebulizers|respiratory|walkers|wheelchairs|commode|compression|braces|support|medical|diagnostic|incontinence|underpads|senior|hot cold|heating pads|humidifiers|pillows|mattresses)\b/,
+      ),
+      rule(
+        "medicine",
+        /\b(medicine|analgesics|antipyretic|anti inflammatory|antibacterial|antispasmodic|burn relief|cold cough flu|cold flu relief|constipation|diarrhea|contraceptives|diabetes medication|ear medication|hemorrhoids|hemorrhage|hyperlipidemia|hypertension|muscles joint medicine|nausea|vomiting|neurology|nose medication|other medication|probiotics|digestion|sleep and relax|sleeping aids|topical|allergy asthma|antacid|sore throat|lozenges|eye medication|vaginal infections|women fertility|male fertility|urinary|period pain|heartburn|indigestion|pain relief|fever|respiratory care)\b/,
+      ),
+      rule(
+        "vitamins-supplements",
+        /\b(vitamins|antioxidants|healthy digestion|fertility health|hair skin nails|heart supplements|multivitamins|weight loss|muscles and joints vitamins|anemia|herbal|bone health|brain health|immune booster|other vitamins|mineral deficiency|baby children vitamins|dehydration|fitness|sports nutrition|fat burn|energy booster|heart health|protem pharma|pure health|puritans pride|wellbeing nutrition)\b/,
+      ),
+      rule(
+        "mother-baby",
+        /\b(mom baby|mommy|baby|pregnancy|lactation|breastfeeding|breast pumps|diapers|pacifiers|teethers|bottles|nipples|feeding|teething|changing mats|sterilizers|warmers|wipes|lotions|oils|grooming|hygiene|monitors|safety|swimming pants|skin soothing)\b/,
+      ),
+      rule("makeup", /\b(eyelash|eyebrows|lashes|brows|makeup|lip|foundation|nail polish|nail enamel|makeup removal|makeup remover|beauty accessories)\b/),
+      rule(
+        "skincare",
+        /\b(skin care|skincare|skin cleansing|cleansers|moisturisers|moisturizing|serums|toners|mist|exfoliants|scrubs|masks|sun care|sun protection|spf|sunscreen|after sun|tanning|bronzing|skin concerns|anti aging|anti pigmentation|anti scar|acne|brightening|cellulite|dark circles|dark spots|eczema|hyperpigmentation|pore minimizer|puffy eyes|rosacea|sebum control|summer skincare|filler|gua sha|facial rollers|led light|facial devices|microcurrent|korean|numis med|paxas white glow)\b/,
+      ),
+      rule("hair", /\b(hair care|haircare|anti dandruff|anti lice|hair dyes|hair loss|hair moisturizing|hair serums|hair strengthening|hair styling|hair treatments|scalp care|shampoo|conditioner|hair removal|beard)\b/),
+      rule("fragrance", /\b(perfumes?|fragrances?|body mist|eau de parfum|cologne|unisex)\b/),
+      rule(
+        "personal-care",
+        /\b(deodorants|deo roll|oral|mouthwash|toothbrush|toothpaste|floss|teeth|breath freshener|chewing gum|orthodontic|antiseptic|intimate|femine hygiene|feminine hygiene|women|men|condoms|lubricants|optics|coloured lenses|eye care|lens|glasses|reading glasses|body firming|slimming wear|massagers|grooming)\b/,
+      ),
+      rule("watches-jewellery", /\b(earrings|bracelets|nose rings|jewellery)\b/),
+      rule("grocery", /\b(sugar free snacks|snacks|sweeteners)\b/),
+      rule("household", /\b(fabric softeners|cleaners|cleaning solutions|laundry detergents)\b/),
+      rule("beauty", /\b(beauty)\b/),
+      rule("pharmacy", /\b(health)\b/),
+    ],
+    buckets: [bucket("great deals|back to school kit|other")],
+    defaultSlug: "pharmacy",
+    strongDefault: true,  },
 };
 
 /** Words a slugified path is split on, so `washing-machine` reads as two words
@@ -1157,6 +1256,12 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     travel: "broad",
     accessories: "broad",
     nails: "makeup",
+  },
+  "metro-pharmacy": {
+    // The store's "Metro Accessories" aisle sits under Beauty; its own leaf is
+    // just "accessories", which the shared broad-leaf rule would otherwise
+    // send to the store's pharmacy default.
+    accessories: "personal-care",
   },
 };
 

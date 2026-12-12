@@ -17,9 +17,11 @@
  * Sephora Kuwait, the stc device shop and the Zain device shop. The pharmacy
  * gap adds Oscar (a Shopify pharmacy), Al-Mutawa Pharmacies (a Magento pharmacy
  * behind the Kuwait egress) and Yiaco Med Shop (a WooCommerce medical-equipment
- * storefront); the D5 lanes add Boots Kuwait (its public Algolia product index)
- * and Spirit Pharmacy (its own JSON API), so Pharmacy & health has five
- * rule-qualified stores.
+ * storefront). The D5 pharmacy lanes add Boots Kuwait (its public Algolia
+ * product index), Spirit Pharmacy (its own JSON API), Pharmazone (a Shopify
+ * pharmacy whose tags name the aisle) and Metro Pharmacy (an OpenCart category
+ * tree and product pages), so Pharmacy & health has eight rule-qualified
+ * stores.
  */
 import type { RetailerSource } from "@/lib/retailers/types";
 import { aceHardwareSource } from "@/lib/retailers/ace-hardware/source";
@@ -39,10 +41,12 @@ import { ikeaKuwaitSource } from "@/lib/retailers/ikea-kw/source";
 import { jarirKuwaitSource } from "@/lib/retailers/jarir-kw/source";
 import { luluSource } from "@/lib/retailers/lulu/source";
 import { nestSource } from "@/lib/retailers/nest/source";
+import { metroPharmacySource } from "@/lib/retailers/metro-pharmacy/source";
 import { nextStoreSource } from "@/lib/retailers/next-store/source";
 import { noonKuwaitSource } from "@/lib/retailers/noon-kw/source";
 import { ooredooSource } from "@/lib/retailers/ooredoo/source";
 import { oscarSource } from "@/lib/retailers/oscar/source";
+import { pharmazoneSource } from "@/lib/retailers/pharmazone/source";
 import { quadraSource } from "@/lib/retailers/quadra/source";
 import { sephoraKuwaitSource } from "@/lib/retailers/sephora-kw/source";
 import { spiritSource } from "@/lib/retailers/spirit/source";
@@ -75,10 +79,12 @@ export const RETAILER_SOURCES: Record<string, RetailerSource> = {
   [jarirKuwaitSource.slug]: jarirKuwaitSource,
   [luluSource.slug]: luluSource,
   [nestSource.slug]: nestSource,
+  [metroPharmacySource.slug]: metroPharmacySource,
   [nextStoreSource.slug]: nextStoreSource,
   [noonKuwaitSource.slug]: noonKuwaitSource,
   [ooredooSource.slug]: ooredooSource,
   [oscarSource.slug]: oscarSource,
+  [pharmazoneSource.slug]: pharmazoneSource,
   [quadraSource.slug]: quadraSource,
   [sephoraKuwaitSource.slug]: sephoraKuwaitSource,
   [spiritSource.slug]: spiritSource,

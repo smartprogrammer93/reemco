@@ -31,6 +31,8 @@ export interface ShopifySourceConfig {
   policy: CommercialPolicy;
   /** The store's own "call for price" sentinels, with evidence. */
   priceRules?: PriceRules;
+  /** Store-specific parse hooks (a tag-derived category path). */
+  parseOptions?: Pick<ShopifyParseOptions, "categoryResolver">;
 }
 
 const PAGE_LIMIT = 250;
@@ -147,7 +149,7 @@ export function createShopifySource(config: ShopifySourceConfig): RetailerSource
         ctx.log(`${config.slug}: catalog ended`, { page, incremental: Boolean(since) });
         break;
       }
-      const items = parseShopifyPayload(payload, { fetchedAt: ctx.now(), baseUrl });
+      const items = parseShopifyPayload(payload, { fetchedAt: ctx.now(), baseUrl, ...config.parseOptions });
       for (const item of items) {
         const handle = handleFromUrl(item.sourceUrl);
         if (handle) handlePages.set(handle, page);
@@ -194,7 +196,7 @@ export function createShopifySource(config: ShopifySourceConfig): RetailerSource
     async getProduct(ref: ProductRef, ctx: IngestContext): Promise<RawProduct | null> {
       const handle = handleFor(ref);
       if (!handle) return null;
-      const items = await readProduct(baseUrl, handle, { fetchedAt: ctx.now(), baseUrl }, ctx);
+      const items = await readProduct(baseUrl, handle, { fetchedAt: ctx.now(), baseUrl, ...config.parseOptions }, ctx);
       return items.find((item) => item.externalId === ref.externalId) ?? items[0] ?? null;
     },
 
@@ -207,7 +209,7 @@ export function createShopifySource(config: ShopifySourceConfig): RetailerSource
         const url = `${baseUrl}/products.json?limit=${PAGE_LIMIT}&page=${page}`;
         const response = await ctx.fetch(url);
         if (response.ok) {
-          const items = parseShopifyPayload(await response.json(), { fetchedAt: ctx.now(), baseUrl });
+          const items = parseShopifyPayload(await response.json(), { fetchedAt: ctx.now(), baseUrl, ...config.parseOptions });
           const handlesOnPage = new Set(
             items.map((item) => handleFromUrl(item.sourceUrl)).filter((value): value is string => value != null),
           );
@@ -221,7 +223,7 @@ export function createShopifySource(config: ShopifySourceConfig): RetailerSource
 
       // The catalog shifted, or this is a fresh worker process: read the single
       // product document. A missing variant still means the retailer dropped it.
-      const items = await readProduct(baseUrl, handle, { fetchedAt: ctx.now(), baseUrl }, ctx);
+      const items = await readProduct(baseUrl, handle, { fetchedAt: ctx.now(), baseUrl, ...config.parseOptions }, ctx);
       return items.find((item) => item.externalId === ref.externalId) ?? null;
     },
   };
