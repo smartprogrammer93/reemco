@@ -66,4 +66,19 @@ describe("head nouns", () => {
     expect(listingKindOf("PlayStation 5 Bundle with 2 games")).toBe("bundle");
     expect(listingKindOf("Apple iPhone 16", null, true)).toBe("bundle");
   });
+
+  it("reads Arabic spellings in their folded form (ء/ة/أ)", () => {
+    // The query fold turns "حذاء" into "حذاا" and "عباية" into "عبايه"; the
+    // vocabulary is matched through the same fold, so the curated spelling
+    // still answers both the folded query and the raw Arabic title.
+    expect(headNounOf("حذاء رياضي")?.type).toBe("shoes");
+    expect(headNounOf("عباية سوداء")?.type).toBe("abaya");
+    expect(headNounOf("غسالة ملابس")?.type).toBe("washing-machine");
+    expect(headNounOf("مكنسة كهربائية")?.type).toBe("vacuum");
+    expect(headNounOf("قلاية هوائية")?.type).toBe("air-fryer");
+    expect(headNounOf("لعبة اطفال")?.type).toBe("toy");
+    expect(titleHeadNoun("", "ساعة ذكية")?.type).toBe("watch");
+    expect(titleHeadNoun("", "عربة أطفال")?.type).toBe("baby-gear");
+    expect(titleHeadNoun("", "أحذية رجالية")?.type).toBe("shoes");
+  });
 });

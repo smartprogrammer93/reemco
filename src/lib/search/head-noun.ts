@@ -17,6 +17,7 @@
  *
  * Pure and client-safe: no store, no clock, no I/O.
  */
+import { foldArabicLetters } from "./normalize";
 
 /** What one title is relative to the query's head noun. */
 export type HeadNounRelation = "same" | "modifier" | "none";
@@ -86,7 +87,7 @@ const TYPE_RULES: readonly TypeRule[] = [
   { id: "diapers", department: "pharmacy-health", patterns: [/\b(?:diapers?|nappies|pull[-\s]?ups)\b/gi, /(?<![\p{L}\p{N}])(?:حفاض|حفاضات|حفاظ|حفاظات)(?![\p{L}\p{N}])/gu] },
   { id: "baby-wipes", department: "pharmacy-health", patterns: [/\bbaby\s+wipes?\b/gi, /\bwipes?\b/gi] },
   { id: "formula", department: "pharmacy-health", patterns: [/\b(?:infant|baby|follow[-\s]?on|growing[-\s]?up|toddler)\s+(?:formula|milk)\b/gi, /\bformula\b/gi] },
-  { id: "baby-gear", department: "pharmacy-health", patterns: [/\b(?:strollers?|pushchairs?|car\s?seats?|high\s?chairs?|playpens?|baby\s?monitors?|pacifiers?|soothers?|baby\s?bottles?|breast\s?pumps?)\b/gi] },
+  { id: "baby-gear", department: "pharmacy-health", patterns: [/\b(?:strollers?|pushchairs?|car\s?seats?|high\s?chairs?|playpens?|baby\s?monitors?|pacifiers?|soothers?|baby\s?bottles?|breast\s?pumps?)\b/gi, /(?<![\p{L}\p{N}])(?:عربة\s+أطفال|عربه\s+اطفال)(?![\p{L}\p{N}])/gu] },
   { id: "personal-care", department: "pharmacy-health", patterns: [/\b(?:toothpaste|toothbrushes?|mouthwash|deodorants?|soap|body\s+wash|shower\s+gel|razors?|sanitary\s+(?:pads?|napkins?)|tampons?|tissues?|wet\s+wipes?)\b/gi] },
 
   /* ---- Beauty ---- */
@@ -154,7 +155,7 @@ const TYPE_RULES: readonly TypeRule[] = [
 
   /* ---- Toys / stationery / pets ---- */
   { id: "lego", department: "toys", patterns: [/\blego\b/gi, /(?<![\p{L}\p{N}])(?:ليغو|ليجو)(?![\p{L}\p{N}])/gu] },
-  { id: "toy", department: "toys", patterns: [/\b(?:toys?|dolls?|puzzles?|board\s+games?|action\s+figures?|figures?|plush|soft\s+toys?|barbie|funko|playmobil|hot\s+wheels|building\s+blocks?|play\s?sets?|balloons?|nerf)\b/gi, /(?<![\p{L}\p{N}])العاب(?![\p{L}\p{N}])/gu] },
+  { id: "toy", department: "toys", patterns: [/\b(?:toys?|dolls?|puzzles?|board\s+games?|action\s+figures?|figures?|plush|soft\s+toys?|barbie|funko|playmobil|hot\s+wheels|building\s+blocks?|play\s?sets?|balloons?|nerf)\b/gi, /(?<![\p{L}\p{N}])(?:العاب|لعبة|لعبه|دمية|دميه|مكعبات)(?![\p{L}\p{N}])/gu] },
   { id: "stationery", department: "toys", patterns: [/\b(?:stationery|pens?|pencils?|notebooks?|notepads?|journals?|markers?|crayons?|erasers?|sharpeners?|sticky\s+notes?|stickers?|books?|magazines?)\b/gi] },
   { id: "pet", department: "toys", patterns: [/\b(?:cat\s+food|dog\s+food|pet\s+food|cat\s+litter|pet\s+supplies?|pet\s+care|whiskas|felix|purina|pedigree|royal\s+canin)\b/gi] },
 
@@ -177,21 +178,43 @@ const DEPARTMENT_BY_TYPE = new Map(
 const PACKAGING_PHRASE_RE =
   /\b\d+\s*(?:bags?|packs?|pcs|pieces?|bottles?|cans?|boxes?|sachets?|cartons?|jars?|tins?|pouches?|rolls?|capsules?|tablets?|softgels?|count|ct)\b/gi;
 
+/**
+ * A pattern written with the raw Arabic spelling ("حذاء", "عباية") must match
+ * the folded query and the folded title too. Folding the source is safe: the
+ * fold replaces one Arabic letter with one Arabic letter, so the regex syntax
+ * and the match offsets are untouched.
+ */
+const FOLDED_SOURCE = new WeakMap<RegExp, string>();
+function foldedSourceOf(pattern: RegExp): string {
+  const cached = FOLDED_SOURCE.get(pattern);
+  if (cached !== undefined) return cached;
+  const folded = foldArabicLetters(pattern.source);
+  FOLDED_SOURCE.set(pattern, folded);
+  return folded;
+}
+
+function globalFlagsOf(pattern: RegExp): string {
+  return pattern.flags.includes("g") ? pattern.flags : `${pattern.flags}g`;
+}
+
 /** The rightmost product-type match in a title or query, or null. */
 export function headNounOf(text: string): HeadNounMatch | null {
-  const lower = text.toLowerCase().replace(PACKAGING_PHRASE_RE, " ");
+  const cleaned = text.toLowerCase().replace(PACKAGING_PHRASE_RE, " ");
+  const folded = foldArabicLetters(cleaned);
   let best: HeadNounMatch | null = null;
   for (const rule of TYPE_RULES) {
     for (const pattern of rule.patterns) {
-      const flags = pattern.flags.includes("g") ? pattern.flags : `${pattern.flags}g`;
-      for (const match of lower.matchAll(new RegExp(pattern.source, flags))) {
+      const flags = globalFlagsOf(pattern);
+      for (const match of folded.matchAll(new RegExp(foldedSourceOf(pattern), flags))) {
         const end = (match.index ?? 0) + match[0].length;
+        // Report the spelling the caller supplied, not the folded one.
+        const term = cleaned.slice(match.index ?? 0, end);
         if (
           best === null ||
           end > best.end ||
-          (end === best.end && match[0].length > best.term.length)
+          (end === best.end && term.length > best.term.length)
         ) {
-          best = { type: rule.id, end, term: match[0] };
+          best = { type: rule.id, end, term };
         }
       }
     }
@@ -276,10 +299,9 @@ export function headNounRelationFor(
 function textContainsType(text: string, type: string): boolean {
   const rule = TYPE_RULES.find((entry) => entry.id === type);
   if (!rule) return false;
-  const cleaned = text.toLowerCase().replace(PACKAGING_PHRASE_RE, " ");
+  const cleaned = foldArabicLetters(text.toLowerCase().replace(PACKAGING_PHRASE_RE, " "));
   for (const pattern of rule.patterns) {
-    const flags = pattern.flags.includes("g") ? pattern.flags : `${pattern.flags}g`;
-    const re = new RegExp(pattern.source, flags);
+    const re = new RegExp(foldedSourceOf(pattern), globalFlagsOf(pattern));
     if (re.test(cleaned)) return true;
   }
   return false;

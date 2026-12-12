@@ -14,6 +14,7 @@ import {
   type LocalizedName,
 } from "@/lib/departments";
 import type { Locale } from "@/lib/i18n";
+import { foldArabicLetters } from "@/lib/search/normalize";
 
 /** A department slug. The tree is the authority; this alias names the shape
  *  the shopper surfaces pass around. */
@@ -296,13 +297,21 @@ const DEPARTMENT_WORDS: readonly { slug: string; words: RegExp }[] = [
  * or digit is not the shopper's word.
  */
 function wholeWordHit(pattern: RegExp, text: string): boolean {
-  const global = new RegExp(pattern.source, pattern.flags.includes("g") ? pattern.flags : `${pattern.flags}g`);
+  // The department words are written with the raw Arabic spelling; the query
+  // arrives folded ("عباية" → "عبايه", "ألعاب" → "العاب"), so both the text
+  // and the pattern are folded before matching. The fold is one character for
+  // one character, so the word-boundary check still reads the same offsets.
+  const foldedText = foldArabicLetters(text);
+  const global = new RegExp(
+    foldArabicLetters(pattern.source),
+    pattern.flags.includes("g") ? pattern.flags : `${pattern.flags}g`,
+  );
   let match: RegExpExecArray | null;
-  while ((match = global.exec(text)) !== null) {
+  while ((match = global.exec(foldedText)) !== null) {
     const start = match.index;
     const end = start + match[0].length;
-    const before = start > 0 ? text[start - 1] : " ";
-    const after = end < text.length ? text[end] : " ";
+    const before = start > 0 ? foldedText[start - 1] : " ";
+    const after = end < foldedText.length ? foldedText[end] : " ";
     const letter = /[\p{L}\p{N}]/u;
     if (!letter.test(before) && !letter.test(after)) return true;
     // Keep scanning from the next character: a failed boundary must not hide a

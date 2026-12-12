@@ -20,15 +20,28 @@ function stripArticle(token: string): string {
   return token;
 }
 
-export function normalizeSearchText(text: string): string {
-  const folded = text
-    .toLowerCase()
-    .replace(/[\u0640\u064B-\u065F\u0670]/g, "")
+/**
+ * Fold the Arabic letters that vary by spelling, one character for one
+ * character so match offsets stay aligned. The query fold, the head-noun
+ * vocabulary and the department-word table all match through this, so a
+ * curated pattern written with ء/ة/أ still answers the folded query and a
+ * raw Arabic title ("حذاء" folds to "حذاا", "عباية" to "عبايه").
+ */
+export function foldArabicLetters(text: string): string {
+  return text
     .replace(/[\u0621\u0622\u0623\u0625\u0627\u0671]/g, "ا")
     .replace(/\u0629/g, "ه")
     .replace(/\u0649/g, "ي")
     .replace(/\u0624/g, "و")
-    .replace(/\u0626/g, "ي")
+    .replace(/\u0626/g, "ي");
+}
+
+export function normalizeSearchText(text: string): string {
+  const folded = foldArabicLetters(
+    text
+      .toLowerCase()
+      .replace(/[\u0640\u064B-\u065F\u0670]/g, ""),
+  )
     .replace(/[\u0660-\u0669]/g, (digit) => String(digit.charCodeAt(0) - 0x0660))
     .replace(/[\u06F0-\u06F9]/g, (digit) => String(digit.charCodeAt(0) - 0x06f0))
     .replace(/[^\p{L}\p{N}]+/gu, " ")

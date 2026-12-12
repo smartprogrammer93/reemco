@@ -364,6 +364,31 @@ export const TERM_EXPANSIONS: readonly TermExpansion[] = [
   { terms: ["خزانة", "خزانه", "wardrobe", "closet"], forms: ["wardrobe", "closet", "cabinet"], category: "furniture" },
   { terms: ["شريط ليد", "led strip", "led light"], forms: ["led", "strip"], category: "lighting" },
 
+  /* ---- Fashion and toys the Arabic demand panel types ---- */
+  // "ليغو" is LEGO. The catalog titles are Latin, so the Arabic spelling has
+  // to resolve to the family name before FTS; the head noun then makes the
+  // toy shelf the predicted department and its cards lead the page.
+  { terms: ["ليغو", "ليجو", "ليقو", "lego", "legos"], forms: ["lego", "ليغو"], category: "toys-games" },
+  // "ألعاب" alone is the games shelf; "ألعاب أطفال" is the toys shelf. The
+  // longer phrase is read before the bare word, and the forms cover the toy
+  // types the catalog titles use, because a LEGO set never says "toy".
+  { terms: ["العاب اطفال", "العاب للاطفال", "العاب اولاد", "العاب بنات", "kids toys", "toys for kids", "children toys"], forms: ["toys", "toy", "lego", "doll", "puzzle", "board game", "action figure", "building blocks", "plush", "barbie", "playmobil", "hot wheels", "nerf", "العاب", "لعبة"], category: "toys-games" },
+  // "تي شيرت" splits into "تي" + "شيرت", neither of which is a catalog token
+  // ("T-Shirt" folds to "t shirt"). One curated phrase keeps it whole.
+  { terms: ["تي شيرت", "تيشيرت", "تي شيرتات", "t shirt", "t-shirt", "tshirt", "tee shirt"], forms: ["t-shirt", "tshirt", "تيشيرت"] },
+  { terms: ["شيرت", "قميص", "shirt"], forms: ["shirt", "شيرت"] },
+  { terms: ["رجالي", "رجال", "للرجال", "mens", "men's"], forms: ["men", "رجالي"] },
+  { terms: ["نسائي", "نساء", "للنساء", "womens", "women's"], forms: ["women", "نسائي"] },
+  { terms: ["اطفال", "أطفال", "للاطفال", "kids", "children"], forms: ["kids", "اطفال"] },
+  // The catalog's abaya garments are titled in English ("Abaya"), while the
+  // Arabic word also names abaya detergent and shampoo. The head noun and the
+  // category keep the garment shelf ahead of the laundry.
+  { terms: ["عباية", "عبايه", "عبايات", "عباه", "abaya", "abayas"], forms: ["abaya", "عباية"], category: "fashion-women" },
+  // "حذاء" folds to "حذاا". Shoes is the shelf; the Nike row makes the query
+  // a Nike-only shelf so an Apple Watch Nike band cannot answer it.
+  { terms: ["حذاء", "احذية", "أحذية", "احذيه", "shoes", "shoe", "sneakers", "sneaker", "trainers"], forms: ["shoes", "shoe", "sneakers", "حذاء"], category: "shoes" },
+  { terms: ["نايك", "nike"], forms: ["nike", "نايك"], brand: "Nike" },
+
   /* ---- Spec units and Kuwaiti transliterations ---- */
   { terms: ["kilo", "kilos", "كيلو"], forms: ["kg"] },
   { terms: ["boosa", "boosah", "بوصة"], forms: ["inch"] },

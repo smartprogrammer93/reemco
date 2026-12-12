@@ -99,3 +99,41 @@ describe("model-family queries", () => {
     expect(query.modelBrand).toBe("Apple");
   });
 });
+
+describe("Arabic toys and fashion words", () => {
+  it("bridges ليغو to the LEGO toys shelf", () => {
+    const query = buildSearchQuery("ليغو");
+    expect(query.category).toBe("toys-games");
+    expect(query.tsquery).toContain("lego");
+  });
+
+  it("keeps the t-shirt phrase whole and reads the men's qualifier", () => {
+    const query = buildSearchQuery("تي شيرت رجالي");
+    expect(query.classTerms).toContain("t-shirt");
+    expect(query.classTerms).toContain("men");
+    expect(query.tsquery).toContain("shirt");
+    expect(query.tsquery).toContain("men");
+  });
+
+  it("bridges عباية to the abaya garment shelf", () => {
+    const query = buildSearchQuery("عباية");
+    expect(query.category).toBe("fashion-women");
+    expect(query.tsquery).toContain("abaya");
+  });
+
+  it("makes حذاء نايك a Nike shoe query, not any Nike product", () => {
+    const query = buildSearchQuery("حذاء نايك");
+    expect(query.brand).toBe("Nike");
+    expect(query.category).toBeNull();
+    expect(query.tsquery).toContain("shoes");
+    expect(query.tsquery).toContain("nike");
+  });
+
+  it("reads العاب اطفال as the toys shelf, not the gaming shelf", () => {
+    const query = buildSearchQuery("العاب اطفال");
+    expect(query.category).toBe("toys-games");
+    expect(query.tsquery).toContain("toys");
+    // The bare word still means the games shelf.
+    expect(buildSearchQuery("العاب").category).toBe("gaming");
+  });
+});
