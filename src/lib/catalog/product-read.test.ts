@@ -1,6 +1,8 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { readProduct } from "@/lib/catalog/product-read";
 import { createTestCatalog, rawItem, store, type TestCatalog } from "@/lib/catalog/test-catalog";
+import { paintedOffers } from "@/lib/product/offers";
+import { freshnessSummary } from "@/lib/product/copy";
 import type { ProductIdentity } from "@/lib/retailers/types";
 
 let catalog: TestCatalog;
@@ -312,5 +314,72 @@ describe("offer-level unit price and warranty labels", () => {
     const offer = product?.offers.find((row) => row.id === stored.offerId);
     expect(offer?.warrantyType).toBe("international");
     expect(offer?.unitPrice).toBeUndefined();
+  });
+});
+
+describe("product-page store count and offer rows", () => {
+  /** One fresh in-stock offer, one stale offer and one out-of-stock offer. */
+  async function seedThreeTiers(): Promise<string> {
+    const identities: ProductIdentity[] = [
+      { kind: "mpn", value: "SM-S942BZKOMEA", scope: "global" },
+    ];
+    const base = {
+      title: "Samsung Galaxy S26 5G Phone 256 GB",
+      brand: "Samsung",
+      categorySlug: "phones",
+      attributes: { storage: "256 GB" },
+      identities,
+    };
+    await store(
+      catalog,
+      catalog.blinkId,
+      rawItem({
+        ...base,
+        externalId: "s26-fresh",
+        sourceUrl: "https://blink.com.kw/products/s26",
+        priceKwd: "274.900",
+        fetchedAt: ago(2),
+      }),
+    );
+    await store(
+      catalog,
+      catalog.quadraId,
+      rawItem({
+        ...base,
+        externalId: "s26-stale",
+        sourceUrl: "https://quadrastores.com/products/s26",
+        priceKwd: "267.100",
+        fetchedAt: ago(72),
+      }),
+    );
+    await store(
+      catalog,
+      catalog.luluId,
+      rawItem({
+        ...base,
+        externalId: "s26-out",
+        sourceUrl: "https://lulukuwait.com/product/s26",
+        priceKwd: "249.900",
+        inStock: false,
+        fetchedAt: ago(2),
+      }),
+    );
+    return (await catalog.db.query<{ slug: string }>("select slug from products")).rows[0].slug;
+  }
+
+  it("separates the one current price from the three rows the table lists", async () => {
+    const product = await readProduct(catalog.db, await seedThreeTiers(), { now: NOW });
+    expect(product).not.toBeNull();
+    const listed = paintedOffers(product!).length;
+    expect(product!.storeCount).toBe(1);
+    expect(listed).toBe(3);
+
+    const en = freshnessSummary("en", product!.storeCount, listed, "17 hr ago");
+    expect(en).toContain("1 store has a current price");
+    expect(en).toContain("3 offers");
+
+    const ar = freshnessSummary("ar", product!.storeCount, listed, "قبل 17 ساعة");
+    expect(ar).toContain("متجر واحد");
+    expect(ar).toContain("3 عروض");
   });
 });
